@@ -340,6 +340,39 @@ public sealed class LogCommandsTests : IDisposable
         err.ShouldContain("v25");
     }
 
+    /// <summary>
+    ///     The query planner, not the row count, is what proves the window is cheap: an
+    ///     <c>OR</c>-wrapped predicate cannot be seeked through, so <c>--since</c> used to sort the
+    ///     whole live table before the <c>LIMIT</c>. The composed SQL is planned against the real v25
+    ///     bank, and the same request is then run through the verb to show the filter still filters.
+    /// </summary>
+    [RetryFact]
+    public async Task Dump_WithASince_SeeksThroughTheRecordedAtIndex()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedV25BankAsync(ct);
+        await InsertLogRowAsync(ct, FixedNow, TraceId, "recent failure");
+        await InsertLogRowAsync(ct, FixedNow.AddDays(-3), OtherTraceId, "old failure");
+
+        var request = new LogCommands.DumpRequest(FixedNow.AddDays(-1), null, null, null, null, 100);
+        var (sql, parameters) = LogCommands.BuildDumpQuery(request);
+
+        await using var connection = await _factory.OpenBankAsync(ct);
+        var planRows = await connection.QueryAsync<PlanRow>(new CommandDefinition(
+            "EXPLAIN QUERY PLAN " + sql, parameters, cancellationToken: ct));
+        var plan = string.Join('\n', planRows.Select(row => row.Detail));
+
+        plan.ShouldContain("SEARCH log_entries USING INDEX idx_log_entries_recorded_at",
+            customMessage: $"a windowed dump must seek, not sort the whole live table; the plan was:\n{plan}");
+        plan.ShouldNotContain("SCAN log_entries", customMessage: plan);
+
+        var (exit, outp, err) = await Run("logs", "dump", "--since", "2026-12-04T12:00:00Z");
+
+        exit.ShouldBe(ErrorCode.Ok.Success, err);
+        outp.ShouldContain("recent failure");
+        outp.ShouldNotContain("old failure", customMessage: "the composed predicate still bounds the window");
+    }
+
     /// <summary>The full v25 shape — what a served bank looks like — created through the factory.</summary>
     private async Task SeedV25BankAsync(CancellationToken ct)
     {
@@ -426,6 +459,12 @@ public sealed class LogCommandsTests : IDisposable
             .. await connection.QueryAsync<string>(new CommandDefinition(
                 "SELECT message FROM log_entries ORDER BY recorded_at", cancellationToken: ct))
         ];
+    }
+
+    /// <summary>EXPLAIN QUERY PLAN's fourth column; Dapper cannot map the plan to a bare string.</summary>
+    private sealed record PlanRow
+    {
+        public string Detail { get; init; } = "";
     }
 
     private static async Task<long> ReadUserVersionAsync(SqliteConnection connection, CancellationToken ct) =>

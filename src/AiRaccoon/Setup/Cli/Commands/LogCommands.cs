@@ -57,11 +57,7 @@ public sealed partial class LogCommands(
                                                    exception_text AS ExceptionText, project_id AS ProjectId, trace_id AS TraceId,
                                                    span_id AS SpanId, app_version AS AppVersion, snapshot_id AS SnapshotId
                                             FROM log_entries
-                                            WHERE (@since IS NULL OR recorded_at >= @since)
-                                              AND (@until IS NULL OR recorded_at <= @until)
-                                              AND (@level IS NULL OR level = @level)
-                                              AND (@projectId IS NULL OR project_id = @projectId)
-                                              AND (@traceId IS NULL OR trace_id = @traceId)
+                                            {0}
                                             ORDER BY recorded_at DESC, id DESC
                                             LIMIT @limit
                                             """;
@@ -244,15 +240,9 @@ public sealed partial class LogCommands(
             return await ReportUnmigratedBankAsync(connection, bankPath, "logs dump", streams, cancellationToken);
         }
 
-        var entries = (await connection.QueryAsync<LogRow>(new CommandDefinition(SelectEntriesSql, new
-        {
-            since = request.Since?.ToUnixTimeSeconds(),
-            until = request.Until?.ToUnixTimeSeconds(),
-            level = request.Level,
-            projectId = request.ProjectId,
-            traceId = request.TraceId,
-            limit = request.Limit
-        }, cancellationToken: cancellationToken))).ToList();
+        var (entrySql, entryParameters) = BuildDumpQuery(request);
+        var entries = (await connection.QueryAsync<LogRow>(new CommandDefinition(
+            entrySql, entryParameters, cancellationToken: cancellationToken))).ToList();
 
         var secrets = await ReadSecretValuesAsync(connection, cancellationToken);
         await streams.WriteOutputLineAsync($"ai-raccoon logs dump: {bankPath}");
@@ -415,6 +405,52 @@ public sealed partial class LogCommands(
         return text;
     }
 
+    /// <summary>
+    ///     The entry query with only the predicates the request actually supplied. A null-tolerant
+    ///     <c>WHERE (@since IS NULL OR recorded_at >= @since)</c> reads naturally and cannot be
+    ///     seeked: SQLite cannot use an index through an <c>OR</c>, so a windowed dump sorted the whole
+    ///     live table before its <c>LIMIT</c>. Composed per request, the planner sees a plain range on
+    ///     <c>recorded_at</c> and seeks <c>idx_log_entries_recorded_at</c>.
+    /// </summary>
+    internal static (string Sql, DynamicParameters Parameters) BuildDumpQuery(DumpRequest request)
+    {
+        var filters = new List<string>(5);
+        var parameters = new DynamicParameters();
+        parameters.Add("limit", request.Limit);
+        if (request.Since is { } since)
+        {
+            filters.Add("recorded_at >= @since");
+            parameters.Add("since", since.ToUnixTimeSeconds());
+        }
+
+        if (request.Until is { } until)
+        {
+            filters.Add("recorded_at <= @until");
+            parameters.Add("until", until.ToUnixTimeSeconds());
+        }
+
+        if (request.Level is { } level)
+        {
+            filters.Add("level = @level");
+            parameters.Add("level", level);
+        }
+
+        if (request.ProjectId is { } projectId)
+        {
+            filters.Add("project_id = @projectId");
+            parameters.Add("projectId", projectId);
+        }
+
+        if (request.TraceId is { } traceId)
+        {
+            filters.Add("trace_id = @traceId");
+            parameters.Add("traceId", traceId);
+        }
+
+        var where = filters.Count == 0 ? "" : "WHERE " + string.Join("\n  AND ", filters);
+        return (string.Format(CultureInfo.InvariantCulture, SelectEntriesSql, where), parameters);
+    }
+
     private static async Task WriteIndentedFieldAsync(string name, string text, StandardStreams streams)
     {
         var lines = text.Split('\n');
@@ -565,7 +601,7 @@ public sealed partial class LogCommands(
             .ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
     }
 
-    private sealed record DumpRequest(DateTimeOffset? Since, DateTimeOffset? Until, string? Level, string? ProjectId,
+    internal sealed record DumpRequest(DateTimeOffset? Since, DateTimeOffset? Until, string? Level, string? ProjectId,
         string? TraceId, int Limit);
 
     private sealed record LogRow
