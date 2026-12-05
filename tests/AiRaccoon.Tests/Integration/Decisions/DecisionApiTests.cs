@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AiRaccoon.Tests.TestHelpers;
@@ -9,8 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Decisions;
 
@@ -23,6 +22,13 @@ namespace AiRaccoon.Tests.Integration.Decisions;
 [Trait(TestCategories.Speed, TestCategories.Slow)]
 public sealed class DecisionApiTests : IAsyncLifetime
 {
+    private static readonly string[] OptionalInputs =
+    [
+        "sourceRef", "actor", "status", "confidence", "maker", "alternatives", "consequences", "sources", "validFrom", "validUntil",
+        "version", "includeHistory", "query", "category", "statuses", "selector", "limit", "afterId", "includeInactive",
+        "direction", "depth", "maxNodes", "includeContext", "maxDecisions", "maxEdges", "maxChars"
+    ];
+
     private readonly string _project = Guid.CreateVersion7().ToString("D");
     private DecisionHost _host = null!;
     private McpClient _mcp = null!;
@@ -85,13 +91,6 @@ public sealed class DecisionApiTests : IAsyncLifetime
             tools[operation.Tool]["outputSchema"].ShouldNotBeNull(operation.Tool);
         }
     }
-
-    private static readonly string[] OptionalInputs =
-    [
-        "sourceRef", "actor", "status", "confidence", "maker", "alternatives", "consequences", "sources", "validFrom", "validUntil",
-        "version", "includeHistory", "query", "category", "statuses", "selector", "limit", "afterId", "includeInactive",
-        "direction", "depth", "maxNodes", "includeContext", "maxDecisions", "maxEdges", "maxChars"
-    ];
 
     /// <summary>
     ///     Read-only mode, an unregistered project and a padded id: HTTP and MCP refuse each with the
@@ -214,7 +213,9 @@ public sealed class DecisionApiTests : IAsyncLifetime
             var content = result.StructuredContent!.Value;
             var evaluation = schemas[tool].Evaluate(content,
                 new EvaluationOptions { OutputFormat = OutputFormat.List });
-            var errors = evaluation.IsValid ? [] : (evaluation.Details ?? []).Where(d => d.Errors is not null)
+            var errors = evaluation.IsValid
+                ? []
+                : (evaluation.Details ?? []).Where(d => d.Errors is not null)
                 .SelectMany(d => d.Errors!.Select(e => $"{d.InstanceLocation}: {e.Value}")).ToArray();
             evaluation.IsValid.ShouldBeTrue($"{tool} reply breaks its outputSchema: {string.Join("; ", errors)}\n{content.GetRawText()}");
             exercised.Add(tool);
@@ -234,6 +235,7 @@ public sealed class DecisionApiTests : IAsyncLifetime
         }
 
         string Record(JsonElement reply) => reply.GetProperty("data").GetProperty("value").GetProperty("decisionId").GetString()!;
+
         long Revision(JsonElement reply) => reply.GetProperty("data").GetProperty("projectRevision").GetInt64();
 
         await Call("register_decision_task", Args("register_decision_task", "register"));
@@ -241,10 +243,22 @@ public sealed class DecisionApiTests : IAsyncLifetime
         var b = Record(await Call("record_decision", Args("record_decision", "record-b", x => x["title"] = "B")));
         var c = Record(await Call("record_decision", Args("record_decision", "record-c", x => x["title"] = "C")));
         var d = Record(await Call("record_decision", Args("record_decision", "record-d", x => x["title"] = "D")));
-        await Call("amend_decision", Args("amend_decision", "amend", x => { x["decisionId"] = a; x["expectedVersion"] = 1; }));
-        await Call("transition_decision", Args("transition_decision", "transition", x => { x["decisionId"] = a; x["expectedVersion"] = 2; }));
+        await Call("amend_decision", Args("amend_decision", "amend", x =>
+        {
+            x["decisionId"] = a;
+            x["expectedVersion"] = 1;
+        }));
+        await Call("transition_decision", Args("transition_decision", "transition", x =>
+        {
+            x["decisionId"] = a;
+            x["expectedVersion"] = 2;
+        }));
         await Call("get_decision", Args("get_decision", "", x => x["decisionId"] = a));
-        await Call("get_decision", Args("get_decision", "", x => { x["decisionId"] = a; x["includeHistory"] = true; }));
+        await Call("get_decision", Args("get_decision", "", x =>
+        {
+            x["decisionId"] = a;
+            x["includeHistory"] = true;
+        }));
         await Call("query_decisions", Args("query_decisions", ""));
         await Call("find_decision_precedents", Args("find_decision_precedents", "", x => x["scenario"] = "Scenario"));
         await Call("get_decision_graph", Args("get_decision_graph", "", x => x["decisionId"] = a));
@@ -252,7 +266,9 @@ public sealed class DecisionApiTests : IAsyncLifetime
         var revision = Revision(await Call("export_decisions", Args("export_decisions", "")));
         var link = await Call("link_decisions", Args("link_decisions", "link", x =>
         {
-            x["sourceId"] = a; x["targetId"] = b; x["expectedProjectRevision"] = revision;
+            x["sourceId"] = a;
+            x["targetId"] = b;
+            x["expectedProjectRevision"] = revision;
         }));
         await Call("unlink_decisions", Args("unlink_decisions", "unlink", x =>
         {
@@ -261,12 +277,19 @@ public sealed class DecisionApiTests : IAsyncLifetime
         }));
         foreach (var (accepted, requestId) in new[] { (c, "accept-c"), (d, "accept-d") })
         {
-            await Call("transition_decision", Args("transition_decision", requestId, x => { x["decisionId"] = accepted; x["expectedVersion"] = 1; }));
+            await Call("transition_decision", Args("transition_decision", requestId, x =>
+            {
+                x["decisionId"] = accepted;
+                x["expectedVersion"] = 1;
+            }));
         }
 
         await Call("supersede_decision", Args("supersede_decision", "supersede", x =>
         {
-            x["replacementId"] = c; x["replacedId"] = d; x["expectedReplacementVersion"] = 2; x["expectedReplacedVersion"] = 2;
+            x["replacementId"] = c;
+            x["replacedId"] = d;
+            x["expectedReplacementVersion"] = 2;
+            x["expectedReplacedVersion"] = 2;
         }));
 
         exercised.Order(StringComparer.Ordinal).ShouldBe(DecisionOperations.All.Select(o => o.Tool).Order(StringComparer.Ordinal));
@@ -366,16 +389,17 @@ public sealed class DecisionApiTests : IAsyncLifetime
         mcp.Kind.ShouldBe(kind, $"{operation.Tool} mcp: {mcp.Body}");
     }
 
-    public static TheoryData<int, int, string, int> GraphBounds() => new()
-    {
-        { 11, 100, "invalid-argument", 400 },
-        { -1, 100, "invalid-argument", 400 },
-        { 2, 0, "invalid-argument", 400 },
-        { 2, 501, "invalid-argument", 400 },
-        { 10, 100, "ok", 200 },
-        { 0, 500, "ok", 200 },
-        { 2, 1, "ok", 200 }
-    };
+    public static TheoryData<int, int, string, int> GraphBounds() =>
+        new()
+        {
+            { 11, 100, "invalid-argument", 400 },
+            { -1, 100, "invalid-argument", 400 },
+            { 2, 0, "invalid-argument", 400 },
+            { 2, 501, "invalid-argument", 400 },
+            { 10, 100, "ok", 200 },
+            { 0, 500, "ok", 200 },
+            { 2, 1, "ok", 200 }
+        };
 
     /// <summary>Graph depth is 0..10 and maxNodes 1..500 on both adapters; just past either bound is invalid, at it is accepted.</summary>
     [RetryTheory]
@@ -408,12 +432,9 @@ public sealed class DecisionApiTests : IAsyncLifetime
         return rest;
     }
 
-    private Task<DecisionHost.Outcome> Mcp(string tool, string projectId) =>
-        _host.McpAsync(_mcp, tool, DecisionOperations.Named(tool).McpArgs(projectId), Ct);
+    private Task<DecisionHost.Outcome> Mcp(string tool, string projectId) => _host.McpAsync(_mcp, tool, DecisionOperations.Named(tool).McpArgs(projectId), Ct);
 
-    private static string? ProjectIdOf(string body) =>
-        JsonDocument.Parse(body).RootElement.GetProperty("data").GetProperty("projectId").GetString();
+    private static string? ProjectIdOf(string body) => JsonDocument.Parse(body).RootElement.GetProperty("data").GetProperty("projectId").GetString();
 
-    private static string DecisionIdOf(string body) =>
-        JsonDocument.Parse(body).RootElement.GetProperty("data").GetProperty("value").GetProperty("decisionId").GetString()!;
+    private static string DecisionIdOf(string body) => JsonDocument.Parse(body).RootElement.GetProperty("data").GetProperty("value").GetProperty("decisionId").GetString()!;
 }

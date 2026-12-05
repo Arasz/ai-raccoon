@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using AiRaccoon.Core.Memory;
@@ -8,8 +7,8 @@ using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tests.Unit.Setup;
 using ModelContextProtocol.Client;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Decisions;
 
@@ -22,9 +21,17 @@ namespace AiRaccoon.Tests.Integration.Decisions;
 [Trait(TestCategories.Speed, TestCategories.Slow)]
 public sealed class DecisionIntegrationTests : IAsyncLifetime
 {
+    /// <summary>CLI selection flags, the backend body that names the same selection, and the tasks it selects.</summary>
+    private static readonly (string[] Selection, string Body, string[] Tasks)[] Selections =
+    [
+        ([], "{}", ["t2"]),
+        (["--tasks", "2"], """{"selector":{"last":2}}""", ["t1", "t2"]),
+        (["--all"], """{"selector":{"all":true}}""", ["t1", "t2"])
+    ];
+
+    private readonly List<IAsyncDisposable> _hosts = [];
     private readonly string _project = Guid.CreateVersion7().ToString("D");
     private readonly string _root = TestData.CreateTempRoot("decision-integration");
-    private readonly List<IAsyncDisposable> _hosts = [];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -42,12 +49,13 @@ public sealed class DecisionIntegrationTests : IAsyncLifetime
         TestData.DeleteTempRoot(_root);
     }
 
-    public static TheoryData<string, bool> Modes() => new()
-    {
-        { "ro", false },
-        { "rw", true },
-        { "full", true }
-    };
+    public static TheoryData<string, bool> Modes() =>
+        new()
+        {
+            { "ro", false },
+            { "rw", true },
+            { "full", true }
+        };
 
     [RetryTheory]
     [MemberData(nameof(Modes))]
@@ -133,14 +141,6 @@ public sealed class DecisionIntegrationTests : IAsyncLifetime
         }
     }
 
-    /// <summary>CLI selection flags, the backend body that names the same selection, and the tasks it selects.</summary>
-    private static readonly (string[] Selection, string Body, string[] Tasks)[] Selections =
-    [
-        ([], "{}", ["t2"]),
-        (["--tasks", "2"], """{"selector":{"last":2}}""", ["t1", "t2"]),
-        (["--all"], """{"selector":{"all":true}}""", ["t1", "t2"])
-    ];
-
     private async Task<DecisionHost> OpenAsync()
     {
         var host = await DecisionHost.OpenAsync(_root, Ct);
@@ -154,16 +154,18 @@ public sealed class DecisionIntegrationTests : IAsyncLifetime
         await host.DisposeAsync();
     }
 
-    private static Dictionary<string, object?> TaskArgs(string taskId) => new()
-    {
-        ["taskId"] = taskId, ["sessionId"] = "session", ["requestId"] = taskId, ["title"] = "Refused?"
-    };
+    private static Dictionary<string, object?> TaskArgs(string taskId) =>
+        new()
+        {
+            ["taskId"] = taskId, ["sessionId"] = "session", ["requestId"] = taskId, ["title"] = "Refused?"
+        };
 
-    private static Dictionary<string, object?> Content(string taskId, string title, string requestId) => new()
-    {
-        ["taskId"] = taskId, ["sessionId"] = "session", ["requestId"] = requestId, ["title"] = title, ["category"] = "architecture",
-        ["scenario"] = "Scenario", ["outcome"] = "Outcome", ["reasoning"] = "Reasoning"
-    };
+    private static Dictionary<string, object?> Content(string taskId, string title, string requestId) =>
+        new()
+        {
+            ["taskId"] = taskId, ["sessionId"] = "session", ["requestId"] = requestId, ["title"] = title, ["category"] = "architecture",
+            ["scenario"] = "Scenario", ["outcome"] = "Outcome", ["reasoning"] = "Reasoning"
+        };
 
     private Task<DecisionHost.Outcome> Mcp(DecisionHost host, McpClient client, string tool, Dictionary<string, object?> args)
     {
@@ -233,8 +235,7 @@ public sealed class DecisionIntegrationTests : IAsyncLifetime
         return JsonNode.Parse(text)!["data"]!.AsObject();
     }
 
-    private static string Id(string body, string path = "data") =>
-        (path == "data" ? JsonNode.Parse(body)!["data"]!["value"] : JsonNode.Parse(body)![path])!["decisionId"]!.GetValue<string>();
+    private static string Id(string body, string path = "data") => (path == "data" ? JsonNode.Parse(body)!["data"]!["value"] : JsonNode.Parse(body)![path])!["decisionId"]!.GetValue<string>();
 
     /// <summary>A copy with null-valued properties removed: MCP omits them, HTTP writes them.</summary>
     private static JsonNode WithoutNulls(JsonNode node)

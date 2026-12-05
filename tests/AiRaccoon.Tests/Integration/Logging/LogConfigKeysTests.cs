@@ -1,8 +1,7 @@
 using AiRaccoon.Core.Memory;
-using AiRaccoon.Core.Observability;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Logging;
 
@@ -30,8 +29,7 @@ public sealed class LogConfigKeysTests
     [InlineData("0", LogConfigKeys.DefaultBufferCapacity)]
     [InlineData("-1", LogConfigKeys.DefaultBufferCapacity)]
     [InlineData("4096", 4096)]
-    public void ParseBufferCapacity_FallsBackTheWayMetricsConfigKeysDoes(string? raw, int expected) =>
-        LogConfigKeys.ParseBufferCapacity(raw).ShouldBe(expected);
+    public void ParseBufferCapacity_FallsBackTheWayMetricsConfigKeysDoes(string? raw, int expected) => LogConfigKeys.ParseBufferCapacity(raw).ShouldBe(expected);
 
     [RetryFact]
     public void MinimumLevel_NamesTheSettingTheBankSinkReadsAndDefaultsToWarning()

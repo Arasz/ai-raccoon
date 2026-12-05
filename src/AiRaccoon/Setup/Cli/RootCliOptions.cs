@@ -1,5 +1,4 @@
 using AiRaccoon.Infrastructure.Options;
-using Microsoft.Extensions.Logging;
 
 namespace AiRaccoon.Setup.Cli;
 

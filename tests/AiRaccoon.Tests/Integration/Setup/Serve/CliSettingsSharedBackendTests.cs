@@ -1,11 +1,10 @@
 using System.Globalization;
-using System.Net.Http.Json;
 using AiRaccoon.Infrastructure.Sqlite.Encryption.Providers;
 using AiRaccoon.Observability;
 using AiRaccoon.Tests.TestHelpers;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup.Serve;
 
@@ -27,8 +26,8 @@ public sealed class CliSettingsSharedBackendTests : IAsyncLifetime
     private static readonly HttpClient ObservabilityClient = new() { Timeout = TimeSpan.FromSeconds(5) };
 
     private readonly string _dataRoot = TestData.CreateTempRoot("cli-settings-shared-lifetime");
-    private LoopbackPort? _portLease;
     private int _port;
+    private LoopbackPort? _portLease;
 
     public async ValueTask InitializeAsync()
     {

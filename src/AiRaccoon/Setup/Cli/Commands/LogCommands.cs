@@ -1,6 +1,5 @@
 using System.CommandLine;
 using System.Globalization;
-using AiRaccoon.Core.Memory;
 using AiRaccoon.Infrastructure.Logging;
 using AiRaccoon.Infrastructure.Observability;
 using AiRaccoon.Infrastructure.Sqlite;
@@ -317,7 +316,7 @@ public sealed partial class LogCommands(
     private static async Task WriteSnapshotsAsync(SqliteConnection connection, IReadOnlyList<LogRow> entries,
         IReadOnlyList<string> secrets, StandardStreams streams, CancellationToken cancellationToken)
     {
-        var ids = entries.Where(e => e.SnapshotId is not null).Select(e => e.SnapshotId!.Value).Distinct().ToList();
+        var ids = entries.Where(static e => e.SnapshotId is not null).Select(static e => e.SnapshotId!.Value).ToHashSet();
         if (ids.Count == 0)
         {
             return;
@@ -346,7 +345,7 @@ public sealed partial class LogCommands(
     private static async Task<IReadOnlyDictionary<string, TraceMetrics>> ReadMetricsAsync(
         SqliteConnection connection, IReadOnlyList<LogRow> entries, CancellationToken cancellationToken)
     {
-        var traceIds = entries.Where(e => e.TraceId is not null).Select(e => e.TraceId!).Distinct().ToList();
+        var traceIds = entries.Where(static logRow => logRow.TraceId is not null).Select(static logRow => logRow.TraceId!).ToHashSet();
         if (traceIds.Count == 0)
         {
             return new Dictionary<string, TraceMetrics>(StringComparer.Ordinal);
@@ -356,11 +355,9 @@ public sealed partial class LogCommands(
             SelectMetricsSql, new { traceIds, perTraceLimit = MaxMetricsPerTrace },
             cancellationToken: cancellationToken));
 
-        return rows.GroupBy(row => row.TraceId ?? "", StringComparer.Ordinal)
-            .ToDictionary(
-                group => group.Key,
-                // Every kept row carries its partition's size, so one row's Total is the true count.
-                group => new TraceMetrics([.. group], group.First().Total - group.Count()),
+        return rows.GroupBy(static row => row.TraceId ?? "", StringComparer.Ordinal)
+            .ToDictionary(static group => group.Key,
+                static group => new TraceMetrics([.. group], group.First().Total - group.Count()),
                 StringComparer.Ordinal);
     }
 
@@ -383,14 +380,14 @@ public sealed partial class LogCommands(
         return
         [
             .. settings
-                .Where(row => SecretSettingsKeys.IsSecret(row.Key) && !string.IsNullOrWhiteSpace(row.Value))
-                .Select(row => row.Value)
-                .OrderByDescending(value => value.Length)
+                .Where(static row => SecretSettingsKeys.IsSecret(row.Key) && !string.IsNullOrWhiteSpace(row.Value))
+                .Select(static row => row.Value)
+                .OrderByDescending(static value => value.Length)
         ];
     }
 
     /// <summary>Replaces every secret value in free text; shared by the message, the stack and a snapshot body.</summary>
-    internal static string? Scrub(string? text, IReadOnlyList<string> secrets)
+    private static string? Scrub(string? text, IReadOnlyList<string> secrets)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -623,8 +620,13 @@ public sealed partial class LogCommands(
             .ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
     }
 
-    internal sealed record DumpRequest(DateTimeOffset? Since, DateTimeOffset? Until, string? Level, string? ProjectId,
-        string? TraceId, int Limit);
+    internal sealed record DumpRequest(
+        DateTimeOffset? Since,
+        DateTimeOffset? Until,
+        string? Level,
+        string? ProjectId,
+        string? TraceId,
+        int Limit);
 
     private sealed record LogRow
     {

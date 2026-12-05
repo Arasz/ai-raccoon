@@ -11,7 +11,6 @@ using AiRaccoon.Setup.Identity;
 using AiRaccoon.Setup.Logging;
 using AiRaccoon.Tools;
 using CommunityToolkit.Diagnostics;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
 using ShutdownEndpoint = AiRaccoon.Hosting.Node.ShutdownEndpoint;
 

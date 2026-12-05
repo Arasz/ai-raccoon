@@ -55,6 +55,11 @@ public sealed partial class EmbeddingService(
     /// <summary>The directory under the data root that holds the compiled CoreML models (ADR-0118).</summary>
     public const string CoreMlCacheDirectoryName = "coreml-cache";
 
+    private const string LocalProvider = "local";
+    private const string OpenAiProvider = "openai";
+    private const string BoundledModel = "bundled";
+    private const string L2Normalization = "l2";
+
     // D1 cost note: Load() now hashes every pinned file's bytes (the ~90 MB ONNX weights
     // included). ManifestDescriptorFor/ManifestContentBudget sit on the write hot path
     // (FileIngestor, SqliteMemoryStore's ChunkToBudgetAsync) — caching the descriptor per engine
@@ -66,8 +71,6 @@ public sealed partial class EmbeddingService(
     // are expensive to build, so engines are cached per fingerprint and never disposed by callers.
     private readonly ConcurrentDictionary<string, IEmbeddingGenerator<string, Embedding<float>>> _engines =
         new(StringComparer.Ordinal);
-
-    private readonly ILogger<EmbeddingService> _logger = logger;
 
     // Tokenizers are cached per engine fingerprint and SHARED with the generator built for the
     // same fingerprint — the ADR-0036 invariant (the counter and the embedder are the same object)
@@ -86,7 +89,7 @@ public sealed partial class EmbeddingService(
         null,
         384,
         BundledModelContextTokens,
-        "l2",
+        L2Normalization,
         "mean",
         EngineDescriptor.DefaultSpecialTokenReservation,
         "bert-wordpiece",
@@ -105,8 +108,8 @@ public sealed partial class EmbeddingService(
         var provider = settings.Provider.ToLowerInvariant();
         return provider switch
         {
-            "local" or "openai" => _engines.GetOrAdd(EngineFingerprint(provider, settings.Model, settings.BaseUrl),
-                _ => provider == "local" ? CreateLocal(settings) : CreateOpenAi(settings)),
+            LocalProvider or OpenAiProvider => _engines.GetOrAdd(EngineFingerprint(provider, settings.Model, settings.BaseUrl),
+                _ => provider == LocalProvider ? CreateLocal(settings) : CreateOpenAi(settings)),
             _ => throw new ArgumentOutOfRangeException(nameof(settings), settings.Provider,
                 "Unknown embedding provider; expected 'local' or 'openai'.")
         };
@@ -125,7 +128,7 @@ public sealed partial class EmbeddingService(
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        if (!string.Equals(settings.Provider, "local", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(settings.Provider, LocalProvider, StringComparison.OrdinalIgnoreCase))
         {
             return query;
         }
@@ -143,7 +146,7 @@ public sealed partial class EmbeddingService(
             }
 
             var trimmed = TokenBudget.Trim(query, manifestBudget.Value, tokenizer.CountTokens);
-            Log.QueryTrimmedToWindow(_logger, tokens, manifestBudget.Value, trimmed.Length, query.Length);
+            Log.QueryTrimmedToWindow(logger, tokens, manifestBudget.Value, trimmed.Length, query.Length);
             RecordQueryTruncationMetric(tokens, manifestBudget.Value);
             return trimmed;
         }
@@ -155,7 +158,7 @@ public sealed partial class EmbeddingService(
         }
 
         var bundledTrimmed = TokenBudget.Trim(query, OnnxEmbeddingGenerator.MaxContentTokens, localTokenizer.CountTokens);
-        Log.QueryTrimmedToWindow(_logger, bundledTokens, OnnxEmbeddingGenerator.MaxContentTokens, bundledTrimmed.Length, query.Length);
+        Log.QueryTrimmedToWindow(logger, bundledTokens, OnnxEmbeddingGenerator.MaxContentTokens, bundledTrimmed.Length, query.Length);
         RecordQueryTruncationMetric(bundledTokens, OnnxEmbeddingGenerator.MaxContentTokens);
         return bundledTrimmed;
     }
@@ -170,13 +173,13 @@ public sealed partial class EmbeddingService(
     public int ResolveChunkBudgetFor(EmbeddingSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (string.Equals(settings.Provider, "local", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(settings.Provider, LocalProvider, StringComparison.OrdinalIgnoreCase))
         {
             return ManifestContentBudget(settings.Model)
                    ?? OnnxEmbeddingGenerator.MaxContentTokens;
         }
 
-        return Math.Min(BundledModelContextTokens, ContextTokensFor(settings.Provider, settings.Model));
+        return Math.Min(BundledModelContextTokens, ContextTokensFor(settings.Provider));
     }
 
     /// <summary>
@@ -188,7 +191,7 @@ public sealed partial class EmbeddingService(
     public int ResolveDimensions(EmbeddingSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (!string.Equals(settings.Provider, "local", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(settings.Provider, LocalProvider, StringComparison.OrdinalIgnoreCase))
         {
             return settings.Dimensions ?? LegacyManifestSemantics.LegacyDimensions;
         }
@@ -205,7 +208,7 @@ public sealed partial class EmbeddingService(
     public IEmbeddingTokenizer? ResolveTokenizer(EmbeddingSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (!string.Equals(settings.Provider, "local", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(settings.Provider, LocalProvider, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -215,7 +218,7 @@ public sealed partial class EmbeddingService(
             return manifestTokenizer;
         }
 
-        return _tokenizers.GetOrAdd("bundled", _ => WordPieceEmbeddingTokenizer.Create(BundledModel.ResolveVocabPath()));
+        return _tokenizers.GetOrAdd(BoundledModel, static _ => WordPieceEmbeddingTokenizer.Create(BundledModel.ResolveVocabPath()));
     }
 
     /// <summary>
@@ -229,7 +232,7 @@ public sealed partial class EmbeddingService(
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(text);
-        return string.Equals(settings.Provider, "local", StringComparison.OrdinalIgnoreCase)
+        return string.Equals(settings.Provider, LocalProvider, StringComparison.OrdinalIgnoreCase)
             ? ManifestDescriptorFor(settings.Model)?.DocumentInstruction + text
             : text;
     }
@@ -238,7 +241,7 @@ public sealed partial class EmbeddingService(
     public double? RelevanceFloor(EmbeddingSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return string.Equals(settings.Provider, "local", StringComparison.OrdinalIgnoreCase)
+        return string.Equals(settings.Provider, LocalProvider, StringComparison.OrdinalIgnoreCase)
             ? ManifestDescriptorFor(settings.Model)?.RelevanceFloor
             : null;
     }
@@ -246,29 +249,30 @@ public sealed partial class EmbeddingService(
     public string EngineFingerprint(string provider, string? model, string? baseUrl)
     {
         var lower = provider.ToLowerInvariant();
-        if (lower == "local" && BundledModel.IsBundled(model))
+        switch (lower)
         {
-            // ADR-0108: stable across installs (the tool store path carries the version), and
-            // changes exactly when the bundled model does — the manifest pins every file.
-            var bundledManifest = Path.Combine(BundledModel.ResolveDirectory(), EmbeddingManifest.FileName);
-            return $"local:bundled#{Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(bundledManifest))).ToLowerInvariant()}";
-        }
-
-        if (lower == "local" && !string.IsNullOrWhiteSpace(model) && Directory.Exists(model))
-        {
-            var manifestPath = Path.Combine(Path.GetFullPath(model), EmbeddingManifest.FileName);
-            if (File.Exists(manifestPath))
+            case LocalProvider when BundledModel.IsBundled(model):
             {
-                return $"local:{Path.GetFullPath(model)}#{Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(manifestPath))).ToLowerInvariant()}";
+                var bundledManifest = Path.Combine(BundledModel.ResolveDirectory(), EmbeddingManifest.FileName);
+                return $"{LocalProvider}:{BoundledModel}#{Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(bundledManifest))).ToLowerInvariant()}";
+            }
+            case LocalProvider when !string.IsNullOrWhiteSpace(model) && Directory.Exists(model):
+            {
+                var manifestPath = Path.Combine(Path.GetFullPath(model), EmbeddingManifest.FileName);
+                if (File.Exists(manifestPath))
+                {
+                    return $"{LocalProvider}:{Path.GetFullPath(model)}#{Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(manifestPath))).ToLowerInvariant()}";
+                }
+
+                break;
             }
         }
 
         return lower switch
         {
-            "local" => $"local:{(string.IsNullOrWhiteSpace(model) ? "bundled" : model)}",
-            "openai" =>
-                $"openai:{model}@{(string.IsNullOrWhiteSpace(baseUrl) ? DefaultOpenAiEndpoint : baseUrl)}",
-            var other => other
+            LocalProvider => $"{LocalProvider}:{(string.IsNullOrWhiteSpace(model) ? BoundledModel : model)}",
+            OpenAiProvider => $"{OpenAiProvider}:{model}@{(string.IsNullOrWhiteSpace(baseUrl) ? DefaultOpenAiEndpoint : baseUrl)}",
+            _ => lower
         };
     }
 
@@ -279,13 +283,13 @@ public sealed partial class EmbeddingService(
     ///     Static and manifest-blind (bundled defaults) — manifest-aware resolution goes through
     ///     <see cref="ResolveChunkBudgetFor" />.
     /// </summary>
-    public static int ContextTokensFor(string provider, string? model)
+    public static int ContextTokensFor(string provider)
     {
         ArgumentNullException.ThrowIfNull(provider);
         return provider.ToLowerInvariant() switch
         {
-            "local" => BundledModelContextTokens,
-            "openai" => OpenAiEmbeddingContextTokens,
+            LocalProvider => BundledModelContextTokens,
+            OpenAiProvider => OpenAiEmbeddingContextTokens,
             _ => BundledModelContextTokens
         };
     }
@@ -309,8 +313,8 @@ public sealed partial class EmbeddingService(
     public static int SafeChunkBudgetFor(string provider, string? model) =>
         provider.ToLowerInvariant() switch
         {
-            "local" => OnnxEmbeddingGenerator.MaxContentTokens,
-            _ => ContextTokensFor(provider, model)
+            LocalProvider => OnnxEmbeddingGenerator.MaxContentTokens,
+            _ => ContextTokensFor(provider)
         };
 
     /// <summary>A local model setting as a path: the bundled engine's directory when it names the bundled engine.</summary>
@@ -330,7 +334,7 @@ public sealed partial class EmbeddingService(
     ///     already confirmed to exist. Not cached on throw — a missing/invalid manifest keeps
     ///     re-throwing its own actionable message on every call, same as before this cache existed.
     /// </summary>
-    private EngineDescriptor LoadManifestDescriptorCached(string model, string full) => _descriptors.GetOrAdd(EngineFingerprint("local", model, null), _ => manifestDescriptor.Load(full));
+    private EngineDescriptor LoadManifestDescriptorCached(string model, string full) => _descriptors.GetOrAdd(EngineFingerprint(LocalProvider, model, null), _ => manifestDescriptor.Load(full));
 
     /// <summary>
     ///     WP11-A/G16: an unset setting halves the core count (never below 1); "0" means ORT's own
@@ -350,7 +354,7 @@ public sealed partial class EmbeddingService(
             return threads;
         }
 
-        Log.InvalidThreadsSetting(_logger, rawSetting);
+        Log.InvalidThreadsSetting(logger, rawSetting);
         return HalvedCoreThreadDefault(coreCount);
     }
 
@@ -399,7 +403,7 @@ public sealed partial class EmbeddingService(
             // drain reconciles vec0 to the engine's dimension before writing (WP4/D3).
             var descriptor = manifestDescriptor.Load(modelPath);
             var tokenizer = ResolveManifestTokenizer(modelPath)!;
-            var onnx = new OnnxEmbeddingGenerator(Path.Combine(modelPath, descriptor.OnnxModelFile), tokenizer, descriptor, _logger, threads, plan.Gpu, plan.Mlx, cudaLibrary);
+            var onnx = new OnnxEmbeddingGenerator(Path.Combine(modelPath, descriptor.OnnxModelFile), tokenizer, descriptor, logger, threads, plan.Gpu, plan.Mlx, cudaLibrary);
             if (plan.CoreMlRefusal is { } refusal)
             {
                 onnx.AppendRefusal("CoreML", refusal);
@@ -416,14 +420,12 @@ public sealed partial class EmbeddingService(
                     $"Configured embedding model '{modelPath}' does not exist (it may be a model name, not a path; ~ is not expanded). Run '{EmbeddingEngineSetup.DefaultModelCommand}' for the bundled model, or '{EmbeddingEngineSetup.DefaultModelCommand} <path-to-onnx>' for a custom path.");
             }
 
-            var bundledTokenizer = _tokenizers.GetOrAdd("bundled",
-                _ => WordPieceEmbeddingTokenizer.Create(BundledModel.ResolveVocabPath()));
-            generator = new OnnxEmbeddingGenerator(modelPath, bundledTokenizer, BundledDescriptor, _logger, threads, plan.Gpu, plan.Mlx, cudaLibrary);
+            var bundledTokenizer = _tokenizers.GetOrAdd(BoundledModel, static _ => WordPieceEmbeddingTokenizer.Create(BundledModel.ResolveVocabPath()));
+            generator = new OnnxEmbeddingGenerator(modelPath, bundledTokenizer, BundledDescriptor, logger, threads, plan.Gpu, plan.Mlx, cudaLibrary);
         }
 
-        // #522: the live confirmation the resolved thread count took effect.
-        Log.EmbeddingSessionCreated(_logger, generator.IntraOpThreads, ThreadCountDisplay(generator.IntraOpThreads),
-            ThreadCountSource(rawThreads), generator.ExecutionProvider);
+        Log.EmbeddingSessionCreated(logger, ThreadCountDisplay(generator.IntraOpThreads), ThreadCountSource(rawThreads),
+            generator.ExecutionProvider);
         return generator;
     }
 
@@ -435,14 +437,14 @@ public sealed partial class EmbeddingService(
         EngineDescriptor descriptor, IEmbeddingTokenizer tokenizer, int threads)
     {
         var graphPath = Path.Combine(modelDirectory, CoreMlGraph.FileName);
-        var weightsSha = descriptor.Files.Single(f => f.Path == CoreMlGraph.WeightsFileName).Sha256;
+        var weightsSha = descriptor.Files.Single(static manifestFile => manifestFile.Path == CoreMlGraph.WeightsFileName).Sha256;
         var key = CoreMlCache.KeyFor(new FileHasher().Sha256OfFile(graphPath), weightsSha);
         var cache = new CoreMlCache(Path.Combine(options.DataRoot, CoreMlCacheDirectoryName), key,
-            OrtSessionLog.Environment.GetVersionString(), _logger);
+            OrtSessionLog.Environment.GetVersionString(), logger);
         var factory = new CoreMlSessionFactory(graphPath, Path.Combine(modelDirectory, descriptor.OnnxModelFile), tokenizer,
-            descriptor, threads, _logger);
-        return new NeuralEngineEmbeddingGenerator(webGpu, tokenizer, descriptor.Normalization == "l2", factory, cache,
-            timeProvider, NeuralEngineEmbeddingGenerator.CompileDeadline, _logger);
+            descriptor, threads, logger);
+        return new NeuralEngineEmbeddingGenerator(webGpu, tokenizer, descriptor.Normalization == L2Normalization, factory, cache,
+            timeProvider, NeuralEngineEmbeddingGenerator.CompileDeadline, logger);
     }
 
     private IEmbeddingTokenizer? ResolveManifestTokenizer(string? model)
@@ -459,7 +461,7 @@ public sealed partial class EmbeddingService(
             return null;
         }
 
-        var fingerprint = EngineFingerprint("local", model, null);
+        var fingerprint = EngineFingerprint(LocalProvider, model, null);
         return _tokenizers.GetOrAdd(fingerprint, _ =>
         {
             var descriptor = manifestDescriptor.Load(Path.GetFullPath(model));
@@ -521,11 +523,10 @@ public sealed partial class EmbeddingService(
         public static partial void InvalidThreadsSetting(ILogger logger, string value);
 
         /// <summary>
-        ///     #522: the resolved ORT intra-op thread count a local session was actually built with.
-        ///     WP4/#524: <paramref name="Threads" /> is the raw int for aggregation; <paramref name="threadsDisplay" /> is the human phrase (docs/reference/logging-event-ids.md, 428).
+        ///     #522: the resolved ORT intra-op thread count a local session was actually built with. <paramref name="threads" /> is the human phrase (docs/reference/logging-event-ids.md, 428).
         /// </summary>
         [LoggerMessage(EventId = 428, Level = LogLevel.Information,
-            Message = "Embedding session created: intra-op threads {ThreadsDisplay} ({Source}), execution provider {ExecutionProvider}")]
-        public static partial void EmbeddingSessionCreated(ILogger logger, int Threads, string threadsDisplay, string source, string executionProvider);
+            Message = "Embedding session created: intra-op threads {Threads} ({Source}), execution provider {ExecutionProvider}")]
+        public static partial void EmbeddingSessionCreated(ILogger logger, string threads, string source, string executionProvider);
     }
 }

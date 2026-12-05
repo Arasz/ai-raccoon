@@ -10,16 +10,16 @@ public sealed class EmbeddingContextTests
 {
     [Fact]
     public void ContextTokensFor_LocalEngine_IsTheBundledModelsWindow() =>
-        EmbeddingService.ContextTokensFor("local", null)
+        EmbeddingService.ContextTokensFor("local")
             .ShouldBe(EmbeddingService.BundledModelContextTokens);
 
     [Fact]
     public void ContextTokensFor_OpenAiEngine_IsTheDocumentedEmbeddingWindow() =>
-        EmbeddingService.ContextTokensFor("openai", "text-embedding-3-small")
+        EmbeddingService.ContextTokensFor("openai")
             .ShouldBe(EmbeddingService.OpenAiEmbeddingContextTokens);
 
     [Fact]
     public void ContextTokensFor_UnknownProvider_DefaultsConservatively() =>
-        EmbeddingService.ContextTokensFor("mystery", null)
+        EmbeddingService.ContextTokensFor("mystery")
             .ShouldBe(EmbeddingService.BundledModelContextTokens);
 }

@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using AiRaccoon.Core.Decisions;
 using AiRaccoon.Core.Memory;
@@ -8,8 +7,8 @@ using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tests.Unit.Decisions;
 using AiRaccoon.Tests.Unit.Setup;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Cli;
 
@@ -18,12 +17,12 @@ namespace AiRaccoon.Tests.Integration.Cli;
 [Trait(TestCategories.Speed, TestCategories.Slow)]
 public sealed class DecisionImportCliTests : IAsyncLifetime
 {
-    private readonly string _project = Guid.CreateVersion7().ToString("D");
     private readonly string _files = TestData.CreateTempRoot("ai-raccoon-import-cli");
-    private DecisionHost _host = null!;
+    private readonly string _project = Guid.CreateVersion7().ToString("D");
     private HttpClient _cliHttp = null!;
-    private string _source = null!;
+    private DecisionHost _host = null!;
     private string _mapping = null!;
+    private string _source = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -55,8 +54,7 @@ public sealed class DecisionImportCliTests : IAsyncLifetime
     private static async Task<(int Exit, string Out, string Err)> FakeCli(FakeDecisionClient fake, string[] args) =>
         await CliRun.RunAsync(["decisions", .. args], TestData.CreateConfigCommands(new FakeConfigStore(), decisions: new DecisionCommands(fake)));
 
-    private string[] Preview(params string[] extra) =>
-        ["import-semantica", "--project-id", _project, "--input", _source, "--mapping", _mapping, .. extra];
+    private string[] Preview(params string[] extra) => ["import-semantica", "--project-id", _project, "--input", _source, "--mapping", _mapping, .. extra];
 
     private async Task RegisterTasksAsync()
     {

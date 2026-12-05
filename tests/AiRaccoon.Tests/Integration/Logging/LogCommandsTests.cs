@@ -1,9 +1,8 @@
 using System.CommandLine;
-using AiRaccoon.Core.Memory;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Logging;
-using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Observability;
+using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Sync;
 using AiRaccoon.Setup.Cli;
@@ -15,8 +14,8 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Logging;
 
@@ -54,8 +53,8 @@ public sealed class LogCommandsTests : IDisposable
     private static readonly DateTimeOffset FixedNow = new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
 
     private readonly string _dataRoot = TestData.CreateTempRoot("airaccoon-log-commands");
-    private readonly InfrastructureOptions _options;
     private readonly SqliteConnectionFactory _factory;
+    private readonly InfrastructureOptions _options;
     private readonly FakeTimeProvider _time = new(FixedNow);
 
     public LogCommandsTests()
@@ -66,14 +65,14 @@ public sealed class LogCommandsTests : IDisposable
 
     public void Dispose() => TestData.DeleteTempRoot(_dataRoot);
 
-    private LogCommands CreateCommands() => new(
-        _factory,
-        NullKeyProvider.Resolver(_options),
-        new LogRetentionService(_time),
-        NullLogger<LogCommands>.Instance);
+    private LogCommands CreateCommands() =>
+        new(
+            _factory,
+            NullKeyProvider.Resolver(_options),
+            new LogRetentionService(_time),
+            NullLogger<LogCommands>.Instance);
 
-    private Task<(int Exit, string Out, string Err)> Run(params string[] args) =>
-        CliRun.RunAsync(args, TestData.CreateConfigCommands(new FakeConfigStore(), logs: CreateCommands()));
+    private Task<(int Exit, string Out, string Err)> Run(params string[] args) => CliRun.RunAsync(args, TestData.CreateConfigCommands(new FakeConfigStore(), logs: CreateCommands()));
 
     /// <summary>
     ///     TRAP 1: row counts do not prove read-only. A v24 bank has no log tables, so a verb that
@@ -614,12 +613,6 @@ public sealed class LogCommandsTests : IDisposable
         ];
     }
 
-    /// <summary>EXPLAIN QUERY PLAN's fourth column; Dapper cannot map the plan to a bare string.</summary>
-    private sealed record PlanRow
-    {
-        public string Detail { get; init; } = "";
-    }
-
     private static async Task<long> ReadUserVersionAsync(SqliteConnection connection, CancellationToken ct) =>
         await connection.ExecuteScalarAsync<long>(new CommandDefinition("PRAGMA user_version", cancellationToken: ct));
 
@@ -628,4 +621,10 @@ public sealed class LogCommandsTests : IDisposable
             "SELECT type || ':' || name FROM sqlite_master ORDER BY type, name", cancellationToken: ct)));
 
     private static long WalLength(string walPath) => File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
+
+    /// <summary>EXPLAIN QUERY PLAN's fourth column; Dapper cannot map the plan to a bare string.</summary>
+    private sealed record PlanRow
+    {
+        public string Detail { get; init; } = "";
+    }
 }

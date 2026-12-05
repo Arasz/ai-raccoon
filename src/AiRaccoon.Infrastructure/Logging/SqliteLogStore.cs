@@ -26,9 +26,9 @@ public sealed class SqliteLogStore(
     /// <summary>Rows per multi-row INSERT; 12 bound parameters per row keeps a statement far below SQLITE_MAX_VARIABLE_NUMBER.</summary>
     internal const int RowsPerChunk = 500;
 
-    internal const int ParametersPerRow = 12;
+    private const int ParametersPerRow = 12;
 
-    internal const string Redaction = "[redacted]";
+    private const string Redaction = "[redacted]";
 
     private const string SelectSettingsSql = "SELECT key, value FROM settings ORDER BY key";
 
@@ -158,9 +158,9 @@ public sealed class SqliteLogStore(
         return
         [
             .. settings
-                .Where(row => SecretSettingsKeys.IsSecret(row.Key) && !string.IsNullOrWhiteSpace(row.Value))
-                .Select(row => row.Value)
-                .OrderByDescending(value => value.Length)
+                .Where(static row => SecretSettingsKeys.IsSecret(row.Key) && !string.IsNullOrWhiteSpace(row.Value))
+                .Select(static row => row.Value)
+                .OrderByDescending(static value => value.Length)
         ];
     }
 
@@ -182,12 +182,12 @@ public sealed class SqliteLogStore(
         return JsonSerializer.Serialize(body);
     }
 
+
     /// <summary>
     ///     One multi-row INSERT. Dapper needs one flat parameter set, so every row gets a numbered
     ///     suffix (Message0, ExceptionText0, … MessageN), exactly as the metrics writer does.
     /// </summary>
-    private (string Sql, Dictionary<string, object?> Parameters) BuildChunkStatement(
-        IReadOnlyList<LogEntry> chunk, IReadOnlyList<string> secretValues)
+    private ChunkStatement BuildChunkStatement(IReadOnlyList<LogEntry> chunk, IReadOnlyList<string> secretValues)
     {
         var parameters = new Dictionary<string, object?>(chunk.Count * ParametersPerRow, StringComparer.Ordinal);
         var sql = new StringBuilder(InsertSql, InsertSql.Length + chunk.Count * 40);
@@ -229,7 +229,7 @@ public sealed class SqliteLogStore(
             parameters[$"SnapshotId{i}"] = entry.SnapshotId;
         }
 
-        return (sql.ToString(), parameters);
+        return new ChunkStatement(sql.ToString(), parameters);
     }
 
     private static string? Scrub(string? text, IReadOnlyList<string> secretValues)
@@ -248,4 +248,6 @@ public sealed class SqliteLogStore(
     }
 
     private sealed record SettingRow(string Key, string Value);
+
+    private readonly record struct ChunkStatement(string Sql, Dictionary<string, object?> Parameters);
 }

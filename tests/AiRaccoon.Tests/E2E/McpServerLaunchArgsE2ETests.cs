@@ -1,16 +1,15 @@
-using AiRaccoon.Tests.Integration.Observability;
 using System.Diagnostics;
 using System.Globalization;
-using System.Net.Http.Json;
 using System.Text.Json;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Observability;
+using AiRaccoon.Tests.Integration.Observability;
+using AiRaccoon.Tests.TestHelpers;
 using ModelContextProtocol.Client;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
-using AiRaccoon.Tests.TestHelpers;
+using Xunit;
 
 namespace AiRaccoon.Tests.E2E;
 
@@ -179,24 +178,24 @@ public class McpServerLaunchArgsE2ETests : IAsyncLifetime
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
         int? pid = null;
         await WaitByPolling.WaitForAsync(async () =>
-        {
-            try
             {
-                var info = await http.GetFromJsonAsync<ServerInfo>(
-                    $"http://127.0.0.1:{port}/observability", JsonOptions, CancellationToken.None);
-                if (info is { Name: "ai-raccoon" })
+                try
                 {
-                    pid = info.Pid;
-                    return true;
+                    var info = await http.GetFromJsonAsync<ServerInfo>(
+                        $"http://127.0.0.1:{port}/observability", JsonOptions, CancellationToken.None);
+                    if (info is { Name: "ai-raccoon" })
+                    {
+                        pid = info.Pid;
+                        return true;
+                    }
                 }
-            }
-            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
-            {
-                // Not listening yet, or not listening at all.
-            }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+                {
+                    // Not listening yet, or not listening at all.
+                }
 
-            return false;
-        }, WaitByPolling.DefaultFirstTick, WaitByPolling.DefaultMaxTick, PidLookupDeadline, TimeProvider.System,
+                return false;
+            }, WaitByPolling.DefaultFirstTick, WaitByPolling.DefaultMaxTick, PidLookupDeadline, TimeProvider.System,
             CancellationToken.None);
 
         return pid;

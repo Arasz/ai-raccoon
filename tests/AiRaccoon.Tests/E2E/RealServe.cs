@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using AiRaccoon.Hosting.Common;
@@ -66,6 +65,24 @@ internal sealed class RealServe : IAsyncDisposable
         }
     }
 
+    public async ValueTask DisposeAsync()
+    {
+        if (!Process.HasExited)
+        {
+            await RequestShutdownAsync(Port, new McpTokenFile(Options).Read());
+            try
+            {
+                await Process.WaitForExitAsync().WaitAsync(ExitWait);
+            }
+            catch (TimeoutException)
+            {
+                await RaccoonProcess.KillTreeAndWaitAsync(Process, ExitWait, CancellationToken.None);
+            }
+        }
+
+        Process.Dispose();
+    }
+
     /// <summary>Starts `serve --port <paramref name="port"/>` on <paramref name="options"/>' root and scope.</summary>
     public static Task<RealServe> StartAsync(InfrastructureOptions options, int port, CancellationToken cancellationToken,
         params string[] extraArguments) =>
@@ -126,7 +143,7 @@ internal sealed class RealServe : IAsyncDisposable
             return info is { Name: ServerInfo.ServerName } ? info.Pid : null;
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException
-                                       && !cancellationToken.IsCancellationRequested)
+                                   && !cancellationToken.IsCancellationRequested)
         {
             return null;
         }
@@ -162,24 +179,6 @@ internal sealed class RealServe : IAsyncDisposable
                 await RaccoonProcess.KillTreeAndWaitAsync(process, ExitWait, CancellationToken.None);
             }
         }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (!Process.HasExited)
-        {
-            await RequestShutdownAsync(Port, new McpTokenFile(Options).Read());
-            try
-            {
-                await Process.WaitForExitAsync().WaitAsync(ExitWait);
-            }
-            catch (TimeoutException)
-            {
-                await RaccoonProcess.KillTreeAndWaitAsync(Process, ExitWait, CancellationToken.None);
-            }
-        }
-
-        Process.Dispose();
     }
 
     private static async Task RequestShutdownAsync(int port, string? token)

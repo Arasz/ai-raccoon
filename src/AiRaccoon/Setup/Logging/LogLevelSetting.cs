@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Logging;
-
 namespace AiRaccoon.Setup.Logging;
 
 /// <summary>
@@ -29,8 +27,7 @@ public static class LogLevelSetting
     ///     null lets a non-quiet run keep the host's own console default. A source that names a value
     ///     which is not a defined level does not fall through to the next source: it is reported.
     /// </summary>
-    public static LogLevelResolution Resolve(string? flag, string? environment) =>
-        Named(flag) ?? Named(environment) ?? LogLevelResolution.None;
+    public static LogLevelResolution Resolve(string? flag, string? environment) => Named(flag) ?? Named(environment) ?? LogLevelResolution.None;
 
     private static LogLevelResolution? Named(string? text)
     {

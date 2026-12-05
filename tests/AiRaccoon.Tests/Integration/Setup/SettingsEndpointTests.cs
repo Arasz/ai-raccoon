@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Projects;
@@ -17,8 +16,8 @@ using Dapper;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup;
 
@@ -42,6 +41,21 @@ public sealed class SettingsEndpointTests : IAsyncLifetime
     private readonly string _dataRoot = TestData.CreateTempRoot("ai-raccoon-settings-endpoint");
     private WebApplication _app = null!;
     private HttpClient _client = null!;
+
+    /// <summary>The key prefix and a value each project-keyed settings writer sends: access set, watch enable, watch disable, watch concurrency, ingest scope add.</summary>
+    public static TheoryData<string, string> Writers =>
+        new()
+        {
+            { "access.mode.project:", "ro" },
+            { "watch.enabled.", "true" },
+            { "watch.enabled.", "false" },
+            { "watch.concurrency.", "4" },
+            { "ingest.scope.", """["/repo"]""" }
+        };
+
+    private IProjectRegistry Registry => _app.Services.GetRequiredService<IProjectRegistry>();
+
+    private ISettingsStore BankStore => _app.Services.GetRequiredService<ISettingsStore>();
 
     public async ValueTask InitializeAsync()
     {
@@ -126,7 +140,7 @@ public sealed class SettingsEndpointTests : IAsyncLifetime
     {
         var ct = TestContext.Current.CancellationToken;
         await using (var connection = await _app.Services.GetRequiredService<ISqliteConnectionFactory>()
-            .OpenBankAsync(ct))
+                         .OpenBankAsync(ct))
         {
             await connection.ExecuteAsync(
                 "INSERT INTO projects (id, name, created_at) VALUES ('legacy-guid', 'shared', 1)");
@@ -338,8 +352,7 @@ public sealed class SettingsEndpointTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(dir, EmbeddingManifest.FileName), manifest);
         var store = new ServerSettingsStore(new HttpClient { BaseAddress = new Uri(_app.Urls.First()) }, Token, CliSettingsBackend.RequestDeadline);
 
-        var ex = await Should.ThrowAsync<CodeEngineActivationRefusedException>(
-            () => store.ActivateCodeEngineAsync(dir, TestContext.Current.CancellationToken));
+        var ex = await Should.ThrowAsync<CodeEngineActivationRefusedException>(() => store.ActivateCodeEngineAsync(dir, TestContext.Current.CancellationToken));
 
         ex.Message.ShouldContain(CodeChunker.DefaultBudget.ToString());
     }
@@ -372,16 +385,6 @@ public sealed class SettingsEndpointTests : IAsyncLifetime
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
-
-    /// <summary>The key prefix and a value each project-keyed settings writer sends: access set, watch enable, watch disable, watch concurrency, ingest scope add.</summary>
-    public static TheoryData<string, string> Writers => new()
-    {
-        { "access.mode.project:", "ro" },
-        { "watch.enabled.", "true" },
-        { "watch.enabled.", "false" },
-        { "watch.concurrency.", "4" },
-        { "ingest.scope.", """["/repo"]""" }
-    };
 
     [RetryTheory]
     [MemberData(nameof(Writers))]
@@ -644,10 +647,6 @@ public sealed class SettingsEndpointTests : IAsyncLifetime
         (await Registry.IsRegisteredAsync("legacy-text", ct)).ShouldBeFalse();
     }
 
-    private IProjectRegistry Registry => _app.Services.GetRequiredService<IProjectRegistry>();
-
-    private ISettingsStore BankStore => _app.Services.GetRequiredService<ISettingsStore>();
-
     private Task<string?> BankSettingAsync(string key) => BankStore.GetSettingAsync(key, TestContext.Current.CancellationToken);
 
     private static ProjectIdAliasMap AliasMap() => new([new ProjectIdAliasEntry(Loser, Winner)], [Winner], []);
@@ -662,6 +661,5 @@ public sealed class SettingsEndpointTests : IAsyncLifetime
             new { projectId }, cancellationToken: ct));
     }
 
-    private Task<HttpResponseMessage> PutAsync(string key, string value) =>
-        _client.PutAsJsonAsync("/settings", new SettingWrite(key, value), TestContext.Current.CancellationToken);
+    private Task<HttpResponseMessage> PutAsync(string key, string value) => _client.PutAsJsonAsync("/settings", new SettingWrite(key, value), TestContext.Current.CancellationToken);
 }

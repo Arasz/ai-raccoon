@@ -1,5 +1,4 @@
 using AiRaccoon.Core.Ingestion;
-using AiRaccoon.Infrastructure.Ingestion;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
@@ -8,8 +7,8 @@ using Dapper;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 using SqliteMemoryStore = AiRaccoon.Infrastructure.Sqlite.Memory.SqliteMemoryStore;
 
 namespace AiRaccoon.Tests.Integration.Ingestion;
@@ -37,7 +36,8 @@ public sealed class DirectIngestReplacesStaleChunksTests : IDisposable
         _factory = new SqliteConnectionFactory(options, NullKeyProvider.Resolver(options));
         _store = TestData.CreateMemoryStore(_factory, NullLogger<SqliteMemoryStore>.Instance,
             new SqliteMemorySourceStore(_factory), TestData.RealMarkdownChunker(), new FakeTimeProvider(FixedNow),
-            TestData.CreateEmbeddingService(), ignoreRulesProvider: TestIgnoreRules.Create(), modelMigrationLease: null, jsonChunker: null, noisePolicies: null, settings: null, codeChunker: null, measurements: null);
+            TestData.CreateEmbeddingService(), ignoreRulesProvider: TestIgnoreRules.Create(), modelMigrationLease: null, jsonChunker: null, noisePolicies: null, settings: null, codeChunker: null,
+            measurements: null);
     }
 
     public void Dispose() => TestData.DeleteTempRoot(_dataRoot);
@@ -64,8 +64,7 @@ public sealed class DirectIngestReplacesStaleChunksTests : IDisposable
     }
 
     /// <summary>Blank-line-separated blocks — one <see cref="StubCodeChunker" /> chunk per block.</summary>
-    private static string CodeBlocks(int count, string prefix) =>
-        string.Join("\n\n", Enumerable.Range(1, count).Select(i => $"class {prefix}{i}\n{{\n}}"));
+    private static string CodeBlocks(int count, string prefix) => string.Join("\n\n", Enumerable.Range(1, count).Select(i => $"class {prefix}{i}\n{{\n}}"));
 
     /// <summary>A five-section document; the markdown chunker splits it into more than one chunk.</summary>
     private static string LargeContent() =>

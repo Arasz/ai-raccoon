@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Memory;
@@ -13,8 +12,8 @@ using AiRaccoon.Setup;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup;
 
@@ -33,8 +32,8 @@ public sealed class WatchEndpointTests : IAsyncLifetime
     private readonly string _dataRoot = TestData.CreateTempRoot("ai-raccoon-watch-endpoint");
     private readonly string _tree = TestData.CreateTempRoot("ai-raccoon-watch-endpoint-tree");
     private WebApplication _app = null!;
-    private HttpClient _http = null!;
     private ServerSettingsStore _client = null!;
+    private HttpClient _http = null!;
 
     private string Repo => IngestPath.Normalize(_tree);
 
@@ -260,9 +259,7 @@ public sealed class WatchEndpointTests : IAsyncLifetime
         await SetAsync(IngestScopeKeys.ScopeProject(projectId), IngestScopeList.ToJson([Repo]));
     }
 
-    private Task RegisterAsync(string projectId) =>
-        _app.Services.GetRequiredService<IProjectRegistry>().RegisterAsync(projectId, null, Ct);
+    private Task RegisterAsync(string projectId) => _app.Services.GetRequiredService<IProjectRegistry>().RegisterAsync(projectId, null, Ct);
 
-    private Task SetAsync(string key, string value) =>
-        _app.Services.GetRequiredService<IMemoryStore>().SetSettingAsync(key, value, Ct);
+    private Task SetAsync(string key, string value) => _app.Services.GetRequiredService<IMemoryStore>().SetSettingAsync(key, value, Ct);
 }

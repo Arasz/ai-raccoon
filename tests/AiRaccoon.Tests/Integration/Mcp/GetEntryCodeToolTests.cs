@@ -13,10 +13,9 @@ using Dapper;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using ModelContextProtocol;
-using ModelContextProtocol.Protocol;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Mcp;
 
@@ -207,12 +206,12 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
     {
         await using var connection = await _factory.OpenBankAsync(TestContext.Current.CancellationToken);
         await connection.ExecuteAsync(new CommandDefinition("""
-            PRAGMA ignore_check_constraints=ON;
-            DROP TRIGGER IF EXISTS entries_guard_bi;
-            DROP TRIGGER IF EXISTS entries_guard_bu;
-            INSERT INTO entries(hash,path,value,entry_type,scope,project_id,created_at,updated_at)
-            VALUES(@hash,@path,@value,@kind,@scope,@projectId,1,1);
-            """, new { hash, path, value, kind, scope, projectId },
+                                                            PRAGMA ignore_check_constraints=ON;
+                                                            DROP TRIGGER IF EXISTS entries_guard_bi;
+                                                            DROP TRIGGER IF EXISTS entries_guard_bu;
+                                                            INSERT INTO entries(hash,path,value,entry_type,scope,project_id,created_at,updated_at)
+                                                            VALUES(@hash,@path,@value,@kind,@scope,@projectId,1,1);
+                                                            """, new { hash, path, value, kind, scope, projectId },
             cancellationToken: TestContext.Current.CancellationToken));
     }
 
@@ -243,8 +242,7 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
     /// <summary>MemoryAccessGuard only needs settings reads; every other IMemoryStore member is unused by the gate.</summary>
     private sealed class SettingsOnlyStore(SqliteSettingsStore settings) : FakeMemoryStore
     {
-        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            settings.GetSettingAsync(key, cancellationToken);
+        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => settings.GetSettingAsync(key, cancellationToken);
 
         public override Task<IReadOnlyDictionary<string, string>> GetSettingsByPrefixAsync(string prefix,
             CancellationToken cancellationToken = default) =>

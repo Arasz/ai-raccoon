@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Node;
 using AiRaccoon.Observability;
@@ -150,8 +149,7 @@ public sealed class ServerRestartOutcomeTests : IDisposable
 
         public Task<bool> RespondsAsync(Uri endpoint, CancellationToken ctx) => throw new NotSupportedException();
 
-        public Task<ProbeVerdict> ProbeAsync(int port, CancellationToken ctx) =>
-            Task.FromResult(verdicts[Math.Min(Calls++, verdicts.Length - 1)]);
+        public Task<ProbeVerdict> ProbeAsync(int port, CancellationToken ctx) => Task.FromResult(verdicts[Math.Min(Calls++, verdicts.Length - 1)]);
 
         public Task<ProbeVerdict> ProbeAsync(Uri endpoint, CancellationToken ctx) => throw new NotSupportedException();
     }

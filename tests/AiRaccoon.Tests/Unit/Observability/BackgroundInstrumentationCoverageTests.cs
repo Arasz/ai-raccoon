@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using AiRaccoon.Core.Observability;
 using Microsoft.Extensions.Hosting;
 using Shouldly;

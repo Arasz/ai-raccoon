@@ -1,10 +1,9 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using AiRaccoon.Tests.TestHelpers;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup;
 
@@ -34,7 +33,8 @@ public sealed class DecisionEndpointTests : IAsyncLifetime
     {
         var root = $"/decisions/projects/{_project}";
         (await Http.PostAsJsonAsync($"{root}/tasks", new { taskId = "task", sessionId = "s", requestId = "task", title = "Task" }, Ct)).EnsureSuccessStatusCode();
-        var record = await Http.PostAsJsonAsync($"{root}/records", new { taskId = "task", sessionId = "s", requestId = "record", title = "Title", category = "architecture", scenario = "Scenario", outcome = "Outcome", reasoning = "Reason" }, Ct);
+        var record = await Http.PostAsJsonAsync($"{root}/records",
+            new { taskId = "task", sessionId = "s", requestId = "record", title = "Title", category = "architecture", scenario = "Scenario", outcome = "Outcome", reasoning = "Reason" }, Ct);
         record.StatusCode.ShouldBe(HttpStatusCode.OK);
         var recordBody = await record.Content.ReadAsStringAsync(Ct);
         ProjectIdOf(recordBody).ShouldBe(_project);
@@ -45,9 +45,11 @@ public sealed class DecisionEndpointTests : IAsyncLifetime
         var getBody = await get.Content.ReadAsStringAsync(Ct);
         ProjectIdOf(getBody).ShouldBe(_project);
         JsonDocument.Parse(getBody).RootElement.GetProperty("data").GetProperty("value").GetProperty("record").GetProperty("decisionId").GetString().ShouldBe(id);
-        var stale = await Http.PostAsJsonAsync($"{root}/records/{id}/transition", new { taskId = "task", sessionId = "s", requestId = "transition", expectedVersion = 2, targetStatus = "accepted", changeReason = "accept" }, Ct);
+        var stale = await Http.PostAsJsonAsync($"{root}/records/{id}/transition",
+            new { taskId = "task", sessionId = "s", requestId = "transition", expectedVersion = 2, targetStatus = "accepted", changeReason = "accept" }, Ct);
         stale.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        var invalid = await Http.PostAsJsonAsync($"{root}/records/{id}/transition", new { taskId = "task", sessionId = "s", requestId = "invalid", expectedVersion = 0, targetStatus = "accepted", changeReason = "accept" }, Ct);
+        var invalid = await Http.PostAsJsonAsync($"{root}/records/{id}/transition",
+            new { taskId = "task", sessionId = "s", requestId = "invalid", expectedVersion = 0, targetStatus = "accepted", changeReason = "accept" }, Ct);
         invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await Http.GetAsync($"{root}/records/missing", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
@@ -101,6 +103,5 @@ public sealed class DecisionEndpointTests : IAsyncLifetime
         (await Http.GetAsync($"/decisions/projects/{_project}/records/{id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
-    private static string? ProjectIdOf(string body) =>
-        JsonDocument.Parse(body).RootElement.GetProperty("data").GetProperty("projectId").GetString();
+    private static string? ProjectIdOf(string body) => JsonDocument.Parse(body).RootElement.GetProperty("data").GetProperty("projectId").GetString();
 }

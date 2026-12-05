@@ -38,10 +38,9 @@ public interface ILogBuffer
 ///     operator sets is a runtime-mutable reservation ahead of it.
 /// </summary>
 /// <inheritdoc cref="ILogBuffer" />
-public sealed class LogBuffer(int capacity) : ILogBuffer
+internal sealed class LogBuffer(int capacity) : ILogBuffer
 {
-    private readonly IEventPump<LogEntry> _pump =
-        new EventPump<LogEntry>(new PumpTopic(LogConfigKeys.MaxBufferCapacity, capacity, false));
+    private readonly EventPump<LogEntry> _pump = new(new PumpTopic(LogConfigKeys.MaxBufferCapacity, capacity, false));
 
     private int _capacity = capacity;
 

@@ -1,4 +1,4 @@
-using System.Net.Http.Json;
+using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using AiRaccoon.Core.Memory;
@@ -7,8 +7,8 @@ using AiRaccoon.Setup.Cli.Commands;
 using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tests.Unit.Setup;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Cli;
 
@@ -20,11 +20,11 @@ namespace AiRaccoon.Tests.Integration.Cli;
 [Trait(TestCategories.Speed, TestCategories.Slow)]
 public sealed class DecisionCliTests : IAsyncLifetime
 {
-    private readonly string _project = Guid.CreateVersion7().ToString("D");
-    private readonly string _outputDirectory = TestData.CreateTempRoot("ai-raccoon-decision-cli");
     private readonly CuttingHandler _cutter = new();
-    private DecisionHost _host = null!;
+    private readonly string _outputDirectory = TestData.CreateTempRoot("ai-raccoon-decision-cli");
+    private readonly string _project = Guid.CreateVersion7().ToString("D");
     private HttpClient _cliHttp = null!;
+    private DecisionHost _host = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -45,13 +45,14 @@ public sealed class DecisionCliTests : IAsyncLifetime
         TestData.DeleteTempRoot(_outputDirectory);
     }
 
-    public static TheoryData<string[], string, string[]> Selections() => new()
-    {
-        { [], "{}", ["t3"] },
-        { ["--tasks", "2"], """{"selector":{"last":2}}""", ["t2", "t3"] },
-        { ["--all"], """{"selector":{"all":true}}""", ["t1", "t2", "t3"] },
-        { ["--task-id", "t1", "--task-id", "t2"], """{"selector":{"taskIds":["t1","t2"]}}""", ["t1", "t2"] }
-    };
+    public static TheoryData<string[], string, string[]> Selections() =>
+        new()
+        {
+            { [], "{}", ["t3"] },
+            { ["--tasks", "2"], """{"selector":{"last":2}}""", ["t2", "t3"] },
+            { ["--all"], """{"selector":{"all":true}}""", ["t1", "t2", "t3"] },
+            { ["--task-id", "t1", "--task-id", "t2"], """{"selector":{"taskIds":["t1","t2"]}}""", ["t1", "t2"] }
+        };
 
     [RetryTheory]
     [MemberData(nameof(Selections))]
@@ -246,7 +247,7 @@ public sealed class DecisionCliTests : IAsyncLifetime
         foreach (var rune in stdout.EnumerateRunes())
         {
             (Rune.IsControl(rune) && rune.Value != '\n').ShouldBeFalse($"control U+{rune.Value:X4} reached the terminal");
-            Rune.GetUnicodeCategory(rune).ShouldNotBe(System.Globalization.UnicodeCategory.Format, $"format U+{rune.Value:X4} reached the terminal");
+            Rune.GetUnicodeCategory(rune).ShouldNotBe(UnicodeCategory.Format, $"format U+{rune.Value:X4} reached the terminal");
         }
     }
 
@@ -289,9 +290,9 @@ public sealed class DecisionCliTests : IAsyncLifetime
     {
         await RegisterTaskAsync("t1", "First");
         var input = await InputAsync("""
-            {"title":"Keep one bank","category":"architecture","scenario":"Where decisions live","outcome":"In the bank",
-             "reasoning":"One file to back up","alternatives":["A sidecar file"],"confidence":0.8}
-            """);
+                                     {"title":"Keep one bank","category":"architecture","scenario":"Where decisions live","outcome":"In the bank",
+                                      "reasoning":"One file to back up","alternatives":["A sidecar file"],"confidence":0.8}
+                                     """);
 
         var (exit, stdout, stderr) = await Cli(["record", "--project-id", _project, "--task-id", "t1", "--input", input]);
 
@@ -360,14 +361,15 @@ public sealed class DecisionCliTests : IAsyncLifetime
         (await BackendExportAsync("""{"selector":{"all":true}}"""))["value"]!["decisions"]!.AsArray().ShouldBeEmpty();
     }
 
-    public static TheoryData<string> UnusableInputs() => new()
-    {
-        """{"taskId":"t2","title":"T","category":"c","scenario":"s","outcome":"o","reasoning":"r"}""",
-        """{"requestId":"r","title":"T","category":"c","scenario":"s","outcome":"o","reasoning":"r"}""",
-        """["not an object"]""",
-        """{"title":"T",""",
-        """{"title":"T","title":"U","category":"c","scenario":"s","outcome":"o","reasoning":"r"}"""
-    };
+    public static TheoryData<string> UnusableInputs() =>
+        new()
+        {
+            """{"taskId":"t2","title":"T","category":"c","scenario":"s","outcome":"o","reasoning":"r"}""",
+            """{"requestId":"r","title":"T","category":"c","scenario":"s","outcome":"o","reasoning":"r"}""",
+            """["not an object"]""",
+            """{"title":"T",""",
+            """{"title":"T","title":"U","category":"c","scenario":"s","outcome":"o","reasoning":"r"}"""
+        };
 
     [RetryTheory]
     [MemberData(nameof(UnusableInputs))]
@@ -432,13 +434,14 @@ public sealed class DecisionCliTests : IAsyncLifetime
         stderr.ShouldContain("decision-not-found");
     }
 
-    public static TheoryData<string[], string> Queries() => new()
-    {
-        { [], "{}" },
-        { ["--query", "bank"], """{"query":"bank"}""" },
-        { ["--category", "process"], """{"category":"process"}""" },
-        { ["--query", "bank", "--category", "architecture"], """{"query":"bank","category":"architecture"}""" }
-    };
+    public static TheoryData<string[], string> Queries() =>
+        new()
+        {
+            { [], "{}" },
+            { ["--query", "bank"], """{"query":"bank"}""" },
+            { ["--category", "process"], """{"category":"process"}""" },
+            { ["--query", "bank", "--category", "architecture"], """{"query":"bank","category":"architecture"}""" }
+        };
 
     [RetryTheory]
     [MemberData(nameof(Queries))]
@@ -578,8 +581,7 @@ public sealed class DecisionCliTests : IAsyncLifetime
         public override long Length => throw new NotSupportedException();
         public override long Position { get => _read; set => throw new NotSupportedException(); }
 
-        public override int Read(byte[] buffer, int offset, int count) =>
-            ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
@@ -593,8 +595,7 @@ public sealed class DecisionCliTests : IAsyncLifetime
             return read;
         }
 
-        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
-            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
         public override void Flush() { }
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();

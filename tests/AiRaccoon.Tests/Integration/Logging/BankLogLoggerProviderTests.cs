@@ -10,13 +10,12 @@ using AiRaccoon.Setup;
 using AiRaccoon.Setup.Logging;
 using AiRaccoon.Tests.Integration.Setup;
 using AiRaccoon.Tests.TestHelpers;
-using AiRaccoon.Tests.Unit.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Logging;
 
@@ -215,18 +214,6 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
             "the provider must still take every other category: this is a category exclusion, not a dead provider");
     }
 
-    /// <summary>Available, but every write fails — the pass that logs EventId 985.</summary>
-    private sealed class FailingLogStore : ILogStore
-    {
-        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
-
-        public Task<long> GetOrCreateSnapshotAsync(CancellationToken cancellationToken = default) => Task.FromResult(1L);
-
-        public Task<LogSaveResult> SaveBatchAsync(IReadOnlyList<LogEntry> entries,
-            CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("writer boom");
-    }
-
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Exception CaptureFromADeepFrame()
     {
@@ -238,5 +225,17 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
         {
             return ex;
         }
+    }
+
+    /// <summary>Available, but every write fails — the pass that logs EventId 985.</summary>
+    private sealed class FailingLogStore : ILogStore
+    {
+        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task<long> GetOrCreateSnapshotAsync(CancellationToken cancellationToken = default) => Task.FromResult(1L);
+
+        public Task<LogSaveResult> SaveBatchAsync(IReadOnlyList<LogEntry> entries,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("writer boom");
     }
 }

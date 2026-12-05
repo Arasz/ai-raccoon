@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using AiRaccoon.Core.Decisions;
@@ -8,8 +7,8 @@ using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tests.Unit.Decisions;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Decisions;
 
@@ -19,9 +18,9 @@ namespace AiRaccoon.Tests.Integration.Decisions;
 public sealed class DecisionImportApiTests : IAsyncLifetime
 {
     private const int Limit = 10 * 1024 * 1024;
+    private readonly byte[] _mapping = SemanticaParsingTests.Fixture("export-graph-json-0.7.0.mapping.json");
     private readonly string _project = Guid.CreateVersion7().ToString("D");
     private readonly byte[] _source = SemanticaParsingTests.Fixture("export-graph-json-0.7.0.json");
-    private readonly byte[] _mapping = SemanticaParsingTests.Fixture("export-graph-json-0.7.0.mapping.json");
     private DecisionHost _host = null!;
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -43,8 +42,7 @@ public sealed class DecisionImportApiTests : IAsyncLifetime
         return padded;
     }
 
-    private Task<HttpResponseMessage> PreviewAsync(byte[] source, byte[] mapping, string? project = null) =>
-        _host.Http.PostAsJsonAsync(Route("preview", project), new { source, mapping }, Ct);
+    private Task<HttpResponseMessage> PreviewAsync(byte[] source, byte[] mapping, string? project = null) => _host.Http.PostAsJsonAsync(Route("preview", project), new { source, mapping }, Ct);
 
     private Task<HttpResponseMessage> ApplyAsync(long revision, string requestId = "import", string? project = null, byte[]? source = null, byte[]? mapping = null) =>
         _host.Http.PostAsJsonAsync(Route("apply", project), new

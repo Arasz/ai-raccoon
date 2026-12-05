@@ -14,27 +14,6 @@ public sealed class TraceContext : ITraceContext, IDisposable
     private readonly Lock _gate = new();
     private ActivityListener? _listener;
 
-    /// <inheritdoc />
-    public void EnsureRegistered()
-    {
-        lock (_gate)
-        {
-            _listener ??= Register();
-        }
-    }
-
-    public void Dispose() => Reset();
-
-    /// <summary>Deregisters the listener, so a test can prove the listener is load-bearing.</summary>
-    internal void Reset()
-    {
-        lock (_gate)
-        {
-            _listener?.Dispose();
-            _listener = null;
-        }
-    }
-
     /// <summary>Whether this instance owns a registered listener — read under the registering lock.</summary>
     internal bool IsRegistered
     {
@@ -47,11 +26,32 @@ public sealed class TraceContext : ITraceContext, IDisposable
         }
     }
 
+    public void Dispose() => Reset();
+
+    /// <inheritdoc />
+    public void EnsureRegistered()
+    {
+        lock (_gate)
+        {
+            _listener ??= Register();
+        }
+    }
+
+    /// <summary>Deregisters the listener, so a test can prove the listener is load-bearing.</summary>
+    internal void Reset()
+    {
+        lock (_gate)
+        {
+            _listener?.Dispose();
+            _listener = null;
+        }
+    }
+
     private static ActivityListener Register()
     {
         var listener = new ActivityListener
         {
-            ShouldListenTo = source => source.Name == OtlpNames.MemoryToolsScope,
+            ShouldListenTo = static source => source.Name == OtlpNames.MemoryToolsScope,
             Sample = Sample,
             SampleUsingParentId = SampleUsingParentId
         };
@@ -59,9 +59,7 @@ public sealed class TraceContext : ITraceContext, IDisposable
         return listener;
     }
 
-    private static ActivitySamplingResult Sample(ref ActivityCreationOptions<ActivityContext> options) =>
-        ActivitySamplingResult.AllDataAndRecorded;
+    private static ActivitySamplingResult Sample(ref ActivityCreationOptions<ActivityContext> options) => ActivitySamplingResult.AllDataAndRecorded;
 
-    private static ActivitySamplingResult SampleUsingParentId(ref ActivityCreationOptions<string> options) =>
-        ActivitySamplingResult.AllDataAndRecorded;
+    private static ActivitySamplingResult SampleUsingParentId(ref ActivityCreationOptions<string> options) => ActivitySamplingResult.AllDataAndRecorded;
 }

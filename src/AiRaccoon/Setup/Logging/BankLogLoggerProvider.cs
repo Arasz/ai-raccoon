@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using AiRaccoon.Core.Observability;
 using AiRaccoon.Infrastructure.Logging;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using LogEntry = AiRaccoon.Core.Observability.LogEntry;
 
@@ -49,8 +48,7 @@ internal sealed class BankLogLoggerProvider(
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
-        public bool IsEnabled(LogLevel logLevel) =>
-            logLevel != LogLevel.None && logLevel >= LogLevel.Warning && logLevel >= floor.Level;
+        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None && logLevel >= LogLevel.Warning && logLevel >= floor.Level;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter)

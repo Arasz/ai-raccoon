@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Node;
@@ -10,8 +9,8 @@ using AiRaccoon.Setup;
 using Dapper;
 using Microsoft.AspNetCore.Builder;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup;
 

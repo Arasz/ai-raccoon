@@ -1,6 +1,5 @@
 using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Memory;
-using AiRaccoon.Infrastructure.Chunking;
 using AiRaccoon.Infrastructure.Ingestion;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
@@ -8,8 +7,8 @@ using AiRaccoon.Tests.TestHelpers;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Ingestion;
 
@@ -20,8 +19,8 @@ public sealed class FileIngestorKeepsDeclaredKindTests : IDisposable
 {
     private const string Project = "acme";
     private readonly SqliteConnection _conn;
-    private readonly FileIngestor _ingestor;
     private readonly string _dir;
+    private readonly FileIngestor _ingestor;
 
     public FileIngestorKeepsDeclaredKindTests()
     {

@@ -3,7 +3,6 @@ using System.CommandLine.Help;
 using System.CommandLine.Parsing;
 using AiRaccoon.Setup.Cli.Options;
 using AiRaccoon.Setup.Logging;
-using Microsoft.Extensions.Logging;
 
 namespace AiRaccoon.Setup.Cli;
 

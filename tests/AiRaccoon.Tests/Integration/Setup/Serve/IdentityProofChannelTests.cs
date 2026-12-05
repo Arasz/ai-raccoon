@@ -1,7 +1,7 @@
 using System.Buffers.Text;
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Proxy;
@@ -9,8 +9,8 @@ using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Setup;
 using AiRaccoon.Tests.TestHelpers;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup.Serve;
 
@@ -33,12 +33,13 @@ public sealed class IdentityProofChannelTests : IAsyncLifetime
 
     private IAsyncDisposable? _envGate;
 
+    private InfrastructureOptions Options => new() { DataRoot = _dataRoot, Scope = InstallScope.User };
+
     /// <summary>
     ///     Holds the env gate as a reader: this class opens a bank through the real host, so an
     ///     encryption test's window would make it open a plain bank with a key (docs/adr/0066).
     /// </summary>
-    public async ValueTask InitializeAsync() =>
-        _envGate = await TestData.HoldEnvGateAsync(TestContext.Current.CancellationToken);
+    public async ValueTask InitializeAsync() => _envGate = await TestData.HoldEnvGateAsync(TestContext.Current.CancellationToken);
 
     public async ValueTask DisposeAsync()
     {
@@ -139,7 +140,7 @@ public sealed class IdentityProofChannelTests : IAsyncLifetime
             proof.StatusCode.ShouldBe(HttpStatusCode.OK);
 
             using var mcp = await Client.PostAsync($"http://127.0.0.1:{port}/mcp",
-                new StringContent("x", System.Text.Encoding.UTF8, "application/json"),
+                new StringContent("x", Encoding.UTF8, "application/json"),
                 TestContext.Current.CancellationToken);
             mcp.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 
@@ -196,8 +197,6 @@ public sealed class IdentityProofChannelTests : IAsyncLifetime
             await backend.StopAsync(TestContext.Current.CancellationToken);
         }
     }
-
-    private InfrastructureOptions Options => new() { DataRoot = _dataRoot, Scope = InstallScope.User };
 
     private ServerConfig Config(int port) => new(port, McpTransport.Http, Options);
 

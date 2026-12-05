@@ -1,14 +1,14 @@
-using AiRaccoon.Tests.Integration.Observability;
 using System.Diagnostics;
-using System.Net.Http.Json;
+using System.Globalization;
 using System.Text.Json;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Observability;
+using AiRaccoon.Tests.Integration.Observability;
 using AiRaccoon.Tests.TestHelpers;
 using ModelContextProtocol.Client;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.E2E;
 
@@ -95,7 +95,7 @@ public sealed class ProxySpawnedBackendE2ETests : IAsyncLifetime
         var budget = TimeSpan.FromSeconds(60);
         _lease.ReleaseForBind();
         await using var client = await AiRaccoonProcess.ConnectAsync(
-            ["--data-root", _dataRoot, "--port", _port.ToString(System.Globalization.CultureInfo.InvariantCulture)],
+            ["--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture)],
             TestContext.Current.CancellationToken);
 
         var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
@@ -175,24 +175,24 @@ public sealed class ProxySpawnedBackendE2ETests : IAsyncLifetime
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
         int? pid = null;
         await WaitByPolling.WaitForAsync(async () =>
-        {
-            try
             {
-                var info = await http.GetFromJsonAsync<ServerInfo>(
-                    $"http://127.0.0.1:{_port}/observability", JsonOptions, CancellationToken.None);
-                if (info is { Name: "ai-raccoon" })
+                try
                 {
-                    pid = info.Pid;
-                    return true;
+                    var info = await http.GetFromJsonAsync<ServerInfo>(
+                        $"http://127.0.0.1:{_port}/observability", JsonOptions, CancellationToken.None);
+                    if (info is { Name: "ai-raccoon" })
+                    {
+                        pid = info.Pid;
+                        return true;
+                    }
                 }
-            }
-            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
-            {
-                // Not listening yet, or not listening at all.
-            }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+                {
+                    // Not listening yet, or not listening at all.
+                }
 
-            return false;
-        }, WaitByPolling.DefaultFirstTick, WaitByPolling.DefaultMaxTick, deadline ?? PidLookupDeadline, TimeProvider.System,
+                return false;
+            }, WaitByPolling.DefaultFirstTick, WaitByPolling.DefaultMaxTick, deadline ?? PidLookupDeadline, TimeProvider.System,
             CancellationToken.None);
 
         return pid;
@@ -201,9 +201,9 @@ public sealed class ProxySpawnedBackendE2ETests : IAsyncLifetime
     /// <summary>True once nothing holds the port; a daemon shutting down keeps it a moment longer.</summary>
     private Task<bool> PortIsFreeAsync() =>
         WaitByPolling.WaitForAsync(() =>
-        {
-            using var taken = LoopbackPort.TryOccupy(_port);
-            return ValueTask.FromResult(taken is not null);
-        }, WaitByPolling.DefaultFirstTick, WaitByPolling.DefaultMaxTick, PortReleaseDeadline, TimeProvider.System,
+            {
+                using var taken = LoopbackPort.TryOccupy(_port);
+                return ValueTask.FromResult(taken is not null);
+            }, WaitByPolling.DefaultFirstTick, WaitByPolling.DefaultMaxTick, PortReleaseDeadline, TimeProvider.System,
             CancellationToken.None).AsTask();
 }

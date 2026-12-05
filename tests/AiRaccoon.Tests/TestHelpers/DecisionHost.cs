@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Text.Json;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.Memory;
@@ -22,15 +21,12 @@ namespace AiRaccoon.Tests.TestHelpers;
 /// </summary>
 public sealed class DecisionHost : IAsyncDisposable
 {
-    /// <summary>What a call answered: <c>ok</c> or the refusal kind, plus the body text.</summary>
-    public sealed record Outcome(string Kind, string Body, int Status = 0);
-
     internal const string Token = "decision-host-token";
-    private readonly string _root;
-    private readonly bool _ownsRoot;
     private readonly WebApplication _app;
-    private readonly IAsyncDisposable _envGate;
     private readonly List<McpClient> _clients = [];
+    private readonly IAsyncDisposable _envGate;
+    private readonly bool _ownsRoot;
+    private readonly string _root;
 
     private DecisionHost(string root, bool ownsRoot, WebApplication app, HttpClient http, IAsyncDisposable envGate)
     {
@@ -45,12 +41,34 @@ public sealed class DecisionHost : IAsyncDisposable
 
     public IServiceProvider Services => _app.Services;
 
-    public static Task<DecisionHost> StartAsync(string name, CancellationToken cancellationToken) =>
-        StartAsync(TestData.CreateTempRoot(name), true, cancellationToken);
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var client in _clients)
+        {
+            await client.DisposeAsync();
+        }
+
+        Http.Dispose();
+        try
+        {
+            await _app.StopAsync(CancellationToken.None);
+            await _app.DisposeAsync();
+        }
+        finally
+        {
+            await _envGate.DisposeAsync();
+        }
+
+        if (_ownsRoot)
+        {
+            TestData.DeleteTempRoot(_root);
+        }
+    }
+
+    public static Task<DecisionHost> StartAsync(string name, CancellationToken cancellationToken) => StartAsync(TestData.CreateTempRoot(name), true, cancellationToken);
 
     /// <summary>A host over an existing data root the caller owns: disposing it stops the server and keeps the bank.</summary>
-    public static Task<DecisionHost> OpenAsync(string root, CancellationToken cancellationToken) =>
-        StartAsync(root, false, cancellationToken);
+    public static Task<DecisionHost> OpenAsync(string root, CancellationToken cancellationToken) => StartAsync(root, false, cancellationToken);
 
     private static async Task<DecisionHost> StartAsync(string root, bool ownsRoot, CancellationToken cancellationToken)
     {
@@ -77,8 +95,7 @@ public sealed class DecisionHost : IAsyncDisposable
         }
     }
 
-    public Task RegisterAsync(string projectId, CancellationToken cancellationToken) =>
-        _app.Services.GetRequiredService<IProjectRegistry>().RegisterAsync(projectId, null, cancellationToken);
+    public Task RegisterAsync(string projectId, CancellationToken cancellationToken) => _app.Services.GetRequiredService<IProjectRegistry>().RegisterAsync(projectId, null, cancellationToken);
 
     public Task SetModeAsync(string projectId, string mode, CancellationToken cancellationToken) =>
         _app.Services.GetRequiredService<IMemoryStore>().SetSettingAsync(AccessModePolicy.ProjectSettingKey(projectId), mode, cancellationToken);
@@ -133,27 +150,6 @@ public sealed class DecisionHost : IAsyncDisposable
         return result.IsError == true ? new Outcome(text.Split(':')[0], text) : new Outcome("ok", text);
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        foreach (var client in _clients)
-        {
-            await client.DisposeAsync();
-        }
-
-        Http.Dispose();
-        try
-        {
-            await _app.StopAsync(CancellationToken.None);
-            await _app.DisposeAsync();
-        }
-        finally
-        {
-            await _envGate.DisposeAsync();
-        }
-
-        if (_ownsRoot)
-        {
-            TestData.DeleteTempRoot(_root);
-        }
-    }
+    /// <summary>What a call answered: <c>ok</c> or the refusal kind, plus the body text.</summary>
+    public sealed record Outcome(string Kind, string Body, int Status = 0);
 }

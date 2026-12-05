@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Projects;
@@ -61,9 +60,8 @@ public sealed class ServerSettingsStoreDeadlineTests
         var store = NewStore(new DelayingHandler(Timeout.InfiniteTimeSpan), ShortDeadline);
 
         // Bounded apart from the store: if the deadline stopped applying, this times out and fails.
-        var error = await Should.ThrowAsync<SettingsServerUnavailableException>(
-            () => store.GetSettingAsync("sweep.threshold", TestContext.Current.CancellationToken)
-                .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        var error = await Should.ThrowAsync<SettingsServerUnavailableException>(() => store.GetSettingAsync("sweep.threshold", TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
 
         error.Code.ShouldBe(ErrorCode.Reach.StoppedAnswering);
     }
@@ -102,8 +100,7 @@ public sealed class ServerSettingsStoreDeadlineTests
     {
         var store = NewStore(new RefusingHandler(10_000), TimeSpan.FromSeconds(30));
 
-        var error = await Should.ThrowAsync<ProjectRefusedException>(
-            () => store.SetSettingAsync("sweep.threshold", "0.1", TestContext.Current.CancellationToken));
+        var error = await Should.ThrowAsync<ProjectRefusedException>(() => store.SetSettingAsync("sweep.threshold", "0.1", TestContext.Current.CancellationToken));
 
         error.Message.Length.ShouldBe(4096);
     }
@@ -113,8 +110,7 @@ public sealed class ServerSettingsStoreDeadlineTests
     {
         var store = NewStore(new RefusingHandler(10_000), TimeSpan.FromSeconds(30));
 
-        var error = await Should.ThrowAsync<ModelMigrationInProgressException>(
-            () => store.DeleteSettingAsync("embedding.provider", TestContext.Current.CancellationToken));
+        var error = await Should.ThrowAsync<ModelMigrationInProgressException>(() => store.DeleteSettingAsync("embedding.provider", TestContext.Current.CancellationToken));
 
         error.Message.Length.ShouldBe(4096);
     }
@@ -124,8 +120,7 @@ public sealed class ServerSettingsStoreDeadlineTests
     {
         var store = NewStore(new RefusingHandler(10_000), TimeSpan.FromSeconds(30));
 
-        var error = await Should.ThrowAsync<ModelMigrationInProgressException>(
-            () => store.StartModelMigrationAsync("openai", "m", null, TestContext.Current.CancellationToken));
+        var error = await Should.ThrowAsync<ModelMigrationInProgressException>(() => store.StartModelMigrationAsync("openai", "m", null, TestContext.Current.CancellationToken));
 
         error.Message.Length.ShouldBe(4096);
     }
