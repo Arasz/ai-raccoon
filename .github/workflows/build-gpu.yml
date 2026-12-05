@@ -116,7 +116,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src/AiRaccoon/webgpu-core
-          key: webgpu-core-onnxruntime-node-1.30.0-6e3390d6b783e7be
+          key: webgpu-core-onnxruntime-node-1.31.1-d7a3de2b1bba9261
       - name: Fetch and verify the WebGPU core
         if: needs.changes.outputs.code == 'true'
         run: python3 scripts/download-webgpu-core.py
@@ -185,7 +185,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src/AiRaccoon/webgpu-core
-          key: webgpu-core-onnxruntime-node-1.30.0-6e3390d6b783e7be
+          key: webgpu-core-onnxruntime-node-1.31.1-d7a3de2b1bba9261
       - name: Fetch and verify the WebGPU core
         if: needs.changes.outputs.code == 'true'
         # VersionContractPackedTests packs every RID, and the win/linux-x64 packs need the core.

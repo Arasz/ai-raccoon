@@ -109,7 +109,7 @@ depends on the RID ([ADR-0108](../adr/0108-one-bundled-engine-granite-small-fp16
 those platforms. The separate WebGPU plugin that 1.51.0 used aborted the process on its first run
 ([onnxruntime#28329](https://github.com/microsoft/onnxruntime/issues/28329)), so 1.51.2 turned it
 off. Since 1.52.0 the package ships the core ONNX Runtime publishes for Node.js in place of the
-NuGet one: the same 1.30.0 release and commit, with WebGPU compiled in ([ADR-0115](../adr/0115-bundle-onnxruntimes-webgpu-core-for-windows-and-linux-x64.md)).
+NuGet one: the same 1.31.1 release and commit, with WebGPU compiled in ([ADR-0115](../adr/0115-bundle-onnxruntimes-webgpu-core-for-windows-and-linux-x64.md)).
 Some NVIDIA GPU containers mount the Vulkan driver (`libGLX_nvidia.so.0`) without the manifest the
 Vulkan loader needs to find it. Since 1.52.3 the tool supplies one for its own process when that is the
 case, under `$TMPDIR/ai-raccoon/`, so WebGPU still finds the GPU.
@@ -203,7 +203,7 @@ model, not only the bundled one.
 
 1. Install the CUDA execution provider, matching the tool's ONNX Runtime core **exactly**:
    `Microsoft.ML.OnnxRuntime.Gpu.Linux` or `Microsoft.ML.OnnxRuntime.Gpu.Windows`, version
-   `1.30.0`. A different version will not register against this build's core. The provider also
+   `1.31.1`. A different version will not register against this build's core. The provider also
    needs `onnxruntime_providers_shared`, which the tool already ships beside itself — no separate
    install for that part — and refuses to load if the two do not match.
 2. Install the matching CUDA 13 runtime and cuDNN 9 dependencies, and make their libraries
@@ -272,7 +272,7 @@ curl -fsSL https://raw.githubusercontent.com/Arasz/ai-raccoon/main/scripts/gpu-h
 ```
 
 It prints the GPU, driver and Vulkan devices, builds the tests, installs the CUDA 13 runtime
-wheels into its own folder (not the notebook's environment) and the `1.30.0` CUDA provider, fetches the bundled WebGPU core, then runs the WebGPU session test (it lands on the GPU only with a Vulkan driver; on NVIDIA
+wheels into its own folder (not the notebook's environment) and the `1.31.1` CUDA provider, fetches the bundled WebGPU core, then runs the WebGPU session test (it lands on the GPU only with a Vulkan driver; on NVIDIA
 containers that mount the driver but not its ICD manifest, the probe writes the manifest itself) and the CUDA session test with `AIRACCOON_TEST_CUDA_LIBRARY` set. The
 closing `PROBE SUMMARY` block says which paths ran and, for a WebGPU fallback, why.
 

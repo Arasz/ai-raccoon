@@ -9,7 +9,7 @@
          (fetched by scripts/download-webgpu-core.py) in place of the NuGet core: same file name, same
          destination, so the plain `onnxruntime` import finds it under JIT probing, Native AOT's lazy
          binding or a DirectPInvoke alike, with no runtime resolver. On Windows Dawn's shader compiler
-         (dxcompiler.dll, dxil.dll) goes beside it. RIDs without a fetched core keep the NuGet core. -->
+         (dxcompiler.dll) goes beside it. RIDs without a fetched core keep the NuGet core. -->
     <PropertyGroup>
         <WebGpuCoreRoot>$(MSBuildThisFileDirectory)src/AiRaccoon/webgpu-core</WebGpuCoreRoot>
     </PropertyGroup>
@@ -25,8 +25,6 @@
             <NativeCopyLocalItems Include="@(_NuGetOrtCore->'$(WebGpuCoreRoot)/$(RuntimeIdentifier)/%(Filename)%(Extension)')"/>
             <NativeCopyLocalItems Include="@(_NuGetOrtCore->'$(WebGpuCoreRoot)/$(RuntimeIdentifier)/dxcompiler.dll')"
                                   DestinationSubPath="dxcompiler.dll" Condition="'%(Extension)' == '.dll'"/>
-            <NativeCopyLocalItems Include="@(_NuGetOrtCore->'$(WebGpuCoreRoot)/$(RuntimeIdentifier)/dxil.dll')"
-                                  DestinationSubPath="dxil.dll" Condition="'%(Extension)' == '.dll'"/>
 
             <!-- ORT's props also copy the NuGet win-x64 onnxruntime.dll to the output root for any x64 build
                  (a .NET Framework convenience); on a Windows RID that copy would overwrite the core above. -->
@@ -41,8 +39,6 @@
             <RuntimeTargetsCopyLocalItems Include="@(_NuGetOrtRuntimeCore->'$(WebGpuCoreRoot)/%(RuntimeIdentifier)/%(Filename)%(Extension)')"/>
             <RuntimeTargetsCopyLocalItems Include="@(_NuGetOrtRuntimeCore->'$(WebGpuCoreRoot)/%(RuntimeIdentifier)/dxcompiler.dll')"
                                           DestinationSubPath="runtimes/%(RuntimeIdentifier)/native/dxcompiler.dll" Condition="'%(Extension)' == '.dll'"/>
-            <RuntimeTargetsCopyLocalItems Include="@(_NuGetOrtRuntimeCore->'$(WebGpuCoreRoot)/%(RuntimeIdentifier)/dxil.dll')"
-                                          DestinationSubPath="runtimes/%(RuntimeIdentifier)/native/dxil.dll" Condition="'%(Extension)' == '.dll'"/>
         </ItemGroup>
     </Target>
 
