@@ -1,0 +1,315 @@
+using AiRaccoon.Core.Memory;
+using AiRaccoon.Core.Observability;
+using AiRaccoon.Infrastructure.Logging;
+using AiRaccoon.Tests.TestHelpers;
+using AiRaccoon.Tests.Unit.Observability;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
+using Shouldly;
+using Xunit;
+using LogEntry = AiRaccoon.Core.Observability.LogEntry;
+
+namespace AiRaccoon.Tests.Integration.Logging;
+
+/// <summary>
+///     LogFlusher's contract, all of it ADR-0156 (d): it does not drain while the store is
+///     unavailable, a pass is bounded by a row cap and a deadline, a store failure is swallowed and
+///     counted on stderr and in the measurement buffer — never through the store that failed — and
+///     shutdown counts the rows it abandoned. Written before the implementation, because an
+///     implementation that drains first and catches afterwards passes every assertion that only
+///     counts rows at the end.
+/// </summary>
+[Trait(TestCategories.Category, TestCategories.Integration)]
+[Trait(TestCategories.Speed, TestCategories.Fast)]
+public sealed class LogFlusherTests
+{
+    private static readonly DateTimeOffset FixedNow = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    ///     Room for the thread pool to run the pass's continuation after the injected clock fires, not a
+    ///     wall-clock budget: the pass's own bound is <see cref="LogFlusher.PassDeadline" /> on fake time,
+    ///     and this allowance is eight times shorter than that deadline.
+    /// </summary>
+    private static readonly TimeSpan CompletionAllowance = TimeSpan.FromSeconds(1);
+
+    private static LogEntry AnEntry(string message = "boom") => new(FixedNow, "Error", 0, "Test.Category", message);
+
+    private static LogFlusher CreateFlusher(
+        ILogBuffer buffer,
+        ILogStore store,
+        ISettingsStore? settings = null,
+        FakeTimeProvider? time = null,
+        IOperationTelemetry? telemetry = null,
+        AiRaccoon.Core.Metrics.IMeasurementRecorder? recorder = null,
+        TextWriter? standardError = null,
+        LogLevelFloor? minimumLevel = null) =>
+        new(buffer, store, settings ?? new InMemorySettings(),
+            minimumLevel ?? new LogLevelFloor(), time ?? new FakeTimeProvider(FixedNow),
+            telemetry ?? TestTelemetry.None, recorder ?? NoOpMeasurementRecorder.Instance,
+            NullLogger<LogFlusher>.Instance)
+        {
+            StandardError = standardError ?? TextWriter.Null
+        };
+
+    private static LogBuffer BufferWith(int entries)
+    {
+        var buffer = new LogBuffer(LogConfigKeys.MaxBufferCapacity);
+        for (var i = 0; i < entries; i++)
+        {
+            buffer.TryEnqueue(AnEntry($"failure {i}")).ShouldBeTrue();
+        }
+
+        return buffer;
+    }
+
+    // ── AC a1: the availability gate. Draining a failing pass consumes the entries and loses them. ──
+
+    [Fact]
+    public async Task PreOpenEntries_LandOnTheFirstSuccessfulFlush()
+    {
+        var buffer = BufferWith(3);
+        var store = new ScriptedLogStore { UnavailableTimes = 2 };
+        var flusher = CreateFlusher(buffer, store);
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+        store.BatchSaveCalls.ShouldBe(0,
+            "the first pass must not reach the store at all — draining against a closed bank is what loses the entries");
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+        store.BatchSaveCalls.ShouldBe(0);
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+
+        store.FailedAvailabilityCalls.ShouldBe(2, "two passes found the bank closed");
+        store.AvailabilityCalls.ShouldBe(3);
+        store.BatchSaveCalls.ShouldBe(1);
+        store.Saved.Count.ShouldBe(3,
+            "the three startup failures logged while the bank was closed landed on the first successful flush");
+        store.Saved.ShouldAllBe(e => e.SnapshotId == ScriptedLogStore.SnapshotId);
+        buffer.EnqueuedCount.ShouldBe(3, "nothing was ever re-queued behind the failures");
+    }
+
+    // ── AC a2: an always-failing store, counted everywhere but through itself. ──
+
+    [Fact]
+    public async Task StoreFailure_IsSwallowedAndCountedEverywhere()
+    {
+        var buffer = BufferWith(3);
+        var store = new ScriptedLogStore { FailSaves = true };
+        var recorder = new RecordingMeasurementRecorder();
+        var stderr = new StringWriter();
+        var flusher = CreateFlusher(buffer, store, recorder: recorder, standardError: stderr);
+
+        await Should.NotThrowAsync(() => flusher.FlushOnceAsync(TestContext.Current.CancellationToken));
+
+        store.BatchSaveCalls.ShouldBe(1, "one attempt per pass: a store failure is not retried");
+        recorder.Recorded.ShouldHaveSingleItem("the loss is recorded in the measurement buffer, not through the store");
+        recorder.Recorded[0].Name.ShouldBe(LogConfigKeys.DroppedMetricName);
+        recorder.Recorded[0].Value.ShouldBe(3);
+        recorder.Recorded[0].ProjectId.ShouldBe(MetricsConfigKeys.SelfMetricsProjectId,
+            "a bank-wide loss belongs to the self-metrics sentinel, not a project");
+        stderr.ToString().ShouldContain("3");
+
+        // A second storm: the count is cumulative, so every drop is counted, not just the first.
+        buffer.TryEnqueue(AnEntry("later 1")).ShouldBeTrue();
+        buffer.TryEnqueue(AnEntry("later 2")).ShouldBeTrue();
+
+        await Should.NotThrowAsync(() => flusher.FlushOnceAsync(TestContext.Current.CancellationToken));
+
+        recorder.Recorded.Count.ShouldBe(2);
+        recorder.Recorded[1].Value.ShouldBe(5, "3 + 2: the counter only ever grows");
+        buffer.EnqueuedCount.ShouldBe(5,
+            "nothing is re-queued — a re-queue into a full pump is how a sink becomes a leak");
+        buffer.DrainUpTo(int.MaxValue).ShouldBeEmpty("the failed batches were consumed and counted, not put back");
+    }
+
+    // ── AC a3: a pass is bounded by a row cap and a deadline. ──
+
+    [Fact]
+    public async Task Pass_StopsAtTheDeadline()
+    {
+        var buffer = BufferWith(LogConfigKeys.PassRowCap + 3_000);
+        var store = new ScriptedLogStore { HangSaves = true };
+        var recorder = new RecordingMeasurementRecorder();
+        var time = new FakeTimeProvider(FixedNow);
+        var flusher = CreateFlusher(buffer, store, time: time, recorder: recorder);
+
+        var pass = flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+        time.Advance(LogFlusher.PassDeadline - TimeSpan.FromSeconds(1));
+        pass.IsCompleted.ShouldBeFalse(
+            "one second short of the deadline the store still has not answered, so the pass is still waiting on it");
+
+        time.Advance(TimeSpan.FromSeconds(2));
+        await pass.WaitAsync(CompletionAllowance, TestContext.Current.CancellationToken);
+
+        store.BatchSaveCalls.ShouldBe(1,
+            "the pass is bounded by the deadline, so a store that never answers does not hold the pass forever");
+        recorder.Recorded.ShouldHaveSingleItem();
+        recorder.Recorded[0].Value.ShouldBe(LogConfigKeys.PassRowCap,
+            "the row cap bounded what the pass took, even though the buffer held more");
+        buffer.DrainUpTo(int.MaxValue).Count.ShouldBe(3_000,
+            "what the pass did not take stayed queued for the next pass");
+    }
+
+    // ── AC a4: shutdown counts what it abandoned. ──
+
+    [Fact]
+    public async Task StopAsync_MidFlush_CountsWhatItAbandoned()
+    {
+        var buffer = BufferWith(4);
+        var store = new ScriptedLogStore { HangSaves = true };
+        var recorder = new RecordingMeasurementRecorder();
+        var stderr = new StringWriter();
+        var time = new FakeTimeProvider(FixedNow);
+        var flusher = CreateFlusher(buffer, store, time: time, recorder: recorder, standardError: stderr);
+
+        var stop = flusher.StopAsync(CancellationToken.None);
+        time.Advance(LogFlusher.ShutdownFlushTimeout + TimeSpan.FromSeconds(1));
+        await stop.WaitAsync(TestContext.Current.CancellationToken);
+
+        store.BatchSaveCalls.ShouldBe(1, "the shutdown flush is bounded, so it never hangs past its timeout");
+        recorder.Recorded.ShouldHaveSingleItem();
+        recorder.Recorded[0].Name.ShouldBe(LogConfigKeys.DroppedMetricName);
+        recorder.Recorded[0].Value.ShouldBe(4,
+            "four rows were drained and left unwritten by shutdown — silent loss is what this test exists to stop");
+        stderr.ToString().ShouldContain("4");
+    }
+
+    // ── AC a4: NoteWork exactly once on a pass that drained, never on an empty one. ──
+
+    [Fact]
+    public async Task Pass_NotesWorkOnlyWhenItDrained()
+    {
+        using var probe = new BackgroundTelemetryProbe(LogFlusher.OperationName);
+        var buffer = BufferWith(1);
+        var flusher = CreateFlusher(buffer, new ScriptedLogStore(), telemetry: probe.Telemetry);
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+
+        probe.Spans.ShouldHaveSingleItem("a pass that drained rows is worth reading");
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+
+        probe.Spans.ShouldHaveSingleItem("an empty pass records its measurements but stays quiet on purpose");
+        probe.Passes.Count.ShouldBe(2);
+    }
+
+    // ── AC a5: the bank sink's floor, read once per pass so a change needs no restart. ──
+
+    [Fact]
+    public async Task MinimumLevel_IsReadEveryPass_SoTheBankSinkCanChangeWithoutARestart()
+    {
+        var settings = new InMemorySettings();
+        settings.Values[LogConfigKeys.MinimumLevelGlobal] = "Error";
+        var floor = new LogLevelFloor();
+        var flusher = CreateFlusher(new LogBuffer(LogConfigKeys.MaxBufferCapacity), new ScriptedLogStore(),
+            settings: settings, minimumLevel: floor);
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+        floor.Level.ShouldBe(LogLevel.Error);
+
+        settings.Values[LogConfigKeys.MinimumLevelGlobal] = "Critical";
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+        floor.Level.ShouldBe(LogLevel.Critical, "the next pass picks the new floor up without a restart");
+    }
+
+    [Fact]
+    public async Task MinimumLevel_UnreadableSetting_FallsBackToWarningAndLogs976()
+    {
+        var floor = new LogLevelFloor { Level = LogLevel.Error };
+        var logger = new FakeLogger<LogFlusher>();
+        var flusher = new LogFlusher(new LogBuffer(LogConfigKeys.MaxBufferCapacity), new ScriptedLogStore(),
+                new ThrowingSettings(), floor, new FakeTimeProvider(FixedNow), TestTelemetry.None,
+                NoOpMeasurementRecorder.Instance, logger)
+            { StandardError = TextWriter.Null };
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+
+        floor.Level.ShouldBe(LogLevel.Warning, "an unreadable floor is Warning — the sink's documented default");
+        logger.Collector.GetSnapshot().Count(r => r.Id.Id == 976).ShouldBe(1);
+    }
+
+    /// <summary>
+    ///     The store the flusher has to survive: closed for the first N passes (as at startup), or
+    ///     failing every save, or hanging inside one save the way a bank holding the write lock does.
+    /// </summary>
+    private sealed class ScriptedLogStore : ILogStore
+    {
+        public const long SnapshotId = 7;
+
+        private int _unavailableLeft;
+
+        public int UnavailableTimes
+        {
+            get => _unavailableLeft;
+            init => _unavailableLeft = value;
+        }
+
+        public bool FailSaves { get; init; }
+
+        public bool HangSaves { get; init; }
+
+        public int AvailabilityCalls { get; private set; }
+
+        public int FailedAvailabilityCalls { get; private set; }
+
+        public int BatchSaveCalls { get; private set; }
+
+        public List<LogEntry> Saved { get; } = [];
+
+        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default)
+        {
+            AvailabilityCalls++;
+            if (_unavailableLeft-- > 0)
+            {
+                FailedAvailabilityCalls++;
+                throw new InvalidOperationException("bank is closed");
+            }
+
+            return Task.FromResult(true);
+        }
+
+        public Task<long> GetOrCreateSnapshotAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(SnapshotId);
+        }
+
+        public async Task SaveBatchAsync(IReadOnlyList<LogEntry> entries, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            BatchSaveCalls++;
+            if (HangSaves)
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                return;
+            }
+
+            if (FailSaves)
+            {
+                throw new InvalidOperationException("writer boom");
+            }
+
+            Saved.AddRange(entries);
+        }
+    }
+
+    private sealed class ThrowingSettings : ISettingsStore
+    {
+        public Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("settings boom");
+
+        public Task SetSettingAsync(string key, string value, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("settings boom");
+
+        public Task<IReadOnlyDictionary<string, string>> GetSettingsByPrefixAsync(string prefix,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("settings boom");
+
+        public Task DeleteSettingAsync(string key, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("settings boom");
+    }
+}
