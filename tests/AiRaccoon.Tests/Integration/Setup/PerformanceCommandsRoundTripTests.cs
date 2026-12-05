@@ -47,7 +47,7 @@ public sealed class PerformanceCommandsRoundTripTests : IDisposable
     private sealed class NoopMetricsStore : IMetricsStore
     {
         public Task<MetricsSaveResult> SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new MetricsSaveResult(measurements.Count, null));
+            Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
     }
 
     /// <summary>MetricsFlusher.ApplyBufferCapacitySafeAsync reads buffer capacity exactly once, at
@@ -113,7 +113,7 @@ public sealed class PerformanceCommandsRoundTripTests : IDisposable
         public Task<MetricsSaveResult> SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default)
         {
             Saved.AddRange(measurements);
-            return Task.FromResult(new MetricsSaveResult(measurements.Count, null));
+            return Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
         }
     }
 

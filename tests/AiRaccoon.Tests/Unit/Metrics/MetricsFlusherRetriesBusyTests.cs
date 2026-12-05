@@ -119,18 +119,18 @@ public sealed class MetricsFlusherRetriesBusyTests
         {
             if (measurements.All(m => m.ProjectId == MetricsConfigKeys.SelfMetricsProjectId))
             {
-                return Task.FromResult(new MetricsSaveResult(measurements.Count, null));
+                return Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
             }
 
             BatchCallCount++;
             if (_failuresLeft > 0)
             {
                 _failuresLeft--;
-                return Task.FromResult(new MetricsSaveResult(0, new SqliteException("database is locked", Sqlite5Busy)));
+                return Task.FromResult(new MetricsSaveResult(0, 0, new SqliteException("database is locked", Sqlite5Busy)));
             }
 
             SavedBatchSizes.Add(measurements.Count);
-            return Task.FromResult(new MetricsSaveResult(measurements.Count, null));
+            return Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
         }
     }
 
@@ -147,18 +147,18 @@ public sealed class MetricsFlusherRetriesBusyTests
         {
             if (measurements.All(m => m.ProjectId == MetricsConfigKeys.SelfMetricsProjectId))
             {
-                return Task.FromResult(new MetricsSaveResult(measurements.Count, null));
+                return Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
             }
 
             BatchCallCount++;
             if (!_failed)
             {
                 _failed = true;
-                return Task.FromResult(new MetricsSaveResult(committed, new SqliteException("database is locked", Sqlite5Busy)));
+                return Task.FromResult(new MetricsSaveResult(committed, committed, new SqliteException("database is locked", Sqlite5Busy)));
             }
 
             SavedBatchSizes.Add(measurements.Count);
-            return Task.FromResult(new MetricsSaveResult(measurements.Count, null));
+            return Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
         }
     }
 }

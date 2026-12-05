@@ -387,7 +387,7 @@ public sealed class MetricsFlusherTests
             }
 
             Saved.AddRange(measurements);
-            return Task.FromResult(new MetricsSaveResult(measurements.Count, null));
+            return Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
         }
     }
 
@@ -400,7 +400,7 @@ public sealed class MetricsFlusherTests
         private static async Task<MetricsSaveResult> HangAsync(CancellationToken cancellationToken)
         {
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-            return new MetricsSaveResult(0, null);
+            return new MetricsSaveResult(0, 0, null);
         }
     }
 
@@ -416,16 +416,16 @@ public sealed class MetricsFlusherTests
             if (measurements.All(m => m.ProjectId == MetricsConfigKeys.SelfMetricsProjectId))
             {
                 Saved.AddRange(measurements);
-                return Task.FromResult(new MetricsSaveResult(measurements.Count, null));
+                return Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
             }
 
             if (_failuresLeft-- > 0)
             {
-                return Task.FromResult(new MetricsSaveResult(committed, new InvalidOperationException("writer boom")));
+                return Task.FromResult(new MetricsSaveResult(committed, committed, new InvalidOperationException("writer boom")));
             }
 
             Saved.AddRange(measurements);
-            return Task.FromResult(new MetricsSaveResult(measurements.Count, null));
+            return Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
         }
     }
 
@@ -443,7 +443,7 @@ public sealed class MetricsFlusherTests
             if (measurements.All(m => m.ProjectId == MetricsConfigKeys.SelfMetricsProjectId))
             {
                 Saved.AddRange(measurements);
-                return new MetricsSaveResult(measurements.Count, null);
+                return new MetricsSaveResult(measurements.Count, measurements.Count, null);
             }
 
             if (_hangsLeft-- > 0)
@@ -453,7 +453,7 @@ public sealed class MetricsFlusherTests
             }
 
             Saved.AddRange(measurements);
-            return new MetricsSaveResult(measurements.Count, null);
+            return new MetricsSaveResult(measurements.Count, measurements.Count, null);
         }
     }
 }

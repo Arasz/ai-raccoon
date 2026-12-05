@@ -66,10 +66,20 @@ public sealed partial class SqliteMetricsStore(ISqliteConnectionFactory factory,
     {
         if (measurements.Count == 0)
         {
-            return new MetricsSaveResult(0, null);
+            return new MetricsSaveResult(0, 0, null);
         }
 
-        var allowed = measurements.Where(m => !CarriesQueryText(m)).ToList();
+        // The rejected rows keep their place, so a chunk can name the offered-batch index past its last
+        // row: the caller resumes the batch there, never inside a run it has already finished with.
+        var allowed = new List<int>(measurements.Count);
+        for (var index = 0; index < measurements.Count; index++)
+        {
+            if (!CarriesQueryText(measurements[index]))
+            {
+                allowed.Add(index);
+            }
+        }
+
         var rejected = measurements.Count - allowed.Count;
         if (rejected > 0)
         {
@@ -78,14 +88,21 @@ public sealed partial class SqliteMetricsStore(ISqliteConnectionFactory factory,
 
         if (allowed.Count == 0)
         {
-            return new MetricsSaveResult(0, null);
+            return new MetricsSaveResult(0, measurements.Count, null);
         }
 
         await using var connection = await factory.OpenBankAsync(cancellationToken);
         var committed = 0;
+        var consumed = 0;
         for (var offset = 0; offset < allowed.Count; offset += RowsPerChunk)
         {
-            var chunk = allowed.GetRange(offset, Math.Min(RowsPerChunk, allowed.Count - offset));
+            var rows = Math.Min(RowsPerChunk, allowed.Count - offset);
+            var chunk = new List<Measurement>(rows);
+            for (var i = 0; i < rows; i++)
+            {
+                chunk.Add(measurements[allowed[offset + i]]);
+            }
+
             try
             {
                 var (sql, parameters) = BuildChunkStatement(chunk);
@@ -95,16 +112,17 @@ public sealed partial class SqliteMetricsStore(ISqliteConnectionFactory factory,
                     cancellationToken: cancellationToken));
                 await transaction.CommitAsync(cancellationToken);
                 committed += chunk.Count;
+                consumed = allowed[offset + rows - 1] + 1;
             }
             catch (Exception ex)
             {
                 // The committed chunks before this one stay committed: the caller retries the
                 // remainder, never the whole batch (ADR-0156 (a)).
-                return new MetricsSaveResult(committed, ex);
+                return new MetricsSaveResult(committed, consumed, ex);
             }
         }
 
-        return new MetricsSaveResult(committed, null);
+        return new MetricsSaveResult(committed, measurements.Count, null);
     }
 
     /// <summary>

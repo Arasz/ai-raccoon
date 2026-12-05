@@ -120,12 +120,12 @@ public sealed partial class MetricsFlusher(
 
         using var deadline = new CancellationTokenSource(PassDeadline, timeProvider);
         using var passToken = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
-        var (batchFailure, written) = await TrySaveBatchAsync(batch, passToken.Token, cancellationToken);
+        var (batchFailure, consumed) = await TrySaveBatchAsync(batch, passToken.Token, cancellationToken);
 
         // Rows drained but not written leave the buffer without moving DroppedCount, so the
         // cumulative count is reported on the next pass whose save succeeded (ADR-0156 (a)/(d)).
         var abandonedSoFar = Interlocked.Read(ref _abandonedCount);
-        var unwritten = batch.Count - written;
+        var unwritten = batch.Count - consumed;
         if (batchFailure is not null && unwritten > 0)
         {
             Interlocked.Add(ref _abandonedCount, unwritten);
@@ -150,10 +150,12 @@ public sealed partial class MetricsFlusher(
     }
 
     /// <summary>
-    ///     Retries a transient BUSY/LOCKED failure on the store's committed prefix only: a chunk a
-    ///     failed attempt already committed is never offered again (ADR-0156 (a)).
+    ///     Retries a transient BUSY/LOCKED failure on what the store has consumed, never on what it
+    ///     committed: the two differ by the rows the save-time allowlist rejected, so skipping the
+    ///     committed count alone re-offers rows a committed chunk already holds (ADR-0156 (a)).
     /// </summary>
-    private async Task<(Exception? Failure, int Written)> TrySaveBatchAsync(
+    /// <returns>The failure (null on success) and how much of the batch the store is finished with.</returns>
+    private async Task<(Exception? Failure, int Consumed)> TrySaveBatchAsync(
         IReadOnlyList<Measurement> batch, CancellationToken passToken, CancellationToken hostToken)
     {
         if (batch.Count == 0)
@@ -161,10 +163,10 @@ public sealed partial class MetricsFlusher(
             return (null, 0);
         }
 
-        var written = 0;
+        var consumed = 0;
         for (var attempt = 1; attempt <= MaxSaveAttempts; attempt++)
         {
-            IReadOnlyList<Measurement> remainder = written == 0 ? batch : batch.Skip(written).ToArray();
+            IReadOnlyList<Measurement> remainder = consumed == 0 ? batch : batch.Skip(consumed).ToArray();
             MetricsSaveResult result;
             try
             {
@@ -177,12 +179,12 @@ public sealed partial class MetricsFlusher(
             catch (OperationCanceledException ex)
             {
                 // The pass deadline fired: the unwritten rows are abandoned, not retried forever.
-                return (ex, written);
+                return (ex, consumed);
             }
             catch (Exception ex)
             {
-                Log.FlushFailed(logger, ex, batch.Count - written);
-                return (ex, written);
+                Log.FlushFailed(logger, ex, batch.Count - consumed);
+                return (ex, consumed);
             }
 
             var failure = result.Failure;
@@ -191,10 +193,10 @@ public sealed partial class MetricsFlusher(
                 throw failure;
             }
 
-            written += result.Committed;
+            consumed += result.Consumed;
             if (failure is null)
             {
-                return (null, written);
+                return (null, consumed);
             }
 
             if (failure is SqliteException busy && busy.IsBankBusy() && attempt < MaxSaveAttempts)
@@ -203,15 +205,15 @@ public sealed partial class MetricsFlusher(
                 // Retried silently — only the final failure (below) is worth a log line.
                 if (passToken.IsCancellationRequested)
                 {
-                    return (failure, written);
+                    return (failure, consumed);
                 }
 
                 await Task.Delay(SaveRetryDelay, timeProvider, hostToken);
                 continue;
             }
 
-            Log.FlushFailed(logger, failure, batch.Count - written);
-            return (failure, written);
+            Log.FlushFailed(logger, failure, batch.Count - consumed);
+            return (failure, consumed);
         }
 
         // Unreachable: MaxSaveAttempts >= 1 guarantees the loop above always returns on its final

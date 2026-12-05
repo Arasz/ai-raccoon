@@ -1,3 +1,4 @@
+using System.Globalization;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Observability;
 using AiRaccoon.Infrastructure.Embedding;
@@ -216,7 +217,9 @@ public sealed class SqliteLogStoreTests : IDisposable
         exceptionText.ShouldContain("   at ", Case.Sensitive);
     }
 
-    /// <summary>The schema says <c>app_version NOT NULL</c>; a real entry never carries null.</summary>
+    /// <summary>
+    ///     The schema says <c>app_version NOT NULL</c>; a real entry never carries null.
+    /// </summary>
     [RetryFact]
     public async Task SaveBatchAsync_WithoutAnAppVersion_StampsTheBuildVersion()
     {
@@ -231,5 +234,94 @@ public sealed class SqliteLogStoreTests : IDisposable
         var stored = await connection.ExecuteScalarAsync<string>(
             new CommandDefinition("SELECT app_version FROM log_entries WHERE event_id = 903", cancellationToken: ct));
         stored.ShouldBe(expected);
+    }
+
+    /// <summary>
+    ///     ADR-0156 (c) promises the ceiling is enforced <b>at admission</b>, not only by the reaper.
+    ///     The arithmetic is why: a pass admits 2,000 rows every 30 s and the reaper runs every two
+    ///     hours, so a sink that only counted on the reaper's schedule would hold up to ~480,000 live
+    ///     rows — nine times the 50,000-row ceiling — before the ceiling was ever applied. The oldest
+    ///     rows go first, so the failure that just happened is the one that survives.
+    /// </summary>
+    [RetryFact]
+    public async Task SaveBatchAsync_AtTheCeiling_ShedsTheOldestRowsAndKeepsTheNewestBatch()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const int cap = 10;
+        const int alreadyLive = cap + 5;
+        const int batchSize = 3;
+        await SetSettingAsync(LogConfigKeys.MaxRowsGlobal, cap.ToString(CultureInfo.InvariantCulture), ct);
+
+        // Seeded directly: the store is the thing under test, so it must not be the thing that
+        // builds the over-ceiling state the test measures it against.
+        for (var i = 0; i < alreadyLive; i++)
+        {
+            await ExecuteAsync(ct,
+                """
+                INSERT INTO log_entries (recorded_at, level, event_id, category, message, app_version)
+                VALUES (@recordedAt, 'Warning', 900, 'Test.Category', @message, '1.0.0')
+                """,
+                new
+                {
+                    recordedAt = FixedNow.AddSeconds(-alreadyLive + i).ToUnixTimeSeconds(),
+                    message = $"seed-{i}"
+                });
+        }
+
+        await _store.SaveBatchAsync(
+        [
+            .. Enumerable.Range(0, batchSize).Select(i =>
+                new LogEntry(FixedNow, "Error", 901, "Test.Category", $"batch-{i}", AppVersion: "1.0.0"))
+        ], ct);
+
+        var live = await ReadLiveRowsAsync(ct);
+
+        live.Count.ShouldBe(cap,
+            "the ceiling is a bound on the live table, not a number the reaper reads two hours later");
+        live.ShouldContain($"batch-{batchSize - 1}", "the failure that just happened is the survivor");
+        for (var i = 0; i < batchSize; i++)
+        {
+            live.ShouldContain($"batch-{i}");
+        }
+
+        for (var i = 0; i < alreadyLive - (cap - batchSize); i++)
+        {
+            live.ShouldNotContain($"seed-{i}", "the shed rows are the oldest ones, never the newest");
+        }
+    }
+
+    [RetryFact]
+    public async Task SaveBatchAsync_UnderTheCeiling_ShedsNothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SetSettingAsync(LogConfigKeys.MaxRowsGlobal, "10", ct);
+        await ExecuteAsync(ct,
+            """
+            INSERT INTO log_entries (recorded_at, level, event_id, category, message, app_version)
+            VALUES (@recordedAt, 'Warning', 900, 'Test.Category', 'seed-0', '1.0.0')
+            """,
+            new { recordedAt = FixedNow.AddSeconds(-5).ToUnixTimeSeconds() });
+
+        await _store.SaveBatchAsync(
+            [new LogEntry(FixedNow, "Error", 901, "Test.Category", "batch-0", AppVersion: "1.0.0")], ct);
+
+        (await ReadLiveRowsAsync(ct)).ShouldBe(["seed-0", "batch-0"],
+            "a batch that still fits sheds nothing — the ceiling must not delete below itself");
+    }
+
+    private async Task ExecuteAsync(CancellationToken ct, string sql, object? parameters = null)
+    {
+        await using var connection = await _factory.OpenBankAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition(sql, parameters, cancellationToken: ct));
+    }
+
+    private async Task<IReadOnlyList<string>> ReadLiveRowsAsync(CancellationToken ct)
+    {
+        await using var connection = await _factory.OpenBankAsync(ct);
+        return
+        [
+            .. await connection.QueryAsync<string>(new CommandDefinition(
+                "SELECT message FROM log_entries ORDER BY recorded_at, id", cancellationToken: ct))
+        ];
     }
 }
