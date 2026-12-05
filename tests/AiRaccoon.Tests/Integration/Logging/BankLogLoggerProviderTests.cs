@@ -47,15 +47,18 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
         return ValueTask.CompletedTask;
     }
 
-    private static BankLogLoggerProvider NewProvider(ILogBuffer buffer) =>
-        new(buffer, new LogLevelFloor(), new AssemblyBuildStamp(typeof(BankLogLoggerProvider).Assembly),
+    private static BankLogLoggerProvider NewProvider(ILogBuffer buffer, LogLevelFloor? floor = null) =>
+        new(buffer, floor ?? new LogLevelFloor(), new AssemblyBuildStamp(typeof(BankLogLoggerProvider).Assembly),
             new FakeTimeProvider(FixedNow));
 
     [Fact]
     public void InformationIsNotStored()
     {
         var buffer = new LogBuffer(LogConfigKeys.DefaultBufferCapacity);
-        using var provider = NewProvider(buffer);
+        // An operator who lowers the bank's own floor cannot make Information representable: the
+        // column refuses it, so the provider refuses it whatever the floor says.
+        var floor = new LogLevelFloor { Level = LogLevel.Trace };
+        using var provider = NewProvider(buffer, floor);
         var logger = provider.CreateLogger("Test.Category");
 
         logger.IsEnabled(LogLevel.Information).ShouldBeFalse(
