@@ -11,6 +11,7 @@ What's new list.
 
 Newest first; add each release's line in the same PR that adds its file.
 
+- [2.11.1 — dependency updates; System.CommandLine 3.0.0; ONNX Runtime and Tokenizers held](2.11.1-dependency-updates.md)
 - [2.11.0 — the bank keeps its error log, joined to the metrics of the failing call on one trace id](2.11.0-error-log-sink-and-correlation.md)
 - [2.10.4 — an idle watch reads Healthy after a restart, a notebook with a lone surrogate is indexed](2.10.4-idle-watch-healthy-notebook-surrogate.md)
 - [2.10.3 — an unchanged ignore file no longer re-scans its watch](2.10.3-ignore-file-rescan-loop.md)

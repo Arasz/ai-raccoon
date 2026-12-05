@@ -42,10 +42,10 @@ public sealed class CliHelpOnIncompleteCommandTests
         CliRendering.Render(parsed!, new StandardStreams(TextReader.Null, TextWriter.Null, stderr));
 
         var output = stderr.ToString();
-        output.ShouldContain("Required argument missing for command: 'openai'.");
+        output.ShouldContain("Required argument 'model-id' missing for command: 'openai'.");
         output.ShouldContain("Usage:");
         output.ShouldContain("model-id");
-        CountOccurrences(output, "Required argument missing for command: 'openai'.").ShouldBe(1);
+        CountOccurrences(output, "Required argument 'model-id' missing for command: 'openai'.").ShouldBe(1);
         CountOccurrences(output, "Usage:").ShouldBe(1);
     }
 

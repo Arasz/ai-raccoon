@@ -75,7 +75,7 @@ public sealed class CliContractTests : IAsyncLifetime
             "Description:\n" +
             "  Background reaper configuration: the kill switch, the cadence and the rating threshold it deletes below. The reaper is ON by default — 'sweep disable' is how you disarm it. Per-entry TTLs are data, set by the set_memory_ttl tool, not configured here.\n\n" +
             "Usage:\n" +
-            "  AiRaccoon settings sweep [command] [options]\n\n" +
+            "  ai-raccoon settings sweep [command] [options]\n\n" +
             "Options:\n" +
             "  -?, -h, --help  Show help and usage information\n\n" +
             "Commands:\n" +
@@ -85,11 +85,11 @@ public sealed class CliContractTests : IAsyncLifetime
             "  threshold                 Sweep rating threshold\n" +
             "  list, show                Shows the whole policy: enabled, interval hours and threshold (row values, else the defaults)"),
         new(["model", "embedding", "set", "openai"], 12, "",
-            "Required argument missing for command: 'openai'.\n\n" +
+            "Required argument 'model-id' missing for command: 'openai'.\n\n" +
             "Description:\n" +
             "  Routes through an OpenAI-compatible endpoint; key via --api-key (persisted in settings)\n\n" +
             "Usage:\n" +
-            "  AiRaccoon model embedding set openai <model> [<base-url>] [options]\n\n" +
+            "  ai-raccoon model embedding set openai <model> [<base-url>] [options]\n\n" +
             "Arguments:\n" +
             "  <model-id>\n" +
             "  <url>\n\n" +

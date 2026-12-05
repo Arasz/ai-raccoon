@@ -103,7 +103,8 @@ public sealed class CliCommandRunnerTests : IDisposable
         var (exit, _, stderr, _) = await Run(["--data-root", _dataRoot, "settings", "access", "set"], expectParseErrors: true);
 
         exit.ShouldBe(ErrorCode.Usage.MissingValue);
-        CountOccurrences(stderr, "Required argument missing for command: 'set'.").ShouldBe(1);
+        CountOccurrences(stderr, "Required argument 'project-id|*' missing for command: 'set'.").ShouldBe(1);
+        CountOccurrences(stderr, "Required argument 'ro|rw|full' missing for command: 'set'.").ShouldBe(1);
     }
 
     private static int CountOccurrences(string haystack, string needle)
