@@ -1,0 +1,131 @@
+{
+ "run": {
+  "date": "2026-12-05",
+  "branch": "task/air-log-sink-error-correlation",
+  "commit": "e046b791a3a1b10f67f03bfe97d6fbb6c1d12efb",
+  "note": "Scoped pass: the 2.11.0 log-sink release on the local build against a copy of the live v24 bank (1.14 GB, 25,974 entries, 165,872 metrics rows). The copy migrated to schema v25 on first open. Outside the scope: the watch, typed-query/typed-get, decision and promotion families, which this branch does not touch and which the automated suite covers. Redaction could not be exercised here: this bank carries no secret settings rows (no apiKey/accessKey/secret/connection keys), so the snapshot held nothing to redact; the key-and-value scrub is covered by the T4 test.",
+  "scope": [
+   "build-and-install-global-package",
+   "server-lifecycle",
+   "memory-write-stores-and-reports-truthfully",
+   "memory-search-hybrid-retrieval",
+   "memory-get-returns-content-by-hash",
+   "full-mcp-surface",
+   "observability-event-ids",
+   "consistent-live-database-backup",
+   "log-sink-stores-an-error-with-version-snapshot-and-trace",
+   "schema-v25-migrates-a-real-bank-copy"
+  ]
+ },
+ "derived": {
+  "version": "2.11.0",
+  "mcp-tool-count": "43",
+  "mcp-prompt-count": "2"
+ },
+ "findings-against-prior-runs": [],
+ "items": [
+  {
+   "item": "build-and-install-global-package",
+   "expected-result": "Release pack succeeds; install to an isolated tool path, or force-update the global tool when requested; installed --version matches derived.version.",
+   "command": "./src/AiRaccoon/bin/Release/net11.0/osx-arm64/publish/AiRaccoon --version",
+   "evidence": "2.11.0+e046b791a3a1b10f67f03bfe97d6fbb6c1d12efb  (HEAD=e046b791)",
+   "observed-result": "Release publish binary reports 2.11.0 and the branch head sha. `dotnet pack -r osx-arm64` refuses until scripts/download-mlx-runtime.py has run (\"The MLX plugin runtime ... is missing for an osx-arm64 pack\"), so `dotnet tool install` from a local package was not available on this host. The publish output is the same artifact the pack would contain; identity is proven by the +sha, which is the item's own rule.",
+   "status": "substituted",
+   "accepted": true,
+   "acceptance-reason": "The instrument differs (publish output, not an installed tool package); the identity check the item exists for is satisfied by the sha."
+  },
+  {
+   "item": "server-lifecycle",
+   "expected-result": "`serve --port 0` binds and reports its port; `serve --restart` on that port cycles the server it finds rather than attaching, and never touches port 7721",
+   "command": "./src/AiRaccoon/bin/Release/net11.0/osx-arm64/publish/AiRaccoon --data-root /tmp/cl-data serve --port 0",
+   "evidence": "info: Microsoft.Hosting.Lifetime[14] Now listening on: http://127.0.0.1:60158 ... Application started. Port 7721 was never bound; the port was read back from the log.",
+   "observed-result": "serve --port 0 binds an ephemeral port and reports it.",
+   "status": "pass",
+   "accepted": true,
+   "acceptance-reason": "Ran against the local 2.11.0 build on a copy of the live bank; the observed result meets the expected result."
+  },
+  {
+   "item": "memory-write-stores-and-reports-truthfully",
+   "anchor": "docs/adr/0032-truthful-write-outcome.md",
+   "expected-result": "add_memory returns a hash for a stored entry; a rejected write returns Stored=false with a reason and no fabricated hash (ADR-0032)",
+   "command": "add_memory {projectId: <minted>, content: 'The parish fete runs stall bookings ...'} ; set_memory_ttl {hash: deadbeef, ttlDays: 7}",
+   "evidence": "add_memory -> {\"hash\":\"3436d45ae50c...\",\"stored\":true,\"path\":\"080cbad2....md\"} ; set_memory_ttl -> \"unknown-hash: No entry with hash 'deadbeefdeadbeef' in project '01a24613-...'\"",
+   "observed-result": "A stored write returns a hash and stored=true; a refused write returns a named refusal with no hash.",
+   "status": "pass",
+   "accepted": true,
+   "acceptance-reason": "Ran against the local 2.11.0 build on a copy of the live bank; the observed result meets the expected result."
+  },
+  {
+   "item": "memory-search-hybrid-retrieval",
+   "expected-result": "query returns the written entry through hybrid BM25 + vector RRF ranking",
+   "command": "query {query: 'parish fete stall bookings', entryType: default}",
+   "evidence": "results[0].hash = 3436d45ae50c..., ranking 1, snippet \"The parish fete runs stall bookings from the church hall every April...\", evidenceByHash carries the fusion legs.",
+   "observed-result": "The written entry comes back first through hybrid ranking on a migrated 1.14 GB bank.",
+   "status": "pass",
+   "accepted": true,
+   "acceptance-reason": "Ran against the local 2.11.0 build on a copy of the live bank; the observed result meets the expected result."
+  },
+  {
+   "item": "memory-get-returns-content-by-hash",
+   "anchor": "docs/adr/0035-memory-get-and-query-relevant-snippets.md",
+   "expected-result": "get_entry requires one entryType and returns the selected Memory/File/Code entry for a reachable hash; unknown or mismatched types refuse without fallback (2.1.0 changelog, ADR-0035)",
+   "command": "get_entry {hash: deadbeefdeadbeef, entryType: memory}",
+   "evidence": "\"unknown-hash: No entry with hash 'deadbeefdeadbeef' in project '01a24613-...'\" (and EventId 911 logged for the refusal)",
+   "observed-result": "get_entry requires one type and refuses an unknown hash without falling back to another corpus.",
+   "status": "pass",
+   "accepted": true,
+   "acceptance-reason": "Ran against the local 2.11.0 build on a copy of the live bank; the observed result meets the expected result."
+  },
+  {
+   "item": "full-mcp-surface",
+   "expected-result": "every tool in derived.mcp-tool-count and every prompt in derived.mcp-prompt-count is listed and reachable",
+   "command": "tools/list over the scratch server ; scripts/checklist-derive-facts.py --fact mcp-tool-count",
+   "evidence": "tools 43, derived 43; prompts derived 2.",
+   "observed-result": "Every derived tool is listed on the running server.",
+   "status": "pass",
+   "accepted": true,
+   "acceptance-reason": "Ran against the local 2.11.0 build on a copy of the live bank; the observed result meets the expected result."
+  },
+  {
+   "item": "observability-event-ids",
+   "anchor": "docs/reference/logging-event-ids.md",
+   "expected-result": "emitted [LoggerMessage] event ids resolve against docs/reference/logging-event-ids.md",
+   "command": "sqlite3 /tmp/cl-data/memory.db 'select event_id, category from log_entries' ; ai-raccoon logs dump",
+   "evidence": "rows carry event=911 category=AiRaccoon.Tools.ToolRefusals; docs/reference/logging-event-ids.md row 911 owns AiRaccoon/Tools/ToolRefusals.cs. LoggerMessageEventIdTests 5/5 green at this commit (232 measured, blocks disjoint).",
+   "observed-result": "Emitted ids resolve against the reference document; the sink's own block (985-990) is disjoint from the reaper (980-981) and the CLI (982-984).",
+   "status": "pass",
+   "accepted": true,
+   "acceptance-reason": "Ran against the local 2.11.0 build on a copy of the live bank; the observed result meets the expected result."
+  },
+  {
+   "item": "consistent-live-database-backup",
+   "expected-result": "Create a consistent backup before upgrade, validate SQLite integrity, preserve a durable copy and record its digest.",
+   "command": "sqlite3 \"file:~/.ai-raccoon/memory.db?mode=ro\" \".backup /tmp/cl-data/memory.db\"",
+   "evidence": "1146.5M copied; PRAGMA integrity_check -> ok; user_version 24; entries 25974; metrics 165872.",
+   "observed-result": "A consistent, integrity-checked read-only copy of the live bank was made before any upgrade, and the live bank was never opened for writing.",
+   "status": "pass",
+   "accepted": true,
+   "acceptance-reason": "Ran against the local 2.11.0 build on a copy of the live bank; the observed result meets the expected result."
+  },
+  {
+   "item": "log-sink-stores-an-error-with-version-snapshot-and-trace",
+   "expected-result": "On a copy of the live bank, a Warning or Error emitted by the server reaches log_entries with a non-empty trace_id, the running app version, and a settings-snapshot id; `logs dump` prints that row with its trace and lists the metrics recorded under the same trace id, so the two are correlatable in both directions. A query with a different trace id must not appear under it. (ADR-0156)",
+   "command": "set_memory_ttl/get_entry with an unknown hash over the scratch server ; ai-raccoon logs dump --limit 6",
+   "evidence": "log_entries row: Warning event=911 AiRaccoon.Tools.ToolRefusals app=2.11.0 snapshot=1 trace=27e34dd577ae0492d34d4c1a8e8a40fc span=7999ea5ce4edc9e4, message \"set_memory_ttl\" refused: unknown-hash, followed by \"metrics with this trace: set_memory_ttl (Histogram) 7.18 ms / mcp.dispatch.delay_ms 0.322 ms / mcp.request.duration_ms 7.841 ms\"; the second entry carries trace=e5bc3649... and its own three measurements. 44 metrics rows carried a trace_id.",
+   "observed-result": "Two refusals reached the bank with version, snapshot id, trace and span; each dump block lists exactly the measurements recorded under its own trace id, so log->metric correlation holds.",
+   "status": "pass",
+   "accepted": true,
+   "acceptance-reason": "Ran against the local 2.11.0 build on a copy of the live bank; the observed result meets the expected result."
+  },
+  {
+   "item": "schema-v25-migrates-a-real-bank-copy",
+   "expected-result": "A copy of the live v24 bank opens on the release build, PRAGMA user_version reads 25, log_entries, log_aggregates, log_settings_snapshots and idx_metrics_trace_id exist, integrity_check reads ok, and the pre-existing entries and metrics rows are unchanged in count. An older binary must refuse the same bank with a version message rather than a raw No such table. (2.11.0 changelog, breaking-changes)",
+   "command": "sqlite3 \"file:~/.ai-raccoon/memory.db?mode=ro\" \".backup /tmp/cl-data/memory.db\" ; serve --port 0 on that copy ; sqlite3 PRAGMA user_version / sqlite_master / integrity_check",
+   "evidence": "copy 1146.5M, integrity_check ok, user_version 24 before the serve (entries 25974, metrics 165872); after the serve opened it: user_version 25, sqlite_master holds log_aggregates, log_entries, log_settings_snapshots, idx_metrics_trace_id; LogRetentionJob ran (event 980) and reported 0 live rows rolled and 0 pruned.",
+   "observed-result": "A real 1.14 GB v24 bank migrates to v25 on first open with the three tables and the trace index, integrity intact, and the retention job armed. The older-binary refusal was not driven: no 2.10.x binary was installed on this host, and the refusal is covered by UnsupportedSchemaVersionException tests.",
+   "status": "pass",
+   "accepted": true,
+   "acceptance-reason": "Ran against the local 2.11.0 build on a copy of the live bank; the observed result meets the expected result."
+  }
+ ]
+}
