@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using AiRaccoon.Core.Observability;
 using AiRaccoon.Infrastructure.Logging;
+using AiRaccoon.Observability;
 using Microsoft.Extensions.Logging.Abstractions;
 using LogEntry = AiRaccoon.Core.Observability.LogEntry;
 
@@ -50,6 +51,20 @@ internal sealed class BankLogLoggerProvider(
 
         public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None && logLevel >= LogLevel.Warning && logLevel >= floor.Level;
 
+        /// <summary>The enclosing tool call's project; a line logged under a child span still belongs to it.</summary>
+        private static string? BankProjectIdOf(Activity? activity)
+        {
+            for (; activity is not null; activity = activity.Parent)
+            {
+                if (activity.GetCustomProperty(ToolExecutionActivity.BankProjectIdProperty) is string projectId)
+                {
+                    return string.IsNullOrWhiteSpace(projectId) ? null : projectId;
+                }
+            }
+
+            return null;
+        }
+
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
@@ -67,6 +82,7 @@ internal sealed class BankLogLoggerProvider(
                 formatter(state, exception),
                 ExceptionType: exception?.GetType().FullName,
                 ExceptionText: exception?.ToString(),
+                ProjectId: BankProjectIdOf(activity),
                 TraceId: activity?.TraceId.ToHexString(),
                 SpanId: activity?.SpanId.ToHexString(),
                 AppVersion: buildStamp.Version);

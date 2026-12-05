@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text;
 using System.Text.Json;
 using AiRaccoon.Core.Memory;
@@ -5,6 +6,7 @@ using AiRaccoon.Core.Observability;
 using AiRaccoon.Infrastructure.Observability;
 using AiRaccoon.Infrastructure.Sqlite;
 using Dapper;
+using Microsoft.Data.Sqlite;
 
 namespace AiRaccoon.Infrastructure.Logging;
 
@@ -28,8 +30,6 @@ public sealed class SqliteLogStore(
 
     private const int ParametersPerRow = 12;
 
-    private const string Redaction = "[redacted]";
-
     private const string SelectSettingsSql = "SELECT key, value FROM settings ORDER BY key";
 
     private const string InsertSnapshotSql =
@@ -41,12 +41,6 @@ public sealed class SqliteLogStore(
         "INSERT INTO log_entries (recorded_at, level, event_id, category, message, exception_type, exception_text, project_id, trace_id, span_id, app_version, snapshot_id) VALUES ";
 
     private const string CountLiveRowsSql = "SELECT COUNT(*) FROM log_entries";
-
-    /// <summary>
-    ///     The rows the admission ceiling sheds: the oldest first, so the failure that just happened is
-    ///     the survivor. <c>LIMIT 0</c> leaves it empty on a table that is under the ceiling.
-    /// </summary>
-    private const string ShedOldestRowsSql = "DELETE FROM log_entries WHERE id IN (SELECT id FROM log_entries ORDER BY recorded_at, id LIMIT @overflow)";
 
     public async Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default)
     {
@@ -99,16 +93,11 @@ public sealed class SqliteLogStore(
 
         await using var connection = await factory.OpenBankAsync(cancellationToken);
 
-        // The ceiling is enforced HERE and not only by the reaper (ADR-0156 (c)): a pass admits 2,000
-        // rows every 30 s and the reaper runs every two hours, so a sink bounded only there would hold
-        // roughly nine times its ceiling before the ceiling was ever applied. One settings read and one
-        // indexed count per call, then the oldest rows go in the first chunk's transaction — before its
-        // insert, so a crash cannot leave the table over the ceiling with the batch half-written.
+        // The ceiling is enforced here too, not only by the reaper: a flush admits far more rows between
+        // two reaper passes than the ceiling allows. The oldest rows are shed in the first chunk's
+        // transaction, which also holds the count, so no other writer can change it in between.
         var maxRows = LogConfigKeys.ParseMaxLiveRows(
             await connection.ReadSettingAsync(LogConfigKeys.MaxRowsGlobal, cancellationToken));
-        var liveRows = await connection.ExecuteScalarAsync<long>(
-            new CommandDefinition(CountLiveRowsSql, cancellationToken: cancellationToken));
-        var overflow = (int)Math.Max(0, liveRows + entries.Count - maxRows);
 
         var committed = 0;
         for (var offset = 0; offset < entries.Count; offset += RowsPerChunk)
@@ -118,10 +107,9 @@ public sealed class SqliteLogStore(
             try
             {
                 await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-                if (offset == 0 && overflow > 0)
+                if (offset == 0)
                 {
-                    await connection.ExecuteAsync(new CommandDefinition(ShedOldestRowsSql, new { overflow }, transaction,
-                        cancellationToken: cancellationToken));
+                    await ShedOverflowAsync(connection, transaction, entries.Count, maxRows, cancellationToken);
                 }
 
                 await connection.ExecuteAsync(new CommandDefinition(sql, parameters, transaction,
@@ -141,6 +129,21 @@ public sealed class SqliteLogStore(
         return new LogSaveResult(committed, null);
     }
 
+    /// <summary>Sheds the oldest rows that <paramref name="incoming" /> new rows would push past the ceiling.</summary>
+    private static async Task ShedOverflowAsync(SqliteConnection connection, DbTransaction transaction, int incoming,
+        int maxRows, CancellationToken cancellationToken)
+    {
+        var liveRows = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+            CountLiveRowsSql, transaction: transaction, cancellationToken: cancellationToken));
+        var overflow = (int)Math.Max(0, liveRows + incoming - maxRows);
+        if (overflow > 0)
+        {
+            // No age cutoff: admission sheds only what the ceiling requires.
+            await LogRetentionService.RollUpAndDeleteAsync(
+                connection, transaction, long.MinValue, overflow, cancellationToken);
+        }
+    }
+
     private async Task<IReadOnlyList<SettingRow>> ReadSettingsAsync(CancellationToken cancellationToken)
     {
         await using var connection = await factory.OpenBankAsync(cancellationToken);
@@ -148,20 +151,10 @@ public sealed class SqliteLogStore(
             new CommandDefinition(SelectSettingsSql, cancellationToken: cancellationToken))).ToList();
     }
 
-    /// <summary>
-    ///     The values to scrub out of free text: every secret settings value, longest first so a
-    ///     shorter value cannot cut a longer one in half.
-    /// </summary>
     private async Task<IReadOnlyList<string>> ReadSecretValuesAsync(CancellationToken cancellationToken)
     {
         var settings = await ReadSettingsAsync(cancellationToken);
-        return
-        [
-            .. settings
-                .Where(static row => SecretSettingsKeys.IsSecret(row.Key) && !string.IsNullOrWhiteSpace(row.Value))
-                .Select(static row => row.Value)
-                .OrderByDescending(static value => value.Length)
-        ];
+        return settings.Select(row => new SettingEntry(row.Key, row.Value)).GetSecrets();
     }
 
     /// <summary>
@@ -175,13 +168,12 @@ public sealed class SqliteLogStore(
         foreach (var row in settings)
         {
             body[row.Key] = SecretSettingsKeys.IsSecret(row.Key)
-                ? "sha256:" + ContentHash.OfValue(row.Value)
+                ? $"sha256:{ContentHash.OfValue(row.Value)}"
                 : row.Value;
         }
 
         return JsonSerializer.Serialize(body);
     }
-
 
     /// <summary>
     ///     One multi-row INSERT. Dapper needs one flat parameter set, so every row gets a numbered
@@ -217,9 +209,9 @@ public sealed class SqliteLogStore(
             parameters[$"Level{i}"] = entry.Level;
             parameters[$"EventId{i}"] = entry.EventId;
             parameters[$"Category{i}"] = entry.Category;
-            parameters[$"Message{i}"] = Scrub(entry.Message, secretValues);
+            parameters[$"Message{i}"] = entry.Message.RedactSecrets(secretValues);
             parameters[$"ExceptionType{i}"] = entry.ExceptionType;
-            parameters[$"ExceptionText{i}"] = Scrub(entry.ExceptionText, secretValues);
+            parameters[$"ExceptionText{i}"] = entry.ExceptionText.RedactSecrets(secretValues);
             parameters[$"ProjectId{i}"] = entry.ProjectId;
             parameters[$"TraceId{i}"] = entry.TraceId;
             parameters[$"SpanId{i}"] = entry.SpanId;
@@ -230,21 +222,6 @@ public sealed class SqliteLogStore(
         }
 
         return new ChunkStatement(sql.ToString(), parameters);
-    }
-
-    private static string? Scrub(string? text, IReadOnlyList<string> secretValues)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return text;
-        }
-
-        foreach (var value in secretValues)
-        {
-            text = text.Replace(value, Redaction, StringComparison.Ordinal);
-        }
-
-        return text;
     }
 
     private sealed record SettingRow(string Key, string Value);

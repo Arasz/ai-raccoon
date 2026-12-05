@@ -310,7 +310,7 @@ public sealed class WatchCatchUpTests
         var skipped = dir.File("skipped.md");
         await WriteAllTextAsync(skipped, "zephyrone", TestContext.Current.CancellationToken);
         Stamp(skipped, DateTimeOffset.FromUnixTimeSeconds(now - 7200));
-        await stack.Store.UpsertFileHashAsync(Project, IngestPath.Normalize(skipped), MemorySql.SkippedFileHashPrefix + "zephyrhash",
+        await stack.Store.UpsertFileHashAsync(Project, IngestPath.Normalize(skipped), $"{MemorySql.SkippedFileHashPrefix}zephyrhash",
             now - 3600, TestContext.Current.CancellationToken);
         var catchUp = NewCatchUp(stack);
 
@@ -320,7 +320,7 @@ public sealed class WatchCatchUpTests
         stack.Memory.Ingested.Select(i => i.Path).ShouldContain(skipped, "the first scan after a start must retry a skipped file");
 
         stack.Memory.Ingested.Clear();
-        await stack.Store.UpsertFileHashAsync(Project, IngestPath.Normalize(skipped), MemorySql.SkippedFileHashPrefix + "zephyrhash",
+        await stack.Store.UpsertFileHashAsync(Project, IngestPath.Normalize(skipped), $"{MemorySql.SkippedFileHashPrefix}zephyrhash",
             now - 3600, TestContext.Current.CancellationToken);
         catchUp.EnqueueChangedFiles(Project, dir.Path, TestContext.Current.CancellationToken);
         await catchUp.LastScan!;
@@ -341,7 +341,7 @@ public sealed class WatchCatchUpTests
         var skipped = dir.File("skipped.md");
         await WriteAllTextAsync(skipped, "zephyrone", TestContext.Current.CancellationToken);
         Stamp(skipped, DateTimeOffset.FromUnixTimeSeconds(now - 7200));
-        await stack.Store.UpsertFileHashAsync(Project, IngestPath.Normalize(skipped), MemorySql.SkippedFileHashPrefix + "zephyrhash",
+        await stack.Store.UpsertFileHashAsync(Project, IngestPath.Normalize(skipped), $"{MemorySql.SkippedFileHashPrefix}zephyrhash",
             now - 3600, TestContext.Current.CancellationToken);
         var catchUp = NewCatchUp(stack);
         using var firstScan = new CancellationTokenSource();

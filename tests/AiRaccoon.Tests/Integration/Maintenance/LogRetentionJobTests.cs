@@ -6,6 +6,8 @@ using Dapper;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Shouldly;
 using Xunit;
 using xRetry.v3;
@@ -272,6 +274,25 @@ public sealed class LogRetentionJobTests : IDisposable
         var runCount = await connection.ExecuteScalarAsync<long?>(
             "SELECT run_count FROM maintenance_jobs WHERE name = @name", new { name = LogRetentionJob.JobName });
         runCount.ShouldBe(1);
+    }
+
+    [RetryFact]
+    public async Task RunAsync_OverTheCeiling_ReportsHowManyRowsTheTableHeld()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = await OpenAsync();
+        await SetSettingAsync(connection, LogConfigKeys.MaxRowsGlobal, "5");
+        for (var i = 0; i < 11; i++)
+        {
+            await SeedAsync(connection, Now.AddMinutes(-i));
+        }
+
+        var logger = new FakeLogger<LogRetentionJob>();
+        await new LogRetentionJob(new LogRetentionService(_time), logger).RunAsync(connection, ct);
+
+        logger.Collector.GetSnapshot().Where(record => record.Id.Id == 981)
+            .Select(record => record.Message)
+            .ShouldContain(message => message.StartsWith("log_entries held 11 rows"));
     }
 
     private async Task<LogRetentionReport> ReapAsync(SqliteConnection connection) =>

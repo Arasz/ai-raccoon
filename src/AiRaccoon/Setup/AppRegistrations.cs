@@ -78,6 +78,10 @@ internal static partial class AppRegistrations
 
         public void RegisterMemoryServices(InfrastructureOptions options)
         {
+            // First, in this order: hosted services stop in reverse, so the two sinks drain after every
+            // service that may still log, and the metrics sink after the log sink's loss count.
+            services.RegisterMetricsServices();
+            services.RegisterLogServices();
             services.RegisterEmbedDrainServices();
             services.RegisterPromotionQueue();
             services.RegisterWatchServices();
@@ -89,8 +93,6 @@ internal static partial class AppRegistrations
             services.RegisterExtractionServices();
             services.RegisterLongLivedBackgroundServices();
             services.RegisterBankMaintenanceBackgroundService();
-            services.RegisterMetricsServices();
-            services.RegisterLogServices();
         }
 
         private void RegisterWorkspaceService() => services.AddSingleton<IWorkspaceService, WorkspaceService>();

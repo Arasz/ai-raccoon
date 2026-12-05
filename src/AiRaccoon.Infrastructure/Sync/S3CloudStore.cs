@@ -95,8 +95,7 @@ public sealed partial class S3CloudStore : ICloudStore
     }
 
     private static bool IsMapped(Exception ex) =>
-        ex is AmazonClientException or AmazonS3Exception or HttpRequestException
-        || ex is AmazonServiceException { StatusCode: HttpStatusCode.Forbidden };
+        ex is AmazonClientException or AmazonS3Exception or HttpRequestException or AmazonServiceException { StatusCode: HttpStatusCode.Forbidden };
 
     private Exception MapFailure(Exception ex, string operation, Action<ILogger, string> logFailed)
     {

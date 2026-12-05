@@ -14,6 +14,9 @@ public sealed record LogRetentionReport(
     int MaxRows,
     int AggregatesPruned);
 
+/// <summary>What one shed did: the aggregate rows it wrote and the live rows it deleted.</summary>
+internal readonly record struct ShedResult(int AggregateRows, int DeletedRows);
+
 /// <summary>
 ///     Bounds the bank's log sink (ADR-0156 (f)): roll up, then delete, in one transaction. A crash
 ///     between the two statements rolls both back, so a row is never deleted before it is rolled up
@@ -135,6 +138,25 @@ public sealed class LogRetentionService(TimeProvider timeProvider)
             overflow
         };
 
+        var shed = await RollUpAndDeleteAsync(
+            connection, transaction, parameters.liveCutoff, overflow, cancellationToken);
+        var prunedAggregates = await connection.ExecuteAsync(new CommandDefinition(
+            DeleteExpiredAggregatesSql, parameters, transaction, cancellationToken: cancellationToken));
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return new LogRetentionReport(shed.DeletedRows, shed.AggregateRows, overflow, maxRows, prunedAggregates);
+    }
+
+    /// <summary>
+    ///     The one way a live row is shed: counted into <c>log_aggregates</c>, then deleted, inside the
+    ///     caller's transaction. Sheds rows older than <paramref name="liveCutoff" /> plus the
+    ///     <paramref name="overflow" /> oldest rows.
+    /// </summary>
+    internal static async Task<ShedResult> RollUpAndDeleteAsync(SqliteConnection connection,
+        DbTransaction transaction, long liveCutoff, int overflow, CancellationToken cancellationToken)
+    {
+        var parameters = new { liveCutoff, overflow };
         var aggregateRows = await connection.ExecuteAsync(new CommandDefinition(
             RollUpSql, parameters, transaction, cancellationToken: cancellationToken));
 
@@ -146,12 +168,7 @@ public sealed class LogRetentionService(TimeProvider timeProvider)
 
         var deletedRows = await connection.ExecuteAsync(new CommandDefinition(
             DeleteLiveRowsSql, parameters, transaction, cancellationToken: cancellationToken));
-        var prunedAggregates = await connection.ExecuteAsync(new CommandDefinition(
-            DeleteExpiredAggregatesSql, parameters, transaction, cancellationToken: cancellationToken));
-
-        await transaction.CommitAsync(cancellationToken);
-
-        return new LogRetentionReport(deletedRows, aggregateRows, overflow, maxRows, prunedAggregates);
+        return new ShedResult(aggregateRows, deletedRows);
     }
 
     private static long Seconds(int days) => (long)TimeSpan.FromDays(days).TotalSeconds;

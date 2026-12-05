@@ -69,7 +69,7 @@ internal static class ToolTelemetry
         IMeasurementRecorder? recorder = null, TimeProvider? timeProvider = null, HttpContext? requestContext = null)
     {
         var project = ProjectFor(toolName, arguments);
-        var bankProjectId = ProjectIdAliasMap.Default.Fold(project.SpanId);
+        var bankProjectId = FoldEach(project.SpanId);
         using var activity = new ToolExecutionActivity(metrics, toolName, project.SpanId, project.MetricId, recorder,
             timeProvider, bankProjectId, requestContext);
         try
@@ -103,6 +103,13 @@ internal static class ToolTelemetry
         arguments?.TryGetValue(name, out var value) == true && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+
+    /// <summary>Folds each id of a comma-joined multi-project value on its own.</summary>
+    private static string FoldEach(string projectIds)
+    {
+        var map = ProjectIdAliasMap.Default;
+        return string.Join(',', projectIds.Split(',').Select(map.Fold));
+    }
 
     private static string JoinedText(IDictionary<string, JsonElement>? arguments, string name) =>
         arguments?.TryGetValue(name, out var value) == true && value.ValueKind == JsonValueKind.Array

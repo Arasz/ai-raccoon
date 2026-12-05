@@ -349,8 +349,7 @@ public sealed partial class BackendLaunchIdentityProofE2ETests : IAsyncLifetime
         listener.Requests.ShouldNotContain(request => request.CarriesTheTokenHeader);
         foreach (var request in listener.Requests)
         {
-            var allowed = request is { Method: "POST", Path: "/mcp", BodyText: "x" }
-                          || request is { Method: "POST", Path: IdentityProof.EndpointPath };
+            var allowed = request is { Method: "POST", Path: "/mcp", BodyText: "x" } or { Method: "POST", Path: IdentityProof.EndpointPath };
             allowed.ShouldBeTrue($"an unproven listener received {request}");
         }
     }

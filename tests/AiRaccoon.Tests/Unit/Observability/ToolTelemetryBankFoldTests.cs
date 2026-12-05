@@ -58,6 +58,21 @@ public sealed class ToolTelemetryBankFoldTests : IDisposable
         counters.ShouldAllBe(row => (string?)row.Tags["project_id"] == Loser);
     }
 
+    [Fact]
+    public async Task MultiProjectCall_FoldsEachMemberForTheBank()
+    {
+        var recorder = new RecordingRecorder();
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["projectIds"] = JsonSerializer.SerializeToElement(new[] { Loser, "other" })
+        };
+
+        await ToolTelemetry.RecordAsync(new ToolCallMetrics(SharedTraceContext.Current), "trigger_memory_sharing",
+            arguments, _ => ValueTask.FromResult(new CallToolResult()), CancellationToken.None, recorder);
+
+        recorder.Recorded.ShouldHaveSingleItem().ProjectId.ShouldBe($"{Winner},other");
+    }
+
     [Theory]
     [InlineData("{0199A1B2-0000-7000-8000-0000000000C1}", "0199a1b2-0000-7000-8000-0000000000c1")]
     [InlineData("unmapped-raw-id", "unmapped-raw-id")]

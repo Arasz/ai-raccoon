@@ -10,7 +10,7 @@ using Microsoft.Data.Sqlite;
 namespace AiRaccoon.Setup.Cli.Commands;
 
 /// <summary>
-///     The bank's error log (ADR-0156): <c>logs dump</c> reads it, <c>logs prune</c> sheds it.
+///     The bank's error log (ADR-0156): <c>{CommandName}</c> reads it, <c>logs prune</c> sheds it.
 ///     <para>
 ///         <c>dump</c> opens the bank read-only, exactly like <see cref="DoctorCommands" /> and
 ///         <c>OpenSnapshotReadOnly</c>, and never runs <c>MemorySchema.EnsureAsync</c> — a read must
@@ -30,9 +30,6 @@ public sealed partial class LogCommands(
     LogRetentionService retention,
     ILogger<LogCommands> logger)
 {
-    /// <summary>The one marker the write path and the print path share; nothing else replaces a secret.</summary>
-    internal const string Redaction = "[redacted]";
-
     /// <summary>The stored version the log tables arrive at; below it, `dump` names the remedy.</summary>
     private const int LogTablesVersion = 25;
 
@@ -84,13 +81,15 @@ public sealed partial class LogCommands(
         "SELECT id AS Id, captured_at AS CapturedAt, body AS Body FROM log_settings_snapshots WHERE id IN @ids ORDER BY id";
 
     private const string SelectSettingsSql = "SELECT key AS Key, value AS Value FROM settings ORDER BY key";
+    private const string AppName = "ai-raccoon";
+    private const string CommandName = "{CommandName}";
 
     public async Task<int> DumpAsync(ParseResult parseResult, StandardStreams streams, CancellationToken cancellationToken)
     {
         var bankPath = bankConnectionFactory.BankPath;
         if (!File.Exists(bankPath))
         {
-            await streams.WriteErrorLineAsync($"ai-raccoon: logs dump: no bank at {bankPath}");
+            await streams.WriteErrorLineAsync($"{AppName}:  {CommandName}: no bank at {bankPath}");
             return ErrorCode.Bank.NoBank;
         }
 
@@ -118,7 +117,7 @@ public sealed partial class LogCommands(
         catch (SqliteException ex)
         {
             Log.FailedToRead(logger, bankPath, ex);
-            await streams.WriteErrorLineAsync($"ai-raccoon: logs dump: could not open the bank read-only: {ex.Message}");
+            await streams.WriteErrorLineAsync($"{AppName}:  {CommandName}: could not open the bank read-only: {ex.Message}");
             return CliFailureErrorCode.For(ex);
         }
 
@@ -135,7 +134,7 @@ public sealed partial class LogCommands(
             catch (SqliteException ex)
             {
                 Log.FailedToRead(logger, bankPath, ex);
-                await streams.WriteErrorLineAsync($"ai-raccoon: logs dump: could not read the log tables: {ex.Message}");
+                await streams.WriteErrorLineAsync($"{AppName}:  {CommandName}: could not read the log tables: {ex.Message}");
                 return CliFailureErrorCode.For(ex);
             }
         }
@@ -146,7 +145,7 @@ public sealed partial class LogCommands(
         var bankPath = bankConnectionFactory.BankPath;
         if (!File.Exists(bankPath))
         {
-            await streams.WriteErrorLineAsync($"ai-raccoon: logs prune: no bank at {bankPath}");
+            await streams.WriteErrorLineAsync($"{AppName}:  logs prune: no bank at {bankPath}");
             return ErrorCode.Bank.NoBank;
         }
 
@@ -168,7 +167,7 @@ public sealed partial class LogCommands(
         catch (SqliteException ex)
         {
             Log.FailedToPrune(logger, bankPath, ex);
-            await streams.WriteErrorLineAsync($"ai-raccoon: logs prune: could not open the bank: {ex.Message}");
+            await streams.WriteErrorLineAsync($"{AppName}:  logs prune: could not open the bank: {ex.Message}");
             return CliFailureErrorCode.For(ex);
         }
 
@@ -176,24 +175,28 @@ public sealed partial class LogCommands(
         {
             // A writer too, but not a migrator: the schema is the server's to stamp, and an
             // unmigrated bank gets the same named remedy `dump` gives rather than a silent upgrade.
-            if (await IsBelowTheLogSinkVersionAsync(connection, cancellationToken))
-            {
-                return await ReportUnmigratedBankAsync(connection, bankPath, "logs prune", streams, cancellationToken);
-            }
-
             try
             {
+                if (await IsBelowTheLogSinkVersionAsync(connection, cancellationToken))
+                {
+                    return await ReportUnmigratedBankAsync(connection, bankPath, "logs prune", streams, cancellationToken);
+                }
+
                 var report = await retention.PruneAsync(connection, cancellationToken);
                 Log.Pruned(logger, report.LiveRowsDeleted, report.AggregateRowsWritten, report.AggregatesPruned);
                 await streams.WriteOutputLineAsync(
-                    $"logs prune: deleted {report.LiveRowsDeleted} live rows, rolled {report.AggregateRowsWritten} rows into log_aggregates, " +
-                    $"pruned {report.AggregatesPruned} expired aggregates (live ceiling {report.MaxRows} rows)");
+                    $"logs prune: deleted {report.LiveRowsDeleted} live rows, rolled {report.AggregateRowsWritten} rows into log_aggregates, pruned {report.AggregatesPruned} expired aggregates (live ceiling {report.MaxRows} rows)");
                 return ErrorCode.Ok.Success;
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == NotADatabaseErrorCode)
+            {
+                // A damaged file or a wrong key can open and only fail at the first read.
+                return await ReportUnreadableBankAsync(bankPath, ex, streams);
             }
             catch (SqliteException ex)
             {
                 Log.FailedToPrune(logger, bankPath, ex);
-                await streams.WriteErrorLineAsync($"ai-raccoon: logs prune: could not prune the log tables: {ex.Message}");
+                await streams.WriteErrorLineAsync($"{AppName}:  logs prune: could not prune the log tables: {ex.Message}");
                 return CliFailureErrorCode.For(ex);
             }
         }
@@ -231,12 +234,12 @@ public sealed partial class LogCommands(
         return builder.ToString();
     }
 
-    private async Task<int> DumpAsync(SqliteConnection connection, string bankPath, DumpRequest request,
+    private static async Task<int> DumpAsync(SqliteConnection connection, string bankPath, DumpRequest request,
         StandardStreams streams, CancellationToken cancellationToken)
     {
         if (await IsBelowTheLogSinkVersionAsync(connection, cancellationToken))
         {
-            return await ReportUnmigratedBankAsync(connection, bankPath, "logs dump", streams, cancellationToken);
+            return await ReportUnmigratedBankAsync(connection, bankPath, "{CommandName}", streams, cancellationToken);
         }
 
         var (entrySql, entryParameters) = BuildDumpQuery(request);
@@ -244,7 +247,7 @@ public sealed partial class LogCommands(
             entrySql, entryParameters, cancellationToken: cancellationToken))).ToList();
 
         var secrets = await ReadSecretValuesAsync(connection, cancellationToken);
-        await streams.WriteOutputLineAsync($"ai-raccoon logs dump: {bankPath}");
+        await streams.WriteOutputLineAsync($"ai-raccoon {CommandName}: {bankPath}");
         if (entries.Count == 0)
         {
             await streams.WriteOutputLineAsync("no log entries matched");
@@ -271,17 +274,16 @@ public sealed partial class LogCommands(
         IReadOnlyDictionary<string, TraceMetrics> metricsByTrace, IReadOnlyList<string> secrets,
         StandardStreams streams)
     {
-        await streams.WriteOutputLineAsync(
-            $"{FormatTimestamp(entry.RecordedAt)} {entry.Level} event={Show(entry.EventId)} {entry.Category} " +
-            $"app={entry.AppVersion} snapshot={Show(entry.SnapshotId)} trace={Show(entry.TraceId)} span={Show(entry.SpanId)}");
-        await WriteIndentedFieldAsync("message", Scrub(entry.Message, secrets) ?? "", streams);
+        var headerLine = $"{FormatTimestamp(entry.RecordedAt)} {entry.Level} event={Show(entry.EventId)} {entry.Category} app={entry.AppVersion} snapshot={Show(entry.SnapshotId)} trace={Show(entry.TraceId)} span={Show(entry.SpanId)}";
+        await streams.WriteOutputLineAsync(headerLine);
+        await WriteIndentedFieldAsync("message", entry.Message.RedactSecrets(secrets) ?? "", streams);
         if (!string.IsNullOrEmpty(entry.ExceptionText))
         {
-            await WriteIndentedFieldAsync("exception", Scrub(entry.ExceptionText, secrets) ?? "", streams);
+            await WriteIndentedFieldAsync("exception", entry.ExceptionText.RedactSecrets(secrets) ?? "", streams);
         }
         else if (!string.IsNullOrEmpty(entry.ExceptionType))
         {
-            await streams.WriteOutputLineAsync($"  exception: {Scrub(entry.ExceptionType, secrets)}");
+            await streams.WriteOutputLineAsync($"  exception: {entry.ExceptionType.RedactSecrets(secrets)}");
         }
 
         if (entry.TraceId is null)
@@ -333,7 +335,7 @@ public sealed partial class LogCommands(
         foreach (var snapshot in snapshots)
         {
             await streams.WriteOutputLineAsync(
-                $"  snapshot {snapshot.Id} captured {FormatTimestamp(snapshot.CapturedAt)}: {Scrub(snapshot.Body, secrets) ?? ""}");
+                $"  snapshot {snapshot.Id} captured {FormatTimestamp(snapshot.CapturedAt)}: {snapshot.Body.RedactSecrets(secrets) ?? ""}");
         }
     }
 
@@ -377,29 +379,7 @@ public sealed partial class LogCommands(
         var settings = await connection.QueryAsync<SettingRow>(new CommandDefinition(
             SelectSettingsSql, cancellationToken: cancellationToken));
 
-        return
-        [
-            .. settings
-                .Where(static row => SecretSettingsKeys.IsSecret(row.Key) && !string.IsNullOrWhiteSpace(row.Value))
-                .Select(static row => row.Value)
-                .OrderByDescending(static value => value.Length)
-        ];
-    }
-
-    /// <summary>Replaces every secret value in free text; shared by the message, the stack and a snapshot body.</summary>
-    private static string? Scrub(string? text, IReadOnlyList<string> secrets)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return text;
-        }
-
-        foreach (var secret in secrets)
-        {
-            text = text.Replace(secret, Redaction, StringComparison.Ordinal);
-        }
-
-        return text;
+        return settings.Select(static row => new SettingEntry(row.Key, row.Value)).GetSecrets();
     }
 
     /// <summary>
@@ -409,7 +389,7 @@ public sealed partial class LogCommands(
     ///     live table before its <c>LIMIT</c>. Composed per request, the planner sees a plain range on
     ///     <c>recorded_at</c> and seeks <c>idx_log_entries_recorded_at</c>.
     /// </summary>
-    internal static (string Sql, DynamicParameters Parameters) BuildDumpQuery(DumpRequest request)
+    internal static DumpStatement BuildDumpQuery(DumpRequest request)
     {
         var filters = new List<string>(5);
         var parameters = new DynamicParameters();
@@ -434,7 +414,8 @@ public sealed partial class LogCommands(
 
         if (request.ProjectId is { } projectId)
         {
-            filters.Add("project_id = @projectId");
+            // A multi-project entry stores its ids comma-joined; match a whole member, never a substring.
+            filters.Add("instr(',' || project_id || ',', ',' || @projectId || ',') > 0");
             parameters.Add("projectId", projectId);
         }
 
@@ -444,8 +425,8 @@ public sealed partial class LogCommands(
             parameters.Add("traceId", traceId);
         }
 
-        var where = filters.Count == 0 ? "" : "WHERE " + string.Join("\n  AND ", filters);
-        return (string.Format(CultureInfo.InvariantCulture, SelectEntriesSql, where), parameters);
+        var where = filters.Count == 0 ? "" : $"WHERE {string.Join("\n  AND ", filters)}";
+        return new DumpStatement(string.Format(CultureInfo.InvariantCulture, SelectEntriesSql, where), parameters);
     }
 
     private static async Task WriteIndentedFieldAsync(string name, string text, StandardStreams streams)
@@ -481,117 +462,114 @@ public sealed partial class LogCommands(
         var stored = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
             "PRAGMA user_version", cancellationToken: cancellationToken));
         await streams.WriteErrorLineAsync(
-            $"ai-raccoon: {verb}: the bank at {bankPath} is schema v{stored} and has no log tables — they arrive with v{LogTablesVersion}. " +
-            "Start the server (ai-raccoon serve) and it creates them on open, or upgrade ai-raccoon to a build that writes v" +
-            $"{LogTablesVersion}. Back up memory.db first: the upgrade is a one-way door.");
+            $"{AppName}:  {verb}: the bank at {bankPath} is schema v{stored} and has no log tables — they arrive with v{LogTablesVersion}. Start the server (ai-raccoon serve) and it creates them on open, or upgrade ai-raccoon to a build that writes v{LogTablesVersion}. Back up memory.db first: the upgrade is a one-way door.");
         return ErrorCode.Bank.SchemaMismatch;
     }
 
     /// <summary>The request, or null with the exit code once the bad value is reported on stderr.</summary>
-    private static (DumpRequest? Request, int Exit) ReadDumpRequest(ParseResult parseResult, StandardStreams streams)
+    private static DumpRequestWithCode ReadDumpRequest(ParseResult parseResult, StandardStreams streams)
     {
         var now = DateTimeOffset.UtcNow;
         var since = TryReadInstant(parseResult.GetValue<string?>("--since"), now, "--since");
         if (since.Error is not null)
         {
-            streams.WriteErrorLine($"ai-raccoon: logs dump: {since.Error}");
-            return (null, ErrorCode.Usage.InvalidValue);
+            streams.WriteErrorLine($"{AppName}:  {CommandName}: {since.Error}");
+            return new DumpRequestWithCode(null, ErrorCode.Usage.InvalidValue);
         }
 
         var until = TryReadInstant(parseResult.GetValue<string?>("--until"), now, "--until");
         if (until.Error is not null)
         {
-            streams.WriteErrorLine($"ai-raccoon: logs dump: {until.Error}");
-            return (null, ErrorCode.Usage.InvalidValue);
+            streams.WriteErrorLine($"{AppName}:  {CommandName}: {until.Error}");
+            return new DumpRequestWithCode(null, ErrorCode.Usage.InvalidValue);
         }
 
-        // A reversed window is not an empty page: it matches no row whatever the bank holds, so
-        // answering "no log entries matched" reports a quiet bank and hides the swapped bounds.
         if (since.Instant is { } from && until.Instant is { } to && from > to)
         {
-            streams.WriteErrorLine(
-                $"ai-raccoon: logs dump: --since {FormatTimestamp(from.ToUnixTimeSeconds())} is after " +
-                $"--until {FormatTimestamp(to.ToUnixTimeSeconds())} — the window is empty; swap the two bounds");
-            return (null, ErrorCode.Usage.InvalidValue);
+            streams.WriteErrorLine($"{AppName}:  {CommandName}: --since {FormatTimestamp(from.ToUnixTimeSeconds())} is after --until {FormatTimestamp(to.ToUnixTimeSeconds())} — the window is empty; swap the two bounds");
+            return new DumpRequestWithCode(null, ErrorCode.Usage.InvalidValue);
         }
 
         var level = parseResult.GetValue<string?>("--level");
         if (level is not null && level is not ("Warning" or "Error" or "Critical"))
         {
-            streams.WriteErrorLine(
-                $"ai-raccoon: logs dump: --level must be Warning, Error or Critical, got '{level}'");
-            return (null, ErrorCode.Usage.InvalidValue);
+            streams.WriteErrorLine($"{AppName}:  {CommandName}: --level must be Warning, Error or Critical, got '{level}'");
+            return new DumpRequestWithCode(null, ErrorCode.Usage.InvalidValue);
         }
 
         var limit = parseResult.GetValue<int?>("--limit") ?? DefaultLimit;
-        if (limit < 1 || limit > MaxLimit)
+        if (limit is >= 1 and <= MaxLimit)
         {
-            streams.WriteErrorLine($"ai-raccoon: logs dump: --limit must be between 1 and {MaxLimit}, got {limit}");
-            return (null, ErrorCode.Usage.InvalidValue);
+            var dumpRequest = new DumpRequest(since.Instant, until.Instant, level, parseResult.GetValue<string?>("--project-id"), parseResult.GetValue<string?>("--trace-id"), limit);
+            return new DumpRequestWithCode(dumpRequest, 0);
         }
 
-        return (new DumpRequest(since.Instant, until.Instant, level,
-            parseResult.GetValue<string?>("--project-id"), parseResult.GetValue<string?>("--trace-id"), limit), 0);
+        streams.WriteErrorLine($"{AppName}: {CommandName}: --limit must be between 1 and {MaxLimit}, got {limit}");
+        return new DumpRequestWithCode(null, ErrorCode.Usage.InvalidValue);
+
     }
 
     /// <summary>
     ///     <c>--since</c>/<c>--until</c> take either a span back from now (<c>30m</c>, <c>24h</c>,
     ///     <c>7d</c>) or an absolute instant (<c>2026-12-05T12:00:00Z</c>, <c>2026-12-05</c>).
     /// </summary>
-    private static (DateTimeOffset? Instant, string? Error) TryReadInstant(string? value, DateTimeOffset now,
+    private static TimedError TryReadInstant(string? value, DateTimeOffset now,
         string option)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            return (null, null);
+            return new TimedError(null, null);
         }
 
         var trimmed = value.Trim();
-        if (trimmed.Length > 1 && char.IsAsciiLetter(trimmed[^1]) && int.TryParse(trimmed[..^1], out var amount) &&
-            amount > 0)
+        if (trimmed.Length <= 1 || !char.IsAsciiLetter(trimmed[^1]) || !int.TryParse(trimmed[..^1], out var amount) || amount <= 0)
         {
-            var span = trimmed[^1] switch
-            {
-                's' => TimeSpan.FromSeconds(amount),
-                'm' => TimeSpan.FromMinutes(amount),
-                'h' => TimeSpan.FromHours(amount),
-                'd' => TimeSpan.FromDays(amount),
-                _ => TimeSpan.Zero
-            };
-            if (span != TimeSpan.Zero)
-            {
-                return (now - span, null);
-            }
+            return DateTimeOffset.TryParse(trimmed, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var absolute)
+                ? new TimedError(absolute, null)
+                : new TimedError(null, $"{option} must be a span (30m, 24h, 7d) or an instant (2026-12-05T12:00:00Z), got '{value}'");
         }
 
-        if (DateTimeOffset.TryParse(trimmed, CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var absolute))
+        var unitSeconds = trimmed[^1] switch
         {
-            return (absolute, null);
+            's' => 1L,
+            'm' => 60L,
+            'h' => 3600L,
+            'd' => 86400L,
+            _ => 0L
+        };
+        if (unitSeconds == 0)
+        {
+            return DateTimeOffset.TryParse(trimmed, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var absolute)
+                ? new TimedError(absolute, null)
+                : new TimedError(null, $"{option} must be a span (30m, 24h, 7d) or an instant (2026-12-05T12:00:00Z), got '{value}'");
         }
 
-        return (null, $"{option} must be a span (30m, 24h, 7d) or an instant (2026-12-05T12:00:00Z), got '{value}'");
+        var seconds = amount * unitSeconds;
+        return seconds > (now - DateTimeOffset.MinValue).TotalSeconds
+            ? new TimedError(null, $"{option} reaches further back than any date, got '{value}'")
+            : new TimedError(now - TimeSpan.FromSeconds(seconds), null);
+
     }
 
-    internal static async Task<bool> TableExistsAsync(SqliteConnection connection, string table,
+    private static async Task<bool> TableExistsAsync(SqliteConnection connection, string table,
         CancellationToken cancellationToken) =>
         await connection.ExecuteScalarAsync<long>(new CommandDefinition(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @table",
             new { table }, cancellationToken: cancellationToken)) > 0;
 
     /// <summary>The resolved key, or null with the exit code once the failure is logged and on stderr.</summary>
-    private async Task<(ResolvedKey? Key, int Exit)> TryResolveKeyAsync(StandardStreams streams,
+    private async Task<ResolvedKeyWithCode> TryResolveKeyAsync(StandardStreams streams,
         CancellationToken cancellationToken)
     {
         try
         {
-            return (await keyResolver.ResolveAsync(cancellationToken), ErrorCode.Ok.Success);
+            return new ResolvedKeyWithCode(await keyResolver.ResolveAsync(cancellationToken), ErrorCode.Ok.Success);
         }
         catch (Exception ex)
         {
             Log.FailedToRead(logger, bankConnectionFactory.BankPath, ex);
-            await streams.WriteErrorLineAsync($"ai-raccoon: logs: could not resolve the encryption key: {ex.Message}");
-            return (null, CliFailureErrorCode.For(ex, ErrorCode.Key.Unresolved));
+            await streams.WriteErrorLineAsync($"{AppName}:  logs: could not resolve the encryption key: {ex.Message}");
+            return new ResolvedKeyWithCode(null, CliFailureErrorCode.For(ex, ErrorCode.Key.Unresolved));
         }
     }
 
@@ -599,8 +577,7 @@ public sealed partial class LogCommands(
     {
         Log.FailedToRead(logger, bankPath, ex);
         await streams.WriteErrorLineAsync(
-            $"ai-raccoon: logs: the bank at {bankPath} is not a readable SQLite database (SQLite error {ex.SqliteErrorCode}); " +
-            "the resolved encryption key may be wrong, or the file is damaged");
+            $"{AppName}:  logs: the bank at {bankPath} is not a readable SQLite database (SQLite error {ex.SqliteErrorCode}); the resolved encryption key may be wrong, or the file is damaged");
         return ErrorCode.Bank.Corrupted;
     }
 
@@ -684,6 +661,11 @@ public sealed partial class LogCommands(
     }
 
     private sealed record SettingRow(string Key, string Value);
+
+    internal readonly record struct DumpStatement(string Sql, DynamicParameters Parameters);
+    private readonly record struct TimedError(DateTimeOffset? Instant, string? Error);
+    private readonly record struct ResolvedKeyWithCode(ResolvedKey? Key, int Exit);
+    private readonly record struct DumpRequestWithCode(DumpRequest? Request, int Exit);
 
     private static partial class Log
     {

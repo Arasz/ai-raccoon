@@ -83,7 +83,7 @@ re-queue into a full pump is how a sink becomes a leak.
 
 The failure count must not be written **through** the failing store. It goes to stderr and into the
 measurement buffer, and a `metrics.abandoned` self-metric lands on the next successful pass, so rows
-drained and not written are never silent. `StopAsync` does one bounded final flush and counts what it
+drained and not written are never silent. `StopAsync` does one time-bounded final flush, repeating its row-capped pass while the buffer shrinks, and counts what it
 abandoned. The flusher takes `IOperationTelemetry` and calls `NoteWork()` only on a pass that drained
 rows.
 
@@ -203,3 +203,11 @@ amended here, and the test that pinned it (`tests/AiRaccoon.Tests/Integration/Se
 changes with it. The file keeps one destination and one format; its default floor becomes `Warning`,
 and `--log-level` / `AIRACCOON_LOG_LEVEL` lowers it on request. This is the same ruling with its
 volume defect removed, not a reversal.
+
+## Amendment 2026-12-05: how the rulings are enforced
+
+- (c) The bank provider has its own filter rule at `Warning`, so `--log-level` cannot narrow the sink.
+- (d) The metrics and log flushers are registered first, so they stop last and drain what other
+  services log while stopping. A pump-cap refusal is recorded in `logs.dropped` on the next pass.
+- (f) Admission sheds through the same roll-up-then-delete operation as the reaper.
+

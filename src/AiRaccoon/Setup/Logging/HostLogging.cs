@@ -24,6 +24,10 @@ internal static class HostLogging
         loggingBuilder.AddFilter("ModelContextProtocol", LogLevel.Warning);
         loggingBuilder.AddCancelledRequestFilter();
 
+        // A rule naming the bank provider outranks the minimum level above and in QuietLogging, so
+        // --log-level never starves the sink; its own floor is logs.minimum-level.global.
+        loggingBuilder.AddFilter<BankLogLoggerProvider>(null, LogLevel.Warning);
+
         if (options.Quiet)
         {
             QuietLogging.Configure(loggingBuilder, options);

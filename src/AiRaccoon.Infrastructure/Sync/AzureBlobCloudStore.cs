@@ -97,8 +97,7 @@ public sealed partial class AzureBlobCloudStore : ICloudStore
 
     private Exception MapFailure(Exception ex, string operation, Action<ILogger, string> logFailed)
     {
-        if (ex is CredentialUnavailableException or AuthenticationFailedException
-            || ex is RequestFailedException { Status: 401 or 403 })
+        if (ex is CredentialUnavailableException or AuthenticationFailedException or RequestFailedException { Status: 401 or 403 })
         {
             Log.AuthFailed(_logger, ex.Message);
             return new SyncAuthFailedException("Azure auth failed — run 'az login' (or set AZURE_TENANT_ID/AZURE_CLIENT_ID/AZURE_CLIENT_SECRET for headless use).", ex);

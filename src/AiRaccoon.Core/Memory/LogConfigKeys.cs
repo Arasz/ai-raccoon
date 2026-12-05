@@ -61,7 +61,7 @@ public static class LogConfigKeys
     public const string MetricPrefix = "logs.";
 
     /// <summary>Rows the sink lost — to the pump's cap, to a failed write, or to shutdown — under <see cref="MetricPrefix" />.</summary>
-    public const string DroppedMetricName = MetricPrefix + "dropped";
+    public const string DroppedMetricName = $"{MetricPrefix}dropped";
 
     public static int ParseBufferCapacity(string? value) =>
         int.TryParse(value, out var capacity) && capacity > 0 ? capacity : DefaultBufferCapacity;

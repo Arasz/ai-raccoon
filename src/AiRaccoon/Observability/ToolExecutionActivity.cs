@@ -15,6 +15,9 @@ internal sealed class ToolExecutionActivity : IDisposable
 {
     private const string ToolActivityTag = "tool";
     private const string ProjectIdActivityTag = "project_id";
+
+    /// <summary>In-process only (never exported): the project id the bank stores rows under.</summary>
+    internal const string BankProjectIdProperty = "ai_raccoon.bank_project_id";
     private const string ErrorTypeActivityTag = "error.type";
     private const string ResultActivityTag = "result";
     private const string ResultSuccess = "success";
@@ -64,6 +67,7 @@ internal sealed class ToolExecutionActivity : IDisposable
         _activity = metrics.ActivitySource.StartActivity($"{ToolsCallMethodName} {toolName}");
         _activity?.SetTag(ToolActivityTag, toolName);
         _activity?.SetTag(ProjectIdActivityTag, projectId);
+        _activity?.SetCustomProperty(BankProjectIdProperty, _bankProjectId);
         _activity?.SetTag(McpMethodNameActivityTag, ToolsCallMethodName);
         _activity?.SetTag(GenAiToolNameActivityTag, toolName);
         _stopwatch = Stopwatch.StartNew();

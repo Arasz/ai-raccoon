@@ -85,7 +85,7 @@ public sealed class LogCommandsTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         var bankPath = await CreateV24BankAsync(ct);
-        var walPath = bankPath + "-wal";
+        var walPath = $"{bankPath}-wal";
 
         await using var server = await OpenReadWriteAsync(bankPath, ct);
         await server.ExecuteAsync(new CommandDefinition(
@@ -178,7 +178,7 @@ public sealed class LogCommandsTests : IDisposable
             new
             {
                 capturedAt = FixedNow.ToUnixTimeSeconds(),
-                body = "{\"" + EmbeddingSettingsKeys.ApiKey + "\":\"" + secrets[EmbeddingSettingsKeys.ApiKey] + "\"}"
+                body = $"{{\"{EmbeddingSettingsKeys.ApiKey}\":\"{secrets[EmbeddingSettingsKeys.ApiKey]}\"}}"
             });
 
         var (exit, outp, err) = await Run("logs", "dump");
@@ -311,6 +311,9 @@ public sealed class LogCommandsTests : IDisposable
     [InlineData("--trace-id 0af7651916cd43dd8448eb211c80319c", "row-old", "row-mid|row-new", ErrorCode.Ok.Success)]
     [InlineData("--limit 2", "row-new|row-mid", "row-old", ErrorCode.Ok.Success)]
     [InlineData("--limit 0", "", "row-old|row-mid|row-new", ErrorCode.Usage.InvalidValue)]
+    [InlineData("--since 1000000d", "", "row-old|row-mid|row-new", ErrorCode.Usage.InvalidValue)]
+    [InlineData("--since 99999999d", "", "row-old|row-mid|row-new", ErrorCode.Usage.InvalidValue)]
+    [InlineData("--until 99999999d", "", "row-old|row-mid|row-new", ErrorCode.Usage.InvalidValue)]
     public async Task Dump_EachFlagBoundsThePageItPrints(string argv, string mustShow, string mustNotShow,
         int expectedExit)
     {
@@ -459,7 +462,7 @@ public sealed class LogCommandsTests : IDisposable
 
         await using var connection = await _factory.OpenBankAsync(ct);
         var planRows = await connection.QueryAsync<PlanRow>(new CommandDefinition(
-            "EXPLAIN QUERY PLAN " + sql, parameters, cancellationToken: ct));
+            $"EXPLAIN QUERY PLAN {sql}", parameters, cancellationToken: ct));
         var plan = string.Join('\n', planRows.Select(row => row.Detail));
 
         plan.ShouldContain("SEARCH log_entries USING INDEX idx_log_entries_recorded_at",
@@ -501,6 +504,21 @@ public sealed class LogCommandsTests : IDisposable
         pruneExit.ShouldBe(ErrorCode.Bank.SchemaMismatch, pruneErr);
         pruneErr.ShouldContain("schema v24");
         pruneErr.ShouldNotContain("could not prune the log tables");
+    }
+
+    [RetryTheory]
+    [InlineData("dump")]
+    [InlineData("prune")]
+    public async Task ADamagedBank_IsNamedAsUnreadable_ByBothVerbs(string verb)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Directory.CreateDirectory(Path.GetDirectoryName(_factory.BankPath)!);
+        await File.WriteAllTextAsync(_factory.BankPath, new string('x', 4096), ct);
+
+        var (exit, _, err) = await Run(["logs", verb]);
+
+        exit.ShouldBe(ErrorCode.Bank.Corrupted, err);
+        err.ShouldContain("not a readable SQLite database");
     }
 
     /// <summary>The full v25 shape — what a served bank looks like — created through the factory.</summary>
@@ -573,6 +591,21 @@ public sealed class LogCommandsTests : IDisposable
             """,
             new { recordedAt = recordedAt.ToUnixTimeSeconds(), level, projectId, traceId, message });
 
+    [RetryFact]
+    public async Task Dump_ProjectIdFilter_MatchesAMemberOfAMultiProjectEntry_ButNotASubstring()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedV25BankAsync(ct);
+        await InsertFilterRowAsync(ct, FixedNow, "Error", "p1,p2", TraceId, "row-both");
+        await InsertFilterRowAsync(ct, FixedNow, "Error", "p10", TraceId, "row-longer");
+
+        var (exit, outp, err) = await Run("logs", "dump", "--project-id", "p1");
+
+        exit.ShouldBe(ErrorCode.Ok.Success, err);
+        outp.ShouldContain("row-both");
+        outp.ShouldNotContain("row-longer");
+    }
+
     private Task InsertMetricAsync(CancellationToken ct, string name, string traceId) =>
         ExecuteAsync(ct,
             """
@@ -600,7 +633,7 @@ public sealed class LogCommandsTests : IDisposable
         var values = string.Join(", ", Enumerable.Range(0, count).Select(index =>
             $"('search.metric{index}', 'counter', {index}, 'rows', 'p1', NULL, {start + index}, '{traceId}')"));
         return ExecuteAsync(ct,
-            "INSERT INTO metrics (name, kind, value, unit, project_id, tags, recorded_at, trace_id) VALUES " + values);
+            $"INSERT INTO metrics (name, kind, value, unit, project_id, tags, recorded_at, trace_id) VALUES {values}");
     }
 
     private async Task<IReadOnlyList<string>> ReadLogMessagesAsync(CancellationToken ct)

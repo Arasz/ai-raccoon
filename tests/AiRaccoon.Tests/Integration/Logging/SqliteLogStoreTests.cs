@@ -374,6 +374,28 @@ public sealed class SqliteLogStoreTests : IDisposable
         await connection.ExecuteAsync(new CommandDefinition(sql, parameters, cancellationToken: ct));
     }
 
+    [RetryFact]
+    public async Task SaveBatchAsync_OverTheCeiling_RollsTheShedRowsUpBeforeDeletingThem()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SetSettingAsync(LogConfigKeys.MaxRowsGlobal, "10", ct);
+
+        await _store.SaveBatchAsync(Batch("old"), ct);
+        await _store.SaveBatchAsync(Batch("new"), ct);
+
+        await using var connection = await _factory.OpenBankAsync(ct);
+        var rolledUp = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+            "SELECT COALESCE(SUM(count), 0) FROM log_aggregates", cancellationToken: ct));
+        rolledUp.ShouldBe(10, "every row the ceiling sheds must be counted before it is deleted");
+        (await ReadLiveRowsAsync(ct)).ShouldAllBe(message => message.StartsWith("new"));
+
+        static LogEntry[] Batch(string prefix) =>
+        [
+            .. Enumerable.Range(0, 10).Select(i =>
+                new LogEntry(FixedNow, "Error", 901, "Test.Category", $"{prefix}-{i}", AppVersion: "1.0.0"))
+        ];
+    }
+
     private async Task<IReadOnlyList<string>> ReadLiveRowsAsync(CancellationToken ct)
     {
         await using var connection = await _factory.OpenBankAsync(ct);

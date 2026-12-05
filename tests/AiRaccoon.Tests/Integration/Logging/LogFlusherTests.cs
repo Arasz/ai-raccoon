@@ -335,6 +335,116 @@ public sealed class LogFlusherTests
         logger.Collector.GetSnapshot().Count(r => r.Id.Id == 986).ShouldBe(1);
     }
 
+    [RetryFact]
+    public async Task PumpRefusals_AreRecordedAsDropped_EvenWhenEveryWriteSucceeds()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var buffer = new LogBuffer(2);
+        var recorder = new RecordingMeasurementRecorder();
+        var flusher = CreateFlusher(buffer, new ScriptedLogStore(), recorder: recorder);
+
+        Overfill(3);
+        await flusher.FlushOnceAsync(ct);
+        await flusher.FlushOnceAsync(ct);
+
+        var first = recorder.Recorded.ShouldHaveSingleItem("a pass with no new refusal records nothing");
+        first.Name.ShouldBe(LogConfigKeys.DroppedMetricName);
+        first.Value.ShouldBe(1);
+
+        Overfill(4);
+        await flusher.FlushOnceAsync(ct);
+
+        recorder.Recorded.Count.ShouldBe(2);
+        recorder.Recorded[1].Value.ShouldBe(3, "the counter is the total since start, not the last pass's share");
+
+        void Overfill(int entries)
+        {
+            for (var i = 0; i < entries; i++)
+            {
+                buffer.TryEnqueue(AnEntry());
+            }
+        }
+    }
+
+    [RetryFact]
+    public async Task ARefusalArrivingWhileAPassReports_IsRecordedByTheNextPass()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var recorder = new RecordingMeasurementRecorder();
+        var flusher = CreateFlusher(new RefusingWhileReadBuffer(), new ScriptedLogStore(), recorder: recorder);
+
+        await flusher.FlushOnceAsync(ct);
+        await flusher.FlushOnceAsync(ct);
+
+        recorder.Recorded.Select(measurement => measurement.Value).ShouldBe([1, 2]);
+    }
+
+    [RetryFact]
+    public async Task StopAsync_MoreQueuedThanOnePassTakes_WritesThemAll()
+    {
+        var store = new ScriptedLogStore();
+        var flusher = CreateFlusher(BufferWith(LogConfigKeys.PassRowCap + 48), store);
+
+        await flusher.StopAsync(TestContext.Current.CancellationToken);
+
+        store.Saved.Count.ShouldBe(LogConfigKeys.PassRowCap + 48);
+    }
+
+    [RetryFact]
+    public async Task AnOlderRefusalReportFinishingLast_DoesNotReportTheNewerRefusalsAgain()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var buffer = new LogBuffer(1);
+        var recorder = new RecordingMeasurementRecorder();
+        var stderr = new OverlappingPassWriter();
+        var flusher = CreateFlusher(buffer, new ScriptedLogStore(), recorder: recorder, standardError: stderr);
+        stderr.DuringFirstLine = () =>
+        {
+            buffer.TryEnqueue(AnEntry());
+            buffer.TryEnqueue(AnEntry());
+            flusher.FlushOnceAsync(ct).GetAwaiter().GetResult();
+        };
+        buffer.TryEnqueue(AnEntry());
+        buffer.TryEnqueue(AnEntry());
+
+        await flusher.FlushOnceAsync(ct);
+        await flusher.FlushOnceAsync(ct);
+
+        recorder.Recorded.Count.ShouldBe(2, "each pass that found new refusals records once, and the last found none");
+    }
+
+    /// <summary>Runs a second pass while the first is still writing its report line.</summary>
+    private sealed class OverlappingPassWriter : TextWriter
+    {
+        public Action? DuringFirstLine { get; set; }
+
+        public override Encoding Encoding => Encoding.UTF8;
+
+        public override void WriteLine(string? value)
+        {
+            var during = DuringFirstLine;
+            DuringFirstLine = null;
+            during?.Invoke();
+        }
+    }
+
+    /// <summary>A second entry is refused right after the first read of the count, as a busy producer would.</summary>
+    private sealed class RefusingWhileReadBuffer : ILogBuffer
+    {
+        private int _reads;
+
+        public int Capacity => 1;
+        public long EnqueuedCount => 0;
+        public long DroppedCount => ++_reads == 1 ? 1 : 2;
+        public long QueuedCount => 0;
+        public bool TryEnqueue(LogEntry entry) => false;
+        public IReadOnlyList<LogEntry> DrainUpTo(int budget) => [];
+
+        public void ApplyCapacity(int capacity)
+        {
+        }
+    }
+
     /// <summary>
     ///     The store the flusher has to survive: closed for the first N passes (as at startup), or
     ///     failing every save, or hanging inside one save the way a bank holding the write lock does.

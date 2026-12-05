@@ -201,7 +201,8 @@ public sealed partial class LogRetentionJob(LogRetentionService retention, ILogg
         Log.Pruned(logger, report.LiveRowsDeleted, report.AggregateRowsWritten, report.AggregatesPruned);
         if (report.OverflowRows > 0)
         {
-            Log.CeilingEnforced(logger, report.LiveRowsDeleted, report.MaxRows, report.OverflowRows);
+            // Overflow is what the table held beyond the ceiling, so their sum is the count before the pass.
+            Log.CeilingEnforced(logger, report.MaxRows + report.OverflowRows, report.MaxRows, report.OverflowRows);
         }
 
         // A reaper only deletes; it never leaves a row needing an embedding.
