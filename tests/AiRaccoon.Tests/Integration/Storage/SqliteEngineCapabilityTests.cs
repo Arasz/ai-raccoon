@@ -39,13 +39,13 @@ public class SqliteEngineCapabilityTests
     }
 
     [RetryFact]
-    public void Engine_ReportsSqlite3mc26x()
+    public void Engine_ReportsSqlite3mc27x()
     {
         using var conn = OpenMemory();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT sqlite3mc_version()";
 
-        cmd.ExecuteScalar().ShouldBeOfType<string>().ShouldStartWith("SQLite3 Multiple Ciphers 2.6");
+        cmd.ExecuteScalar().ShouldBeOfType<string>().ShouldStartWith("SQLite3 Multiple Ciphers 2.7");
     }
 
     [RetryFact]
