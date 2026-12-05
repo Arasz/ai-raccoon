@@ -46,7 +46,7 @@ public sealed class SqliteLogStore(
     ///     The rows the admission ceiling sheds: the oldest first, so the failure that just happened is
     ///     the survivor. <c>LIMIT 0</c> leaves it empty on a table that is under the ceiling.
     /// </summary>
-    private const string ShedOldestRowsSql = "DELETE FROM log_entries WHERE id IN (SELECT id FROM log_entries ORDER BY recorded_at DESC, id DESC LIMIT @overflow)";
+    private const string ShedOldestRowsSql = "DELETE FROM log_entries WHERE id IN (SELECT id FROM log_entries ORDER BY recorded_at, id LIMIT @overflow)";
 
     public async Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default)
     {
