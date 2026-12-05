@@ -631,6 +631,7 @@ own idle timeout — stop it with ai-raccoon serve --restart --port <n>`.
 | `--install-scope` | `user`, `project` | `user` |
 | `--port <n>` | `1`-`65535`; `0` (random free port) is `serve`-only | `7721` |
 | `--quiet` | flag | off |
+| `--log-level <level>` | `trace`, `debug`, `information`, `warning`, `error`, `critical` | `warning` under `--quiet`, from `AIRACCOON_LOG_LEVEL` when the flag is absent |
 
 `--attach` no longer exists — root and `serve` spellings alike; passing it is an
 unrecognized argument (exit 11, `Usage.Unparseable`). Attaching is no longer opt-in
@@ -671,15 +672,23 @@ no `--transport` at all, the option is unparseable (exit 11, `Usage.Unparseable`
 still parses but launches the proxy like any bare run. Full servers come
 only from `serve`.
 
-`--quiet` sends every log level of the *serve* host to a file beside the bank instead of
+`--quiet` sends Warning and above from the *serve* host to a file beside the bank instead of
 stdout/stderr: `~/.ai-raccoon/quiet.log` at the default user scope, or
 `<data-root>/.ai-raccoon/quiet.log` at project scope, the same directory `memory.db` lives
 in (`HostLogging.Configure`, `QuietLogging.LogFilePath`,
-`SqliteConnectionFactory.BankPathFor`). Nothing from that host, not even a warning,
+`SqliteConnectionFactory.BankPathFor`). Warning is the default floor, not a hard one:
+`--log-level debug` (or `AIRACCOON_LOG_LEVEL=debug`, which the flag overrides) lowers it. A value
+that is not one of the six level names stops the run with exit `11` (`Usage.Unparseable`) and one
+stderr line, and writes nothing. Nothing from that host, not even a warning,
 reaches stdout or stderr in this mode, so a `--quiet` server that fails to start or
 misbehaves (e.g. an invalid `OTEL_EXPORTER_OTLP_ENDPOINT`) leaves no trace on the
 console — check `quiet.log` first. The file is append-only and never rotated; it
 accumulates for the life of the installation.
+
+`--log-level` also sets the console floor when `--quiet` is absent, so a loud run can be
+quietened without moving its destination. Two levels stay separate: this one is fixed before
+the host starts, while the bank log sink's floor is `logs.minimum-level.global`, read on every
+flush pass (ADR-0156).
 
 The proxy is deliberately exempt. It builds its own logger factory
 (`ProxyRunner.CreateLoggerFactory`) with no file destination, so under `--quiet` it still

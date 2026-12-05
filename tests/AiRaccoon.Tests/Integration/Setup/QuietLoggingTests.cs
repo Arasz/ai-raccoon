@@ -350,6 +350,32 @@ public sealed class QuietLoggingTests : IAsyncLifetime
         stderr.ShouldNotContain("System.Net.Http");
     }
 
+    /// <summary>
+    ///     ADR-0156 amendment: a level named by the flag or the environment variable quiets a loud
+    ///     run's console too, so the relay can be quietened without switching destination — the same
+    ///     relay as the positive control below, one level deeper.
+    /// </summary>
+    [RetryFact]
+    public async Task LoudProxy_HttpClientRelayLogs_StayOutOfStderr_WhenTheLevelIsWarning()
+    {
+        var options = LoudOptions(InstallScope.User);
+        await TestData.SeedBankAsync(options, TestContext.Current.CancellationToken);
+        await new McpTokenFile(options.DataRoot).EnsureAsync(TestContext.Current.CancellationToken);
+        using var lease = LoopbackPort.Reserve();
+        var port = lease.Port;
+        lease.ReleaseForBind();
+        await using var fake = await StartProvenFakeAsync(options, port);
+
+        var (stdout, stderr) = await ConsoleCapture.RunAsync(async () =>
+        {
+            await new AppRunner(CliSettingsBackend.AcquireAsync, AppHost).Run(
+                ["--log-level", "Warning", "--data-root", options.DataRoot, "--port", port.ToString()]);
+        });
+
+        stdout.ShouldBeEmpty();
+        stderr.ShouldNotContain("System.Net.Http");
+    }
+
     /// <summary>Positive control for QA-4: without --quiet the same relay attempt logs its
     /// HttpClient traffic to the console provider.</summary>
     [RetryFact]
