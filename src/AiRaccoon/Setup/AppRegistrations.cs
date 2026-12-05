@@ -167,6 +167,7 @@ internal static partial class AppRegistrations
         {
             services.AddRequiredSingleton<ISearchQualityService, SqliteSearchQualityService>();
             services.AddRequiredSingleton<IToolCallMetrics, ToolCallMetrics>();
+            services.AddRequiredSingleton<ITraceContext, TraceContext>();
             services.AddSingleton<IBuildStamp>(new AssemblyBuildStamp(typeof(MemoryTools).Assembly));
         }
 

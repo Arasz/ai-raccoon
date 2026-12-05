@@ -34,7 +34,7 @@ public sealed class ToolTelemetryBankFoldTests : IDisposable
     public async Task NoMigrationGate_FoldsBankMeasurementToWinner()
     {
         var recorder = new RecordingRecorder();
-        await ToolTelemetry.RecordAsync(new ToolCallMetrics(), "query", Arguments(Loser),
+        await ToolTelemetry.RecordAsync(new ToolCallMetrics(SharedTraceContext.Current), "query", Arguments(Loser),
             _ => ValueTask.FromResult(new CallToolResult()), CancellationToken.None, recorder);
         recorder.Recorded.ShouldHaveSingleItem().ProjectId.ShouldBe(Winner);
     }
@@ -42,7 +42,7 @@ public sealed class ToolTelemetryBankFoldTests : IDisposable
     [Fact]
     public async Task AliasMapChange_IsObservedOnTheNextCall_CounterKeepsRaw()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
         var recorder = new RecordingRecorder();
         await ToolTelemetry.RecordAsync(metrics, "query", Arguments(Loser),
@@ -64,7 +64,7 @@ public sealed class ToolTelemetryBankFoldTests : IDisposable
     public async Task BankMeasurement_CanonicalizesGuidAndPreservesUnknownRawText(string input, string expected)
     {
         var recorder = new RecordingRecorder();
-        await ToolTelemetry.RecordAsync(new ToolCallMetrics(), "query", Arguments(input),
+        await ToolTelemetry.RecordAsync(new ToolCallMetrics(SharedTraceContext.Current), "query", Arguments(input),
             _ => ValueTask.FromResult(new CallToolResult()), CancellationToken.None, recorder);
         recorder.Recorded.ShouldHaveSingleItem().ProjectId.ShouldBe(expected);
     }

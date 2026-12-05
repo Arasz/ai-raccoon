@@ -30,7 +30,7 @@ public class MemoryToolsInstrumentationTests
     [Fact]
     public async Task Write_RecordsMetricsAndCreatesActivity()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var invocationCollector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
         using var durationCollector = new MetricCollector<double>(metrics.Meter, OtlpNames.ToolDuration);
 
@@ -66,7 +66,7 @@ public class MemoryToolsInstrumentationTests
     [Fact]
     public async Task Write_WithStoreError_SetsErrorTags()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var invocationCollector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
 
         var store = new SimpleFakeStore { ThrowOnWrite = true };
@@ -85,7 +85,7 @@ public class MemoryToolsInstrumentationTests
     {
         // WrapAsync (queue.GetMetaAsync) runs after the store call succeeds; a failure there
         // must still be recorded as an error, not as a success followed by a no-op RecordError.
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var invocationCollector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
         var stoppedActivities = new List<Activity>();
         using var listener = new ActivityListener
@@ -117,7 +117,7 @@ public class MemoryToolsInstrumentationTests
     {
         // The stopwatch must cover the full call, including WrapAsync's queue.GetMetaAsync —
         // not just the bookkeeping before it.
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var durationCollector = new MetricCollector<double>(metrics.Meter, OtlpNames.ToolDuration);
 
         var store = new SimpleFakeStore { Entry = new MemoryEntry("h1", "p.md", "project:acme", "content", 5) };
@@ -136,7 +136,7 @@ public class MemoryToolsInstrumentationTests
     [Fact]
     public async Task Sync_WhenServiceThrowsSyncNotConfigured_RecordsError()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var invocationCollector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
 
         var store = new SimpleFakeStore();
@@ -159,7 +159,7 @@ public class MemoryToolsInstrumentationTests
     [Fact]
     public async Task Search_RecordsMetricsSuccessfully()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var invocationCollector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
 
         var store = new SimpleFakeStore();
@@ -177,7 +177,7 @@ public class MemoryToolsInstrumentationTests
     [Fact]
     public async Task Stats_RecordsMetricsSuccessfully()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var invocationCollector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
 
         var store = new SimpleFakeStore();

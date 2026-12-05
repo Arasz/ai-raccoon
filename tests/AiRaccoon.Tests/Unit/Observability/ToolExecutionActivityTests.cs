@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using AiRaccoon.Core.Metrics;
+using AiRaccoon.Infrastructure.Metrics;
 using AiRaccoon.Observability;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
 using Xunit;
@@ -23,7 +25,7 @@ public class ToolExecutionActivityTests
         var requestContext = new DefaultHttpContext();
         requestContext.Items[OtlpNames.McpRequestStartTimestampKey] = requestStart;
         timeProvider.Advance(TimeSpan.FromSeconds(2));
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var recorder = new RecordingRecorder();
         using var collector = new Microsoft.Extensions.Diagnostics.Metrics.Testing.MetricCollector<double>(
             metrics.Meter, "ai_raccoon.mcp.dispatch.delay");
@@ -45,7 +47,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordInvocation_DoesNotRecordDispatchDelayWithoutAspNetCoreParent()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new Microsoft.Extensions.Diagnostics.Metrics.Testing.MetricCollector<double>(
             metrics.Meter, "ai_raccoon.mcp.dispatch.delay");
         var recorder = new RecordingRecorder();
@@ -62,7 +64,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void Ctor_StartsActivity_WithToolAndProjectIdTags()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var startedActivities = new List<Activity>();
         using var listener = new ActivityListener();
         listener.ShouldListenTo = source => source.Name == OtlpNames.MemoryToolsScope;
@@ -82,7 +84,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void Ctor_TagsMcpMethodName_AndGenAiToolName()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var startedActivities = new List<Activity>();
         using var listener = new ActivityListener();
         listener.ShouldListenTo = source => source.Name == OtlpNames.MemoryToolsScope;
@@ -101,7 +103,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordInvocation_ForwardsProjectIdToTheCounter()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
 
         using var activity = new ToolExecutionActivity(metrics, "add_memory", "jsaa");
@@ -115,7 +117,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordInvocation_EmitsSuccessMetric()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var invocationCollector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
         using var durationCollector = new MetricCollector<double>(metrics.Meter, OtlpNames.ToolDuration);
         var startedActivities = new List<Activity>();
@@ -144,7 +146,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordError_EmitsErrorMetric_AndTagsActivity()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var invocationCollector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
         var stoppedActivities = new List<Activity>();
         using var listener = new ActivityListener();
@@ -175,7 +177,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordError_AddsExceptionEvent_WithStackTrace()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var stoppedActivities = new List<Activity>();
         using var listener = new ActivityListener();
         listener.ShouldListenTo = source => source.Name == OtlpNames.MemoryToolsScope;
@@ -210,7 +212,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordInvocation_SetsOkStatus_AndResultTag_OnTheActivity()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var startedActivities = new List<Activity>();
         using var listener = new ActivityListener();
         listener.ShouldListenTo = source => source.Name == OtlpNames.MemoryToolsScope;
@@ -230,7 +232,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordError_AddsResultErrorTag_OnTheActivity()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var stoppedActivities = new List<Activity>();
         using var listener = new ActivityListener();
         listener.ShouldListenTo = source => source.Name == OtlpNames.MemoryToolsScope;
@@ -251,7 +253,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void Dispose_StopsTheActivity()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var stoppedActivities = new List<Activity>();
         using var listener = new ActivityListener();
         listener.ShouldListenTo = source => source.Name == OtlpNames.MemoryToolsScope;
@@ -272,7 +274,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordInvocation_RecordsAMeasurement_WithToolNameAndProjectId()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var recorder = new RecordingRecorder();
 
         using var activity = new ToolExecutionActivity(metrics, "add_memory", "acme", recorder: recorder);
@@ -293,7 +295,7 @@ public class ToolExecutionActivityTests
     {
         var fixedNow = new DateTimeOffset(2026, 8, 15, 0, 0, 0, TimeSpan.Zero);
         var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(fixedNow);
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var recorder = new RecordingRecorder();
 
         using var activity = new ToolExecutionActivity(metrics, "add_memory", "acme", recorder: recorder, timeProvider: time);
@@ -311,7 +313,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordInvocation_RecordsAHistogramMeasurement_InMilliseconds()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var recorder = new RecordingRecorder();
 
         using var activity = new ToolExecutionActivity(metrics, "get_store_statistics", "acme", recorder: recorder);
@@ -328,7 +330,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordError_RecordsAMeasurement_WithTheRefusedSentinel_WhenGiven()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var recorder = new RecordingRecorder();
 
         using var activity = new ToolExecutionActivity(metrics, "add_memory", "acme", recorder: recorder);
@@ -344,7 +346,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordInvocation_RecordsBankMeasurementUnderBankId_CounterKeepsRaw()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
         var recorder = new RecordingRecorder();
 
@@ -359,7 +361,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordInvocation_WithoutBankId_MeasurementKeepsMetricThenRawId()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var recorder = new RecordingRecorder();
 
         using var activity = new ToolExecutionActivity(metrics, "query", "old-slug", "metric-slug", recorder: recorder);
@@ -372,7 +374,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordError_WithoutOverride_RecordsBankMeasurementUnderBankId_CounterKeepsRaw()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
         var recorder = new RecordingRecorder();
 
@@ -387,7 +389,7 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordError_WithRefusedOverride_BankMeasurementKeepsSentinel()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var recorder = new RecordingRecorder();
 
         using var activity = new ToolExecutionActivity(metrics, "query", "old-slug", recorder: recorder, bankProjectId: "new-slug");
@@ -400,10 +402,85 @@ public class ToolExecutionActivityTests
     [Fact]
     public void RecordInvocation_DoesNotThrow_WhenNoRecorderGiven()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var activity = new ToolExecutionActivity(metrics, "add_memory", "acme");
 
         Should.NotThrow(() => activity.RecordInvocation());
+    }
+
+    /// <summary>
+    ///     ADR-0156 (e): the measurement's trace id is the span's — the join key to log_entries.
+    ///     The real <see cref="MetricsRecorder" /> is in the path on purpose: it is where the stamp
+    ///     happens, so a recording stub would prove nothing about what a host writes.
+    /// </summary>
+    [Fact]
+    public void RecordInvocation_StampsTheActivitysTraceId_OnTheMeasurement()
+    {
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
+        var buffer = new MeasurementBuffer(10);
+        var recorder = new MetricsRecorder(buffer, NullLogger<MetricsRecorder>.Instance);
+        var startedActivities = new List<Activity>();
+        using var listener = new ActivityListener();
+        listener.ShouldListenTo = source => source.Name == OtlpNames.MemoryToolsScope;
+        listener.Sample = (ref _) => ActivitySamplingResult.AllDataAndRecorded;
+        listener.ActivityStarted = startedActivities.Add;
+        listener.ActivityStopped = _ => { };
+        ActivitySource.AddActivityListener(listener);
+
+        using (var activity = new ToolExecutionActivity(metrics, "add_memory", "acme", recorder: recorder))
+        {
+            activity.RecordInvocation();
+        }
+
+        var span = startedActivities.ShouldHaveSingleItem();
+        var measurement = buffer.DrainAll().ShouldHaveSingleItem();
+        measurement.TraceId.ShouldBe(span.TraceId.ToHexString());
+        measurement.TraceId.ShouldNotBeNull().ShouldMatch("^[0-9a-f]{32}$");
+    }
+
+    /// <summary>
+    ///     ADR-0156 (e): a measurement emitted with no ambient activity is a real case, not an
+    ///     error — it stores a null trace id and the caller is unaffected.
+    /// </summary>
+    [Fact]
+    public void Record_WithNoAmbientActivity_StoresANullTraceId_WithoutThrowing()
+    {
+        Activity.Current.ShouldBeNull();
+        var buffer = new MeasurementBuffer(10);
+        var recorder = new MetricsRecorder(buffer, NullLogger<MetricsRecorder>.Instance);
+
+        Should.NotThrow(() => recorder.Record(new Measurement("probe", MeasurementKind.Counter, 1, "count",
+            DateTimeOffset.UnixEpoch)));
+
+        buffer.DrainAll().ShouldHaveSingleItem().TraceId.ShouldBeNull();
+    }
+
+    /// <summary>
+    ///     The listener is load-bearing: with it deregistered the tool call starts no span, so the
+    ///     measurement records a null trace id. Nothing else in the path can fill it in.
+    /// </summary>
+    [Fact]
+    public void Reset_WithoutEnsureRegistered_RecordsNullTraceId()
+    {
+        var traceContext = SharedTraceContext.Current;
+        var metrics = new ToolCallMetrics(traceContext);
+        var buffer = new MeasurementBuffer(10);
+        var recorder = new MetricsRecorder(buffer, NullLogger<MetricsRecorder>.Instance);
+        traceContext.Reset();
+
+        try
+        {
+            using (var activity = new ToolExecutionActivity(metrics, "add_memory", "acme", recorder: recorder))
+            {
+                activity.RecordInvocation();
+            }
+
+            buffer.DrainAll().ShouldHaveSingleItem().TraceId.ShouldBeNull();
+        }
+        finally
+        {
+            traceContext.EnsureRegistered();
+        }
     }
 
     private sealed class RecordingRecorder : IMeasurementRecorder

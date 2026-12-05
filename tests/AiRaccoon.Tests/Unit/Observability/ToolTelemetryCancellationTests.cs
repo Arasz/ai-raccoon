@@ -19,7 +19,7 @@ public sealed class ToolTelemetryCancellationTests
     [Fact]
     public async Task CancelledCall_TagsCounterWithSentinel_KeepingExceptionType()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
 
         await Should.ThrowAsync<TaskCanceledException>(() =>

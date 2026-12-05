@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AiRaccoon.Core.Metrics;
 using Microsoft.Extensions.Logging;
 
@@ -7,6 +8,9 @@ namespace AiRaccoon.Infrastructure.Metrics;
 ///     The <see cref="IMeasurementRecorder" /> port, backed by <see cref="IMeasurementBuffer" />.
 ///     Enqueue-only and exception-proof — a caller's search must succeed even when the buffer
 ///     misbehaves (docs/plans/2026-08-15-performance-metrics-implementation.md, WP3 AC1).
+///     The trace id is stamped here, at record time (ADR-0156 (e)): a tool's activity is disposed
+///     by the time an exception propagates, so anything reading it at save time sees the ambient
+///     parent or null.
 /// </summary>
 public sealed partial class MetricsRecorder(IMeasurementBuffer buffer, ILogger<MetricsRecorder> logger)
     : IMeasurementRecorder
@@ -15,7 +19,7 @@ public sealed partial class MetricsRecorder(IMeasurementBuffer buffer, ILogger<M
     {
         try
         {
-            buffer.TryEnqueue(measurement);
+            buffer.TryEnqueue(measurement with { TraceId = Activity.Current?.TraceId.ToHexString() });
         }
         catch (Exception ex)
         {

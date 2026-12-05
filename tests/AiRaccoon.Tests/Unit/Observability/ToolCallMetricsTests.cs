@@ -16,14 +16,14 @@ public class ToolCallMetricsTests
     [Fact]
     public void Meter_HasCorrectName()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         metrics.Meter.Name.ShouldBe(OtlpNames.MemoryToolsScope);
     }
 
     [Fact]
     public void Counter_IncrementsOnRecordInvocation()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
 
         metrics.RecordInvocation("add_memory", "acme", TimeSpan.FromMilliseconds(42), false);
@@ -38,7 +38,7 @@ public class ToolCallMetricsTests
     [Fact]
     public void Counter_IncrementsOnErrorRecordInvocation()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
 
         metrics.RecordInvocation("sync_to_cloud", "acme", TimeSpan.FromMilliseconds(500), true, "SyncConflictException");
@@ -54,7 +54,7 @@ public class ToolCallMetricsTests
     [Fact]
     public void Histogram_RecordsDurationWithTags()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<double>(metrics.Meter, OtlpNames.ToolDuration);
 
         metrics.RecordInvocation("query", "acme", TimeSpan.FromMilliseconds(250), false);
@@ -69,7 +69,7 @@ public class ToolCallMetricsTests
     [Fact]
     public void Histogram_RecordsErrorDurationWithErrorType()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<double>(metrics.Meter, OtlpNames.ToolDuration);
 
         metrics.RecordInvocation("sync_to_cloud", "acme", TimeSpan.FromMilliseconds(1500), true, "SyncConflictException");
@@ -85,7 +85,7 @@ public class ToolCallMetricsTests
     [Fact]
     public void ActivitySource_StartsAndStopsActivity()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var started = new List<Activity>();
 
         using var listener = new ActivityListener();
@@ -110,7 +110,7 @@ public class ToolCallMetricsTests
     [Fact]
     public void ErrorRecord_SetsErrorStatusOnActivity()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         Activity? stoppedActivity = null;
 
         using var listener = new ActivityListener();
@@ -134,7 +134,7 @@ public class ToolCallMetricsTests
     [Fact]
     public void Histogram_MeterNameAndMetricCollectorWork()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         // Meter name discoverable by dotnet-counters
         metrics.Meter.Name.ShouldBe(OtlpNames.MemoryToolsScope);
 
@@ -146,7 +146,7 @@ public class ToolCallMetricsTests
     [Fact]
     public void Counter_TagsProjectId()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
 
         metrics.RecordInvocation("add_memory", "jsaa", TimeSpan.FromMilliseconds(42), false);
@@ -159,7 +159,7 @@ public class ToolCallMetricsTests
     [Fact]
     public void Histogram_DoesNotTagProjectId()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<double>(metrics.Meter, OtlpNames.ToolDuration);
 
         metrics.RecordInvocation("add_memory", "jsaa", TimeSpan.FromMilliseconds(42), false);
