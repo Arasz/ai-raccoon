@@ -122,14 +122,17 @@ public sealed partial class MetricsFlusher(
         using var passToken = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
         var (batchFailure, consumed) = await TrySaveBatchAsync(batch, passToken.Token, cancellationToken);
 
-        // Rows drained but not written leave the buffer without moving DroppedCount, so the
-        // cumulative count is reported on the next pass whose save succeeded (ADR-0156 (a)/(d)).
-        var abandonedSoFar = Interlocked.Read(ref _abandonedCount);
+        // Rows drained but not written leave the buffer without moving DroppedCount, so they are
+        // counted here, and the value reported is read after the add: the pass that lost the rows is
+        // the pass that reports them, and the counter still carries them into every later pass
+        // (ADR-0156 (a)/(d)).
         var unwritten = batch.Count - consumed;
         if (batchFailure is not null && unwritten > 0)
         {
             Interlocked.Add(ref _abandonedCount, unwritten);
         }
+
+        var abandonedSoFar = Interlocked.Read(ref _abandonedCount);
 
         // F7 (owner ruling): self-metrics are worth a row under exactly the condition NoteWork()
         // already uses above — an empty run gets no self-metrics either, not just no span.

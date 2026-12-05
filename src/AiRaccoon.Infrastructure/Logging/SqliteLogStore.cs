@@ -9,8 +9,9 @@ using Dapper;
 namespace AiRaccoon.Infrastructure.Logging;
 
 /// <summary>
-///     Writes the bank's log rows (ADR-0156 (b), (g), (h)): one multi-row INSERT per 500-row chunk,
-///     one transaction per chunk — the shape <c>SqliteMetricsStore</c> proved. The settings snapshot
+///     Writes the bank's log rows (ADR-0156 (b), (c), (g), (h)): one multi-row INSERT per 500-row chunk,
+///     one transaction per chunk — the shape <c>SqliteMetricsStore</c> proved — with the live ceiling
+///     applied at admission, oldest row first. The settings snapshot
 ///     is derived at write time: serialise the current settings ordered by key, hash them in C#,
 ///     insert only when that hash is absent, and resolve the id with a SELECT afterwards, never
 ///     <c>last_insert_rowid()</c> (stale on the conflict path). Secret-valued rows store the key plus
@@ -38,6 +39,14 @@ public sealed class SqliteLogStore(
 
     private const string InsertSql =
         "INSERT INTO log_entries (recorded_at, level, event_id, category, message, exception_type, exception_text, project_id, trace_id, span_id, app_version, snapshot_id) VALUES ";
+
+    private const string CountLiveRowsSql = "SELECT COUNT(*) FROM log_entries";
+
+    /// <summary>
+    ///     The rows the admission ceiling sheds: the oldest first, so the failure that just happened is
+    ///     the survivor. <c>LIMIT 0</c> leaves it empty on a table that is under the ceiling.
+    /// </summary>
+    private const string ShedOldestRowsSql = "DELETE FROM log_entries WHERE id IN (SELECT id FROM log_entries ORDER BY recorded_at DESC, id DESC LIMIT @overflow)";
 
     public async Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default)
     {
@@ -88,11 +97,29 @@ public sealed class SqliteLogStore(
         var secretValues = await ReadSecretValuesAsync(cancellationToken);
 
         await using var connection = await factory.OpenBankAsync(cancellationToken);
+
+        // The ceiling is enforced HERE and not only by the reaper (ADR-0156 (c)): a pass admits 2,000
+        // rows every 30 s and the reaper runs every two hours, so a sink bounded only there would hold
+        // roughly nine times its ceiling before the ceiling was ever applied. One settings read and one
+        // indexed count per call, then the oldest rows go in the first chunk's transaction — before its
+        // insert, so a crash cannot leave the table over the ceiling with the batch half-written.
+        var maxRows = LogConfigKeys.ParseMaxLiveRows(
+            await connection.ReadSettingAsync(LogConfigKeys.MaxRowsGlobal, cancellationToken));
+        var liveRows = await connection.ExecuteScalarAsync<long>(
+            new CommandDefinition(CountLiveRowsSql, cancellationToken: cancellationToken));
+        var overflow = (int)Math.Max(0, liveRows + entries.Count - maxRows);
+
         for (var offset = 0; offset < entries.Count; offset += RowsPerChunk)
         {
             var chunk = entries.Skip(offset).Take(RowsPerChunk).ToList();
             var (sql, parameters) = BuildChunkStatement(chunk, secretValues);
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            if (offset == 0 && overflow > 0)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(ShedOldestRowsSql, new { overflow }, transaction,
+                    cancellationToken: cancellationToken));
+            }
+
             await connection.ExecuteAsync(new CommandDefinition(sql, parameters, transaction,
                 cancellationToken: cancellationToken));
             await transaction.CommitAsync(cancellationToken);

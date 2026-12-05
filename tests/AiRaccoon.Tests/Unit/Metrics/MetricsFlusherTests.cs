@@ -325,11 +325,32 @@ public sealed class MetricsFlusherTests
     }
 
     /// <summary>
-    ///     ADR-0156 (a)/(d): rows drained but not written leave the buffer without moving DroppedCount,
-    ///     so they are counted in <c>metrics.abandoned</c> on the next pass whose save succeeded.
+    ///     ADR-0156 (d): the pass that abandoned rows is the pass that reports them. Reading the
+    ///     cumulative count before adding this pass's loss reported the previous pass's figure and lost
+    ///     the current one entirely when the buffer stayed empty afterwards.
     /// </summary>
     [Fact]
-    public async Task FlushOnceAsync_FailedSave_AbandonedRows_AreReportedOnTheNextGoodPass()
+    public async Task FlushOnceAsync_PassThatAbandons_RecordsItsOwnLossInThatSamePass()
+    {
+        var buffer = new MeasurementBuffer(1000);
+        buffer.TryEnqueue(AMeasurement());
+        buffer.TryEnqueue(AMeasurement());
+        var store = new FailingOnceStore(committed: 1);
+        var flusher = CreateFlusher(buffer, store);
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+
+        store.Saved.Where(m => m.Name == MetricsConfigKeys.AbandonedMetricName).Select(m => m.Value)
+            .ToArray().ShouldBe([1d],
+                "one of the two drained rows was committed, so exactly one was abandoned — reported by this pass");
+    }
+
+    /// <summary>
+    ///     ADR-0156 (a)/(d): rows drained but not written leave the buffer without moving DroppedCount,
+    ///     so the cumulative count keeps riding along with every later pass whose save succeeded.
+    /// </summary>
+    [Fact]
+    public async Task FlushOnceAsync_FailedSave_AbandonedRows_KeepBeingReportedByLaterPasses()
     {
         var buffer = new MeasurementBuffer(1000);
         buffer.TryEnqueue(AMeasurement());
@@ -342,8 +363,8 @@ public sealed class MetricsFlusherTests
         await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
 
         store.Saved.Where(m => m.Name == MetricsConfigKeys.AbandonedMetricName).Select(m => m.Value)
-            .ToArray().ShouldBe([0d, 1d],
-                "one of the two drained rows was committed, so exactly one was abandoned, reported after the failure");
+            .ToArray().ShouldBe([1d, 1d],
+                "the counter is cumulative: the pass that lost the row reports 1, and so does every pass after it");
     }
 
     /// <summary>
