@@ -174,11 +174,13 @@ public sealed class QuietLoggingTests : IAsyncLifetime
     }
 
     /// <summary>
-    ///     An argv that names no usable level is refused before anything is built: exit 11, one stderr
-    ///     line, and no log file — the run never reaches a logger.
+    ///     An argv that names no usable level is refused before anything is built: exit 10, one stderr
+    ///     line, and no log file — the run never reaches a logger. Ten, not eleven: ADR-0107 row 10 is
+    ///     "a value fits its slot in the grammar but is invalid: bad enum", and row 11 is argv that does
+    ///     not fit the grammar at all.
     /// </summary>
     [RetryFact]
-    public async Task AnUnparseableLevel_IsAParseError()
+    public async Task AnUnparseableLevel_IsAnInvalidValue()
     {
         var root = TestData.CreateTempRoot("ai-raccoon-quiet-logging");
         _dataRoots.Add(root);
@@ -188,7 +190,7 @@ public sealed class QuietLoggingTests : IAsyncLifetime
         {
             var exit = await new AppRunner(CliSettingsBackend.AcquireAsync, AppHost).Run(
                 ["--quiet", "--data-root", root, "--install-scope", "project", "--log-level", "Loud"]);
-            exit.ShouldBe(ErrorCode.Usage.Unparseable);
+            exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         });
 
         stdout.ShouldBeEmpty();

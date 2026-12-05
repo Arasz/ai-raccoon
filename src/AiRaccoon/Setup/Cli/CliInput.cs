@@ -30,13 +30,15 @@ public sealed record CliInput(
 
     /// <summary>
     ///     <c>--log-level</c> or <c>AIRACCOON_LOG_LEVEL</c> named a value that is not a defined level
-    ///     (ADR-0156's 2026-12-05 amendment): refused like any other argv the grammar will not take.
+    ///     (ADR-0156's 2026-12-05 amendment). ADR-0107 row 10 is "a value fits its slot in the grammar
+    ///     but is invalid: bad enum", and that is this case — so it exits <c>Usage.InvalidValue</c> (10),
+    ///     not <c>Usage.Unparseable</c> (11), which belongs to argv the grammar will not take at all.
     /// </summary>
     public bool NamesUnusableLogLevel { get; init; }
 
     /// <summary>The Usage code a failed parse exits with: the most specific case its errors name.</summary>
     public int FailureCode =>
-        IsUnparseable || NamesUnusableLogLevel
+        IsUnparseable
             ? ErrorCode.Usage.Unparseable
             : NamesRemovedTransport
                 ? ErrorCode.Usage.RemovedTransport

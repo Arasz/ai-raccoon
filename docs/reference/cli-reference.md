@@ -263,8 +263,8 @@ non-retryable code needs the config, argv, environment or product fixed first.
 |---|---|---|---|
 | 0 | `Ok.Success` | The command did what was asked | n/a |
 | 130 | `Ok.SIGC` | Cancelled by Ctrl-C/SIGTERM before it finished; nothing changed | yes |
-| 10 | `Usage.InvalidValue` | A value fits its slot in the grammar but is invalid | no |
-| 11 | `Usage.Unparseable` | The argv does not fit the grammar, or `--log-level` / `AIRACCOON_LOG_LEVEL` names no level | no |
+| 10 | `Usage.InvalidValue` | A value fits its slot in the grammar but is invalid: bad enum (including `--log-level` / `AIRACCOON_LOG_LEVEL` naming no level), non-number, out of range | no |
+| 11 | `Usage.Unparseable` | The argv does not fit the grammar | no |
 | 12 | `Usage.MissingValue` | A required value is absent | no |
 | 13 | `Usage.UndialablePort` | `--port` is `0` or outside 1-65535 on a path that must dial a fixed port | no |
 | 14 | `Usage.RemovedTransport` | `--transport` names a removed value (`stdio`, `https`) | no |
