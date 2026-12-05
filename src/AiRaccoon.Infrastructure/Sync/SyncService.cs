@@ -30,6 +30,10 @@ public partial class SyncService(
     internal static readonly string[] MachineLocalTables =
     [
         "workspaces", "promotion_queue", "promotion_queue_prune_requests", "repair_requests",
+        // The log sink (ADR-0156): the live rows, the roll-up, and the settings snapshot — the
+        // snapshot is a second copy of the bank's secrets and none of the three is useful on
+        // another machine. Listed here, never as a second DROP beside the metrics tables.
+        "log_entries", "log_aggregates", "log_settings_snapshots",
         .. DecisionSchema.TableNames.Reverse()
     ];
 

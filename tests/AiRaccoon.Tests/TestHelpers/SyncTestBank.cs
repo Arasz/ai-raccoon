@@ -49,6 +49,38 @@ CREATE TABLE IF NOT EXISTS entries (
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS workspaces (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, agent_id TEXT NULL,
     name TEXT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, closed_at INTEGER NULL);
+CREATE TABLE IF NOT EXISTS log_entries (
+    id INTEGER PRIMARY KEY,
+    recorded_at INTEGER NOT NULL,
+    level TEXT NOT NULL CHECK(level IN ('Warning','Error','Critical')),
+    event_id INTEGER NULL,
+    category TEXT NOT NULL,
+    message TEXT NOT NULL,
+    exception_type TEXT NULL,
+    exception_text TEXT NULL,
+    project_id TEXT NULL,
+    trace_id TEXT NULL,
+    span_id TEXT NULL,
+    app_version TEXT NOT NULL,
+    snapshot_id INTEGER NULL);
+CREATE TABLE IF NOT EXISTS log_aggregates (
+    id INTEGER PRIMARY KEY,
+    bucket_start INTEGER NOT NULL,
+    level TEXT NOT NULL,
+    event_id INTEGER NOT NULL DEFAULT 0,
+    category TEXT NOT NULL,
+    exception_type TEXT NOT NULL DEFAULT '',
+    count INTEGER NOT NULL,
+    first_seen_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL,
+    app_version TEXT NOT NULL,
+    sample_trace_id TEXT NULL,
+    UNIQUE(bucket_start, level, category, event_id, exception_type));
+CREATE TABLE IF NOT EXISTS log_settings_snapshots (
+    id INTEGER PRIMARY KEY,
+    hash TEXT NOT NULL UNIQUE,
+    captured_at INTEGER NOT NULL,
+    body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sync_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sync_tombstones (project_id TEXT NOT NULL, hash TEXT NOT NULL, scope TEXT NOT NULL,

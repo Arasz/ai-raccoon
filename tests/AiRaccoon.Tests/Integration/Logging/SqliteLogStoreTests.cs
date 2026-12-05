@@ -1,0 +1,235 @@
+using AiRaccoon.Core.Memory;
+using AiRaccoon.Core.Observability;
+using AiRaccoon.Infrastructure.Embedding;
+using AiRaccoon.Infrastructure.Logging;
+using AiRaccoon.Infrastructure.Sqlite;
+using AiRaccoon.Infrastructure.Sync;
+using Dapper;
+using Microsoft.Extensions.Time.Testing;
+using Shouldly;
+using Xunit;
+using xRetry.v3;
+using LogEntry = AiRaccoon.Core.Observability.LogEntry;
+
+namespace AiRaccoon.Tests.Integration.Logging;
+
+/// <summary>
+///     SqliteLogStore's write path, all of it ADR-0156 (b), (g) and (h): a write-once settings
+///     snapshot resolved with a SELECT and never <c>last_insert_rowid()</c> (stale on the conflict
+///     path), no plaintext secret in the snapshot body or in a stored message, and every log row
+///     naming a snapshot that exists.
+/// </summary>
+[Trait(TestCategories.Category, TestCategories.Integration)]
+[Trait(TestCategories.Speed, TestCategories.Slow)]
+public sealed class SqliteLogStoreTests : IDisposable
+{
+    private static readonly DateTimeOffset FixedNow = new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly string _dataRoot = TestData.CreateTempRoot("airaccoon-log-store");
+    private readonly SqliteConnectionFactory _factory;
+    private readonly SqliteLogStore _store;
+
+    public SqliteLogStoreTests()
+    {
+        var options = TestData.CreateInfrastructureOptions(_dataRoot);
+        _factory = new SqliteConnectionFactory(options, NullKeyProvider.Resolver(options));
+        _store = NewStore();
+    }
+
+    public void Dispose() => TestData.DeleteTempRoot(_dataRoot);
+
+    private SqliteLogStore NewStore() =>
+        new(_factory, new AssemblyBuildStamp(typeof(SqliteLogStore).Assembly), new FakeTimeProvider(FixedNow));
+
+    private async Task SetSettingAsync(string key, string value, CancellationToken cancellationToken)
+    {
+        await using var connection = await _factory.OpenBankAsync(cancellationToken);
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                "INSERT INTO settings (key, value) VALUES (@key, @value) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                new { key, value }, cancellationToken: cancellationToken));
+    }
+
+    private async Task<long> CountSnapshotsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await _factory.OpenBankAsync(cancellationToken);
+        return await connection.ExecuteScalarAsync<long>(
+            new CommandDefinition("SELECT COUNT(*) FROM log_settings_snapshots", cancellationToken: cancellationToken));
+    }
+
+    private async Task<string> ReadBodyAsync(long snapshotId, CancellationToken cancellationToken)
+    {
+        await using var connection = await _factory.OpenBankAsync(cancellationToken);
+        return await connection.ExecuteScalarAsync<string>(
+            new CommandDefinition("SELECT body FROM log_settings_snapshots WHERE id = @snapshotId",
+                new { snapshotId }, cancellationToken: cancellationToken)) ?? "";
+    }
+
+    [RetryFact]
+    public async Task Snapshot_IsWriteOncePerDistinctSettingsState()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SetSettingAsync(EmbeddingSettingsKeys.Model, "model-one", ct);
+        await SetSettingAsync("custom.flag", "on", ct);
+
+        var first = await _store.GetOrCreateSnapshotAsync(ct);
+        var repeated = await _store.GetOrCreateSnapshotAsync(ct);
+
+        repeated.ShouldBe(first, "unchanged settings must resolve to the same snapshot, not a second row");
+        (await CountSnapshotsAsync(ct)).ShouldBe(1);
+
+        await SetSettingAsync(EmbeddingSettingsKeys.Model, "model-two", ct);
+
+        var second = await _store.GetOrCreateSnapshotAsync(ct);
+
+        second.ShouldNotBe(first, "a settings change is a distinct state and gets its own snapshot");
+        (await CountSnapshotsAsync(ct)).ShouldBe(2);
+
+        await _store.SaveBatchAsync(
+        [
+            new LogEntry(FixedNow, "Error", 900, "Test.Category", "first state", AppVersion: "1.0.0", SnapshotId: first),
+            new LogEntry(FixedNow, "Warning", 901, "Test.Category", "second state", AppVersion: "1.0.0", SnapshotId: second)
+        ], ct);
+
+        await using var connection = await _factory.OpenBankAsync(ct);
+        var unresolved = await connection.ExecuteScalarAsync<long>(
+            new CommandDefinition(
+                "SELECT COUNT(*) FROM log_entries e LEFT JOIN log_settings_snapshots s ON s.id = e.snapshot_id WHERE s.id IS NULL",
+                cancellationToken: ct));
+        unresolved.ShouldBe(0, "every stored log row's snapshot_id must resolve to a snapshot row");
+
+        var stamped = (await connection.QueryAsync<long>(new CommandDefinition(
+            "SELECT snapshot_id FROM log_entries ORDER BY id", cancellationToken: ct))).ToList();
+        stamped.ShouldBe([first, second], "each row carries the settings state it was written under");
+    }
+
+    /// <summary>
+    ///     The <c>last_insert_rowid()</c> trap (ADR-0156 (g)): after <c>INSERT ... ON CONFLICT DO
+    ///     NOTHING</c> the rowid still names a previous insert on that connection, so a store that
+    ///     read it would stamp the wrong id — or 0 on a fresh connection. Two flushers race the same
+    ///     settings state and both must resolve to the one existing row.
+    /// </summary>
+    [RetryFact]
+    public async Task Snapshot_OnAConcurrentRepeatedFlush_ResolvesTheExistingId()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SetSettingAsync(EmbeddingSettingsKeys.Model, "model-one", ct);
+        var existing = await _store.GetOrCreateSnapshotAsync(ct);
+        existing.ShouldBeGreaterThan(0, "a resolved snapshot id is the inserted row's id, never a stale rowid");
+
+        var racers = Enumerable.Range(0, 4).Select(_ => NewStore()).ToList();
+
+        var ids = await Task.WhenAll(racers.Select(racer =>
+            Task.Run(() => racer.GetOrCreateSnapshotAsync(ct), ct)));
+
+        ids.ShouldAllBe(id => id == existing,
+            "every flush racing the same settings state resolves the one existing snapshot id");
+        (await CountSnapshotsAsync(ct)).ShouldBe(1, "a repeated flush must not insert a second snapshot");
+
+        await using var connection = await _factory.OpenBankAsync(ct);
+        var storedId = await connection.ExecuteScalarAsync<long>(
+            new CommandDefinition("SELECT id FROM log_settings_snapshots WHERE hash IS NOT NULL", cancellationToken: ct));
+        storedId.ShouldBe(existing);
+    }
+
+    /// <summary>
+    ///     ADR-0156 (g)/(h): <c>sync.accessKey</c>, <c>sync.secretKey</c>,
+    ///     <c>sync.connectionString</c> and <c>embedding.apiKey</c> are stored as the key plus a hash
+    ///     of the value — the last one ends in neither "accessKey" nor "secretKey", so suffix matching
+    ///     alone would miss it.
+    /// </summary>
+    [RetryFact]
+    public async Task Snapshot_StoresNoPlaintextSecret()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var secrets = new[]
+        {
+            "AKIA-s3-access-key-value",
+            "s3-secret-key-value-1234567890",
+            "Server=tcp:bank.example.net;Password=hunter2",
+            "sk-live-embedding-key"
+        };
+
+        await SetSettingAsync(SyncSettingsKeys.AccessKey, secrets[0], ct);
+        await SetSettingAsync(SyncSettingsKeys.SecretKey, secrets[1], ct);
+        await SetSettingAsync(SyncSettingsKeys.ConnectionString, secrets[2], ct);
+        await SetSettingAsync(EmbeddingSettingsKeys.ApiKey, secrets[3], ct);
+        await SetSettingAsync(SyncSettingsKeys.Bucket, "visible-bucket", ct);
+
+        var snapshotId = await _store.GetOrCreateSnapshotAsync(ct);
+        var body = await ReadBodyAsync(snapshotId, ct);
+
+        foreach (var secret in secrets)
+        {
+            body.ShouldNotContain(secret, Case.Sensitive,
+                "a secret value must never be written into the snapshot body in plaintext");
+            body.ShouldContain(ContentHash.OfValue(secret), Case.Sensitive,
+                "the secret row is still identifiable: the key plus a hash of the value");
+        }
+
+        body.ShouldContain(SyncSettingsKeys.SecretKey);
+        body.ShouldContain(EmbeddingSettingsKeys.ApiKey);
+        body.ShouldContain("visible-bucket", Case.Sensitive,
+            "a non-secret setting keeps its value, so the snapshot still says what was configured");
+    }
+
+    /// <summary>
+    ///     ADR-0156 (h): redaction by key alone cannot reach a secret value embedded in a message or a
+    ///     stack trace — a connection string inside a SqliteException is the case that motivated it.
+    /// </summary>
+    [RetryFact]
+    public async Task Message_CarryingASecretValue_IsScrubbed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string connectionString = "Server=tcp:secret-host.database.windows.net;Password=hunter2";
+        const string apiKey = "sk-live-abcdef123456";
+
+        await SetSettingAsync(SyncSettingsKeys.ConnectionString, connectionString, ct);
+        await SetSettingAsync(EmbeddingSettingsKeys.ApiKey, apiKey, ct);
+        var snapshotId = await _store.GetOrCreateSnapshotAsync(ct);
+
+        await _store.SaveBatchAsync(
+        [
+            new LogEntry(FixedNow, "Error", 902, "Microsoft.Data.Sqlite",
+                $"cannot open: {connectionString}",
+                ExceptionType: "Microsoft.Data.Sqlite.SqliteException",
+                ExceptionText:
+                $"Microsoft.Data.Sqlite.SqliteException: cannot open {connectionString}\n   at Store.Open()\nkey={apiKey}",
+                AppVersion: "1.0.0",
+                SnapshotId: snapshotId)
+        ], ct);
+
+        await using var connection = await _factory.OpenBankAsync(ct);
+        var row = await connection.QuerySingleAsync(
+            "SELECT message, exception_text FROM log_entries WHERE event_id = 902");
+
+        var message = (string)row.message;
+        var exceptionText = (string)row.exception_text;
+
+        message.ShouldNotContain("hunter2", Case.Sensitive);
+        message.ShouldContain("[redacted]", Case.Sensitive);
+        message.ShouldContain("cannot open", Case.Sensitive, "the diagnostic part that is not secret survives");
+
+        exceptionText.ShouldNotContain(apiKey, Case.Sensitive);
+        exceptionText.ShouldNotContain("hunter2", Case.Sensitive);
+        exceptionText.ShouldContain("[redacted]", Case.Sensitive);
+        exceptionText.ShouldContain("   at ", Case.Sensitive);
+    }
+
+    /// <summary>The schema says <c>app_version NOT NULL</c>; a real entry never carries null.</summary>
+    [RetryFact]
+    public async Task SaveBatchAsync_WithoutAnAppVersion_StampsTheBuildVersion()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var expected = new AssemblyBuildStamp(typeof(SqliteLogStore).Assembly).Version;
+        expected.ShouldNotBeNullOrWhiteSpace();
+
+        await _store.SaveBatchAsync(
+            [new LogEntry(FixedNow, "Error", 903, "Test.Category", "no version supplied")], ct);
+
+        await using var connection = await _factory.OpenBankAsync(ct);
+        var stored = await connection.ExecuteScalarAsync<string>(
+            new CommandDefinition("SELECT app_version FROM log_entries WHERE event_id = 903", cancellationToken: ct));
+        stored.ShouldBe(expected);
+    }
+}

@@ -1,0 +1,74 @@
+using System.Diagnostics;
+using AiRaccoon.Core.Observability;
+using AiRaccoon.Infrastructure.Logging;
+using Microsoft.Extensions.Logging;
+using LogEntry = AiRaccoon.Core.Observability.LogEntry;
+
+namespace AiRaccoon.Setup.Logging;
+
+/// <summary>
+///     The logger provider that feeds the bank log sink (ADR-0156 (c) and (e)). It refuses every
+///     level below <see cref="LogLevel.Warning" /> — <c>Information</c> is unrepresentable in the
+///     bank — and reads <see cref="LogLevelFloor" /> on every check so the sink's own floor applies
+///     without a restart. <c>app_version</c> and the trace/span ids are captured at log time: the
+///     tool activity is disposed when an exception propagates, so a flush-time read would see the
+///     ambient parent or nothing at all.
+/// </summary>
+internal sealed class BankLogLoggerProvider(
+    ILogBuffer buffer,
+    LogLevelFloor floor,
+    IBuildStamp buildStamp,
+    TimeProvider timeProvider) : ILoggerProvider
+{
+    public ILogger CreateLogger(string categoryName) =>
+        new BankLogLogger(categoryName, buffer, floor, buildStamp, timeProvider);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class BankLogLogger(
+        string categoryName,
+        ILogBuffer buffer,
+        LogLevelFloor floor,
+        IBuildStamp buildStamp,
+        TimeProvider timeProvider) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) =>
+            logLevel != LogLevel.None && logLevel >= LogLevel.Warning && logLevel >= floor.Level;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (!IsEnabled(logLevel))
+            {
+                return;
+            }
+
+            var activity = Activity.Current;
+            var entry = new LogEntry(
+                timeProvider.GetUtcNow(),
+                logLevel.ToString(),
+                eventId.Id,
+                categoryName,
+                formatter(state, exception),
+                ExceptionType: exception?.GetType().FullName,
+                ExceptionText: exception?.ToString(),
+                TraceId: activity?.TraceId.ToHexString(),
+                SpanId: activity?.SpanId.ToHexString(),
+                AppVersion: buildStamp.Version);
+
+            try
+            {
+                buffer.TryEnqueue(entry);
+            }
+            catch (Exception)
+            {
+                // An observability sink must never fail the caller that was trying to log. The pump
+                // counts its own refusals at capacity; this path is the pump itself being broken.
+            }
+        }
+    }
+}

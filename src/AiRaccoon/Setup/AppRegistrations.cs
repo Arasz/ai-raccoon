@@ -24,6 +24,7 @@ using AiRaccoon.Infrastructure.Embedding.Manifest;
 using AiRaccoon.Infrastructure.Encryption;
 using AiRaccoon.Infrastructure.Extraction;
 using AiRaccoon.Infrastructure.Ingestion;
+using AiRaccoon.Infrastructure.Logging;
 using AiRaccoon.Infrastructure.Maintenance;
 using AiRaccoon.Infrastructure.Metrics;
 using AiRaccoon.Infrastructure.Options;
@@ -89,6 +90,7 @@ internal static partial class AppRegistrations
             services.RegisterLongLivedBackgroundServices();
             services.RegisterBankMaintenanceBackgroundService();
             services.RegisterMetricsServices();
+            services.RegisterLogServices();
         }
 
         private void RegisterWorkspaceService() => services.AddSingleton<IWorkspaceService, WorkspaceService>();
@@ -247,6 +249,20 @@ internal static partial class AppRegistrations
             services.AddRequiredSingleton<IMetricsStore, SqliteMetricsStore>();
             services.AddHostedService<MetricsFlusher>();
             services.AddRequiredSingleton<IMetricsReportService, MetricsReportService>();
+        }
+
+        /// <summary>
+        ///     The bank log sink (ADR-0156 (b)-(d)): the pump the provider enqueues into, the floor it
+        ///     reads, the store, and the one writer. The provider itself is registered in
+        ///     <see cref="McpServerSetup" /> after quiet/loud logging is configured — quiet mode calls
+        ///     <c>ClearProviders()</c> and would discard a provider registered here.
+        /// </summary>
+        private void RegisterLogServices()
+        {
+            services.AddSingleton<ILogBuffer>(_ => new LogBuffer(LogConfigKeys.DefaultBufferCapacity));
+            services.AddSingleton<LogLevelFloor>();
+            services.AddRequiredSingleton<ILogStore, SqliteLogStore>();
+            services.AddHostedService<LogFlusher>();
         }
 
         /// <summary>

@@ -11,6 +11,7 @@ using AiRaccoon.Setup.Identity;
 using AiRaccoon.Setup.Logging;
 using AiRaccoon.Tools;
 using CommunityToolkit.Diagnostics;
+using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
 using ShutdownEndpoint = AiRaccoon.Hosting.Node.ShutdownEndpoint;
 
@@ -68,6 +69,9 @@ internal static class McpServerSetup
         builder.Services.AddSingleton(timeProvider);
         builder.Services.AddProblemDetails(DecisionEndpoint.KindBindingFailures);
         HostLogging.Configure(builder.Logging, serverConfig.Options);
+        // ADR-0156 (c): the bank sink's provider is registered AFTER quiet/loud logging, because
+        // QuietLogging.Configure calls ClearProviders() and silently discards anything added before it.
+        builder.Services.AddSingleton<ILoggerProvider, BankLogLoggerProvider>();
 
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, serverConfig.Port));
         builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = ShutdownEndpoint.DrainWindow);

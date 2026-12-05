@@ -1637,6 +1637,74 @@ public class SyncServiceTests : IDisposable
         resolutions.ShouldBe(2);
     }
 
+    /// <summary>
+    ///     ADR-0156: the log sink's three tables are machine-local. The strip reads
+    ///     <see cref="SyncService.MachineLocalTables" /> — the single list — so a table added to one
+    ///     place and not the other fails here rather than shipping logs and settings snapshots (which
+    ///     are a second copy of the bank's secrets) to cloud storage.
+    /// </summary>
+    [RetryFact]
+    public async Task MemorySync_LogSinkTables_AreNeverInThePushedSnapshot()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var cloud = new FakeCloudStore();
+
+        await using (var conn = await _bank.CreateAndOpenAsync(BankPath, ct))
+        {
+            await using var entry = conn.CreateCommand();
+            entry.CommandText = """
+                                 INSERT INTO log_entries (recorded_at, level, event_id, category, message, app_version)
+                                 VALUES (1, 'Error', 975, 'Sync', 'push failed', '1.0.0')
+                                 """;
+            await entry.ExecuteNonQueryAsync(ct);
+
+            await using var snapshot = conn.CreateCommand();
+            snapshot.CommandText = """
+                                    INSERT INTO log_settings_snapshots (hash, captured_at, body)
+                                    VALUES ('snapshot-hash', 1, '{}')
+                                    """;
+            await snapshot.ExecuteNonQueryAsync(ct);
+
+            await using var aggregate = conn.CreateCommand();
+            aggregate.CommandText = """
+                                     INSERT INTO log_aggregates (bucket_start, level, event_id, category, exception_type, count, first_seen_at, last_seen_at, app_version)
+                                     VALUES (1, 'Error', 975, 'Sync', '', 1, 1, 1, '1.0.0')
+                                     """;
+            await aggregate.ExecuteNonQueryAsync(ct);
+        }
+
+        var service = _bank.CreateService(cloud);
+        await service.MemorySyncAsync("acme", "test-object", ct);
+
+        var pulled = await cloud.PullAsync("test-object", ct);
+        pulled.ShouldNotBeNull("the seeded log rows force a push");
+
+        var pulledPath = Path.Combine(_dataRoot, "pulled-log-tables.db");
+        await File.WriteAllBytesAsync(pulledPath, pulled.Data, ct);
+
+        await using var remote = new SqliteConnection($"Data Source={pulledPath};Mode=ReadOnly");
+        await remote.OpenAsync(ct);
+        await using var names = remote.CreateCommand();
+        names.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table'";
+        var tables = new List<string>();
+        await using (var reader = await names.ExecuteReaderAsync(ct))
+        {
+            while (await reader.ReadAsync(ct))
+            {
+                tables.Add(reader.GetString(0));
+            }
+        }
+
+        foreach (var table in SyncService.MachineLocalTables)
+        {
+            tables.ShouldNotContain(table, $"{table} must never leave the machine via sync.");
+        }
+
+        tables.ShouldNotContain("log_entries");
+        tables.ShouldNotContain("log_aggregates");
+        tables.ShouldNotContain("log_settings_snapshots");
+    }
+
     /// <summary>Forces exactly one SyncConflictException on the first push, then delegates.</summary>
     private sealed class ConflictOnceCloudStore(FakeCloudStore inner) : ICloudStore
     {
