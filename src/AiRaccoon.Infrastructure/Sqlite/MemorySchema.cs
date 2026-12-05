@@ -99,12 +99,13 @@ internal static class MemorySchema
     ///     <see cref="MigrateToV19Async" /> (ADR-0133, `ctx` is the vec0 partition key again),
     ///     <see cref="MigrateToV20Async" /> (the entry kind, denormalised onto the row),
     ///     <see cref="MigrateToV21Async" /> (ADR-0141, the kind is a second vec0 partition key),
-    ///     <see cref="MigrateToV24Async" /> (ADR-0148, the guard triggers); v23 (the decision tables) has no step of its own, because the digest-gated Ddl creates them. Not every schema change needs a ladder
+    ///     <see cref="MigrateToV24Async" /> (ADR-0148, the guard triggers),
+    ///     <see cref="MigrateToV25Async" /> (ADR-0156, the log sink and `metrics.trace_id`); v23 (the decision tables) has no step of its own, because the digest-gated Ddl creates them. Not every schema change needs a ladder
     ///     step: a trigger body replacement that is safely re-runnable on every open belongs in the
     ///     unconditional <see cref="Ddl" /> instead (ADR-0023 amendment) — the ladder is for changes
     ///     that need guarded, one-time work.
     /// </summary>
-    internal const int CurrentVersion = 24;
+    internal const int CurrentVersion = 25;
 
     private const int DefaultEmbeddingDimension = 384;
 
@@ -195,6 +196,73 @@ internal static class MemorySchema
                                                                        INSERT INTO vec_structure(rowid, ctx, type, embedding) VALUES (NEW.id, {MemorySql.ContextKeyExpression("NEW.")}, NEW.entry_type, NEW.structure_embedding);
                                                                    END;
                                                                    """;
+
+    /// <summary>
+    ///     The log sink's three tables (ADR-0156), declared once: the digest-gated <see cref="Ddl" />
+    ///     block interpolates it, and the v25 ladder step executes it for a bank the digest gate
+    ///     cannot repair — one definition, two call sites, never a copy, so a migrated bank and a
+    ///     fresh one end up with the same <c>sqlite_master</c> text.
+    ///     <para>
+    ///         <c>log_entries</c> is the live sink, and the column itself refuses <c>Information</c>.
+    ///         <c>log_aggregates</c> is the roll-up the reaper writes before it deletes, one row per
+    ///         hour bucket × level × category × event id × exception type, holding no stack text: it
+    ///         has to stay bounded after the live row it summarises is gone. <c>event_id</c> and
+    ///         <c>exception_type</c> carry the <c>0</c>/<c>''</c> sentinels so uniqueness is a plain
+    ///         table constraint over NOT NULL columns — the roll-up's <c>ON CONFLICT</c> can then
+    ///         name the five columns directly, where an expression index would force the same
+    ///         expression into every statement that conflicts on it. <c>log_settings_snapshots</c> is
+    ///         write-once per distinct configuration: <c>body</c> holds the non-secret rows and a
+    ///         hidden marker per secret key, never a plaintext secret.
+    ///     </para>
+    /// </summary>
+    private const string LogSinkTableDdl = """
+                                           CREATE TABLE IF NOT EXISTS log_entries (
+                                               id             INTEGER PRIMARY KEY,
+                                               recorded_at    INTEGER NOT NULL,
+                                               level          TEXT NOT NULL CHECK(level IN ('Warning','Error','Critical')),
+                                               event_id       INTEGER NULL,
+                                               category       TEXT NOT NULL,
+                                               message        TEXT NOT NULL,
+                                               exception_type TEXT NULL,
+                                               exception_text TEXT NULL,
+                                               project_id     TEXT NULL,
+                                               trace_id       TEXT NULL,
+                                               span_id        TEXT NULL,
+                                               app_version    TEXT NOT NULL,
+                                               snapshot_id    INTEGER NULL
+                                           );
+
+                                           -- One index per question the sink is asked: the reaper deletes on
+                                           -- recorded_at, the correlation joins on trace_id, and "what failed in
+                                           -- this hour" reads level then time.
+                                           CREATE INDEX IF NOT EXISTS idx_log_entries_recorded_at ON log_entries(recorded_at);
+                                           CREATE INDEX IF NOT EXISTS idx_log_entries_trace_id    ON log_entries(trace_id);
+                                           CREATE INDEX IF NOT EXISTS idx_log_entries_level_time  ON log_entries(level, recorded_at);
+
+                                           CREATE TABLE IF NOT EXISTS log_aggregates (
+                                               id              INTEGER PRIMARY KEY,
+                                               bucket_start    INTEGER NOT NULL,
+                                               level           TEXT NOT NULL,
+                                               event_id        INTEGER NOT NULL DEFAULT 0,
+                                               category        TEXT NOT NULL,
+                                               exception_type  TEXT NOT NULL DEFAULT '',
+                                               count           INTEGER NOT NULL,
+                                               first_seen_at   INTEGER NOT NULL,
+                                               last_seen_at    INTEGER NOT NULL,
+                                               app_version     TEXT NOT NULL,
+                                               sample_trace_id TEXT NULL,
+                                               UNIQUE(bucket_start, level, category, event_id, exception_type)
+                                           );
+
+                                           CREATE INDEX IF NOT EXISTS idx_log_aggregates_bucket ON log_aggregates(bucket_start);
+
+                                           CREATE TABLE IF NOT EXISTS log_settings_snapshots (
+                                               id          INTEGER PRIMARY KEY,
+                                               hash        TEXT NOT NULL UNIQUE,
+                                               captured_at INTEGER NOT NULL,
+                                               body        TEXT NOT NULL
+                                           );
+                                           """;
 
     // workspace_id carries its own FK to workspaces and a CHECK enforcing "workspace XOR
     // committed scope": an entry is either workspace-scratch or one of shared/project/custom, never
@@ -486,7 +554,14 @@ internal static class MemorySchema
                                               query_hash     TEXT NULL,
                                               correlation_id TEXT NULL,
                                               tags           TEXT NULL,
-                                              recorded_at    INTEGER NOT NULL
+                                              recorded_at    INTEGER NOT NULL,
+                                              -- ADR-0156 (e): the join key to log_entries.trace_id, stamped at record
+                                              -- time because the tool's activity is gone once an exception propagates.
+                                              -- The LAST column on purpose: ALTER TABLE ADD COLUMN appends, so any
+                                              -- other position leaves a migrated bank carrying its columns in a
+                                              -- different order than a fresh one, and SchemaDoctor compares columns
+                                              -- by name only, so nothing else would notice.
+                                              trace_id       TEXT NULL
                                           );
 
                                           CREATE INDEX IF NOT EXISTS idx_metrics_name_time    ON metrics(name, recorded_at);
@@ -497,6 +572,13 @@ internal static class MemorySchema
                                           -- finding 4, confirmed with EXPLAIN QUERY PLAN). In the unconditional Ddl block,
                                           -- not the `if (fresh)` branch, for the same reason as the two indexes above.
                                           CREATE INDEX IF NOT EXISTS idx_metrics_recorded_at ON metrics(recorded_at);
+
+                                          -- Log sink (ADR-0156, schema v25): the live log, its roll-up and the
+                                          -- settings snapshot, beside metrics and keyed back to it by trace_id.
+                                          -- Interpolated from LogSinkTableDdl rather than inlined, because the v25
+                                          -- ladder step executes the same text: the two must produce the same shape
+                                          -- or `doctor` reports a migrated bank as broken.
+                                          {LogSinkTableDdl}
 
                                           -- Project registry (ADR-0089 decision 5): which project ids exist, as a fact of
                                           -- record rather than derived from entries rows. name is optional and never an
@@ -967,6 +1049,11 @@ internal static class MemorySchema
         if (healthy && storedVersion < 24)
         {
             await MigrateToV24Async(connection, cancellationToken);
+        }
+
+        if (healthy && storedVersion < 25)
+        {
+            await MigrateToV25Async(connection, cancellationToken);
         }
 
         // Both stamps land together, only once the ladder actually finished (healthy): stamping the
@@ -1488,6 +1575,45 @@ internal static class MemorySchema
             $"UPDATE entries SET ttl_days = NULL WHERE ttl_days IS NOT NULL AND entry_type <> '{EntryKindWireNames.Memory}'",
             cancellationToken: cancellationToken));
         await connection.ExecuteAsync(new CommandDefinition(EntryGuardTriggerDdl, cancellationToken: cancellationToken));
+    }
+
+    /// <summary>
+    ///     v24→v25 (ADR-0156): the log sink's three tables, and <c>metrics.trace_id</c> as its own
+    ///     column rather than a <c>tags</c> key. The tables are <see cref="LogSinkTableDdl" /> — the
+    ///     same text the <see cref="Ddl" /> block interpolates — and the column is an appended
+    ///     <c>ALTER TABLE</c>, which is why it is declared last in the metrics CREATE text: the two
+    ///     paths then leave a bank with the same column order.
+    /// </summary>
+    private static async Task MigrateToV25Async(SqliteConnection connection, CancellationToken cancellationToken)
+    {
+        await connection.ExecuteAsync(new CommandDefinition(LogSinkTableDdl, cancellationToken: cancellationToken));
+
+        // A bank that never got the metrics table has nothing to alter; the Ddl's own
+        // CREATE TABLE IF NOT EXISTS carries the column for it.
+        var hasTable = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'metrics'",
+            cancellationToken: cancellationToken)) > 0;
+        if (!hasTable)
+        {
+            return;
+        }
+
+        var columns = (await connection.QueryAsync<string>(new CommandDefinition(
+                "SELECT name FROM pragma_table_info('metrics')", cancellationToken: cancellationToken)))
+            .ToHashSet(StringComparer.Ordinal);
+
+        if (!columns.Contains("trace_id", StringComparer.Ordinal))
+        {
+            try
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    "ALTER TABLE metrics ADD COLUMN trace_id TEXT NULL", cancellationToken: cancellationToken));
+            }
+            catch (SqliteException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase))
+            {
+                // Another connection added it between the probe and the ALTER.
+            }
+        }
     }
 
     /// <summary>Preserves historical corpus selections as entry-type masks beside the original value.</summary>

@@ -861,6 +861,102 @@ public sealed class MemorySchemaVersionTests
         (await IndexExistsAsync(connection, "idx_metrics_recorded_at")).ShouldBeTrue();
     }
 
+    // ── ADR-0156: the log sink (schema v25) ──
+
+    /// <summary>
+    ///     ADR-0156 (b)/(c)/(e): a fresh bank carries the live log, the roll-up and the settings
+    ///     snapshot beside <c>metrics</c>, each with the index its own query path needs. And
+    ///     <c>metrics.trace_id</c> — the single key that joins a failure to the measurement of the
+    ///     call that produced it — is the table's LAST column, because <c>ALTER TABLE ADD COLUMN</c>
+    ///     appends: any other position makes a migrated bank carry its columns in a different order
+    ///     than a fresh one, and the doctor compares columns by name only.
+    /// </summary>
+    [RetryFact]
+    public async Task EnsureAsync_OnAFreshBank_CreatesTheLogTablesAndTheMetricsTraceId()
+    {
+        await using var connection = await OpenAsync();
+
+        await MemorySchema.EnsureAsync(connection, TestContext.Current.CancellationToken);
+
+        (await ReadVersionAsync(connection)).ShouldBe(25L, "the log sink is schema v25");
+
+        foreach (var table in new[] { "log_entries", "log_aggregates", "log_settings_snapshots" })
+        {
+            (await TableExistsAsync(connection, table)).ShouldBeTrue($"a fresh bank must carry the {table} table");
+        }
+
+        (await IndexExistsAsync(connection, "idx_log_entries_recorded_at")).ShouldBeTrue();
+        (await IndexExistsAsync(connection, "idx_log_entries_trace_id")).ShouldBeTrue(
+            "the correlation key is only a join key if it is indexed");
+        (await IndexExistsAsync(connection, "idx_log_entries_level_time")).ShouldBeTrue();
+        (await IndexExistsAsync(connection, "idx_log_aggregates_bucket")).ShouldBeTrue();
+
+        (await ColumnsAsync(connection, "metrics")).Last().ShouldBe("trace_id",
+            "ALTER TABLE ADD COLUMN appends, so the Ddl must declare trace_id last or a migrated bank differs from a fresh one");
+    }
+
+    /// <summary>
+    ///     ADR-0156: the unconditional <c>Ddl</c> block implements v25 twice — for a fresh bank, and
+    ///     for a bank the ladder rung repairs — so the two must produce the SAME shape. Compared by
+    ///     stored SQL text and object inventory, never by <c>pragma_table_info</c> alone: a column
+    ///     tuple comparison cannot see the <c>level</c> CHECK or <c>log_aggregates</c>' UNIQUE
+    ///     constraint, so a rung without them stays green until the roll-up's ON CONFLICT throws at
+    ///     runtime.
+    ///     <para>
+    ///         The fixture's digest is stamped at the CURRENT value on purpose: the Ddl block creates
+    ///         the three tables unconditionally, so a stale digest would create them and leave the
+    ///         rung untested. Only <c>user_version = 24</c> plus a current digest routes the repair
+    ///         through <see cref="MemorySchema" />' ladder alone.
+    ///     </para>
+    /// </summary>
+    [RetryFact]
+    public async Task MigrateToV25_ProducesTheSameShapeAsAFreshBank()
+    {
+        await using var fresh = await OpenAsync();
+        await MemorySchema.EnsureAsync(fresh, TestContext.Current.CancellationToken);
+
+        await using var migrated = await OpenAsync();
+        await MemorySchema.EnsureAsync(migrated, TestContext.Current.CancellationToken);
+        await StripV25AdditionsAsync(migrated);
+
+        await MemorySchema.EnsureAsync(migrated, TestContext.Current.CancellationToken);
+
+        (await ReadVersionAsync(migrated)).ShouldBe(25L, "the v25 rung stamps the version it implements");
+
+        foreach (var table in new[] { "log_entries", "log_aggregates", "log_settings_snapshots" })
+        {
+            (await TableSqlAsync(migrated, table)).ShouldBe(await TableSqlAsync(fresh, table),
+                $"{table} must be created by the rung with exactly the text the Ddl executes");
+        }
+
+        (await NamedObjectsAsync(migrated)).ShouldBe(await NamedObjectsAsync(fresh),
+            "the rung must leave the same tables, indexes and triggers the Ddl leaves");
+        (await AutoIndexesAsync(migrated)).ShouldBe(await AutoIndexesAsync(fresh),
+            "log_aggregates' UNIQUE and log_settings_snapshots' UNIQUE hash are table constraints, so they are sqlite_autoindex_* objects");
+
+        // Not the stored SQL: ALTER TABLE appends the column to the text too, so the two banks'
+        // metrics SQL differs by construction. The column ORDER is the thing the Ddl controls.
+        (await ColumnsAsync(migrated, "metrics")).ShouldBe(await ColumnsAsync(fresh, "metrics"),
+            "a migrated bank must carry metrics' columns in the same order as a fresh one");
+    }
+
+    /// <summary>Strips the v25 additions and stamps v24: the bank a 2.10.x binary leaves behind.</summary>
+    private static async Task StripV25AdditionsAsync(SqliteConnection connection)
+    {
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DROP TABLE IF EXISTS log_entries; DROP TABLE IF EXISTS log_aggregates; DROP TABLE IF EXISTS log_settings_snapshots;",
+            cancellationToken: TestContext.Current.CancellationToken));
+        if ((await ColumnsAsync(connection, "metrics")).Contains("trace_id"))
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                "ALTER TABLE metrics DROP COLUMN trace_id", cancellationToken: TestContext.Current.CancellationToken));
+        }
+
+        await connection.ExecuteAsync(new CommandDefinition(
+            $"PRAGMA user_version = 24; PRAGMA application_id = {MemorySchema.SchemaDigest}",
+            cancellationToken: TestContext.Current.CancellationToken));
+    }
+
     /// <summary>Builds a v1-shaped bank (stamped user_version = 1) with vec_entries at the given dimension and the given rows.</summary>
     private static async Task SeedV1BankAsync(SqliteConnection connection,
         params (string Hash, string Path, string? Scope, string ProjectId, string? ContextLabel, string? WorkspaceId, string? SourceFile, bool Embedded)[] rows) =>
@@ -949,6 +1045,29 @@ public sealed class MemorySchemaVersionTests
         await connection.ExecuteScalarAsync<long?>(new CommandDefinition(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = @name",
             new { name }, cancellationToken: TestContext.Current.CancellationToken)) is not null;
+
+    private static async Task<string?> TableSqlAsync(SqliteConnection connection, string name) =>
+        await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = @name",
+            new { name }, cancellationToken: TestContext.Current.CancellationToken));
+
+    /// <summary>Every non-sqlite_ table/index/trigger, as "type:name" — the shape inventory both banks are diffed against.</summary>
+    private static async Task<IReadOnlyCollection<string>> NamedObjectsAsync(SqliteConnection connection) =>
+    [
+        .. await connection.QueryAsync<string>(new CommandDefinition(
+            """
+            SELECT type || ':' || name FROM sqlite_master
+            WHERE type IN ('table','index','trigger') AND name NOT LIKE 'sqlite_%'
+            ORDER BY type, name
+            """, cancellationToken: TestContext.Current.CancellationToken))
+    ];
+
+    private static async Task<IReadOnlyCollection<string>> AutoIndexesAsync(SqliteConnection connection) =>
+    [
+        .. await connection.QueryAsync<string>(new CommandDefinition(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'sqlite_autoindex_%' ORDER BY name",
+            cancellationToken: TestContext.Current.CancellationToken))
+    ];
 
     /// <summary>Builds a v4-shaped bank (stamped user_version = 4) with the given entries.
     /// The schema has no memory_source table and no source_id column on entries — exactly
