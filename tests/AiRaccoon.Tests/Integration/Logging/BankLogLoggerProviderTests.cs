@@ -35,13 +35,31 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
 
     private readonly List<string> _dataRoots = [];
 
-    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+    private bool _holdsEnvGate;
+
+    /// <summary>
+    ///     Takes <see cref="TestData.EnvVarGate" /> as a READER (docs/adr/0066): the quiet-host test below
+    ///     stands up the real DI graph, which registers <c>EnvEncryptionKeyProvider</c>, so this class reads
+    ///     the process-global AIRACCOON_DB_PASSPHRASE whether it means to or not. A writer mutating it mid-run
+    ///     turns that read into SQLite error 26, "file is not a database".
+    /// </summary>
+    public async ValueTask InitializeAsync()
+    {
+        await TestData.EnvVarGate.WaitAsync(TestContext.Current.CancellationToken);
+        _holdsEnvGate = true;
+    }
 
     public ValueTask DisposeAsync()
     {
         foreach (var root in _dataRoots)
         {
             TestData.DeleteTempRoot(root);
+        }
+
+        if (_holdsEnvGate)
+        {
+            _holdsEnvGate = false;
+            TestData.EnvVarGate.Release();
         }
 
         return ValueTask.CompletedTask;
