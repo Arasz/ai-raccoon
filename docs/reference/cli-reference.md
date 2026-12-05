@@ -60,6 +60,8 @@ proxy; full servers come only from `serve`).
 | `decisions import-semantica --project-id <id> --input <path> --mapping <path> [--apply --request-id <id> [--session-id <id>] --source-digest <hex> --mapping-digest <hex> --expected-project-revision <n>]` | Imports a Semantica 0.7.0 `export_graph` file: a dry run by default, a write with `--apply` |
 | `serve [options]` | Runs the HTTP MCP endpoint in the foreground; see [serve](#serve) below. `serve observability` prints a ready-to-run monitoring command for the running server |
 | `doctor` | Shows bank schema/version, code engine state and embedding settings, without changing the bank |
+| `logs dump [--since <span\|instant>] [--until <span\|instant>] [--level <level>] [--project-id <id>] [--trace-id <hex>] [--limit <n>]` | Prints the bank's error log read-only: each entry with its message, stack, app version, settings snapshot and the metrics rows sharing its `trace_id`. Never changes the bank, and on a bank below v25 it names the remedy (exit 34) instead of a raw `no such table`. `--since`/`--until` take a span (`30m`, `24h`, `7d`) or an instant (`2026-12-05T12:00:00Z`) |
+| `logs prune` | Rolls the log rows past the retention window into `log_aggregates` and deletes them, through the same `LogRetentionService` the server's reaper calls. The second CLI command that writes the bank directly (ADR-0075 amendment) |
 
 The three `project id` verbs are built for scripts. They never read stdin or prompt, and on
 success they write exactly one stdout line. Under `--quiet` their stderr stays empty on success;

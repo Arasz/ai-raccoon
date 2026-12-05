@@ -363,6 +363,27 @@ public sealed class DoctorCommandsTests : IDisposable
     }
 
     /// <summary>
+    ///     ADR-0156 (h): one secret list, and `doctor` reads it. Every probe key doctor reports by
+    ///     presence only must be on <see cref="SecretSettingsKeys" /> — the code path is a ternary, so
+    ///     a probe whose key is missing from the list would start being read (and printed) with
+    ///     nothing else noticing.
+    /// </summary>
+    [Fact]
+    public void EveryApiKeyDoctorWithholds_IsOnTheOneSecretList()
+    {
+        var apiKeys = CorpusEngineProbe.All.Where(probe => probe.ApiKeyKey is not null)
+            .Select(probe => (Probe: probe.ProviderKey, Key: probe.ApiKeyKey!))
+            .ToList();
+
+        apiKeys.ShouldNotBeEmpty("the probes doctor reports must name the api-key row they withhold");
+        foreach (var (probe, key) in apiKeys)
+        {
+            SecretSettingsKeys.IsSecret(key).ShouldBeTrue(
+                $"doctor withholds '{key}' ({probe}) by presence only, so it must be on the one secret list");
+        }
+    }
+
+    /// <summary>
     ///     R2 B2: the number is alive — 0 on a fresh bank, then the pending predicate after real
     ///     inserts that also seed embedded rows, so a total-count bug (COUNT(*) without the WHERE)
     ///     reads 5 here, not 3.

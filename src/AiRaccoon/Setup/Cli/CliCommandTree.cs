@@ -78,6 +78,7 @@ internal static class CliCommandTree
         root.Add(ProjectCommand());
         root.Add(ServeCommand());
         root.Add(DoctorCommand());
+        root.Add(LogsCommand());
         root.Add(DecisionsCommand());
         return root;
     }
@@ -488,6 +489,33 @@ internal static class CliCommandTree
     private static Command DoctorCommand() =>
         new("doctor",
             "Shows the bank schema/version, code engine state, and embedding settings without changing the bank. Use this when a bank looks mismatched or a search result feels wrong.");
+
+    /// <summary>
+    ///     The bank's error log (ADR-0156): `dump` reads it and `prune` sheds it. A read-only verb that
+    ///     also deleted would be a trap, so pruning is its own verb rather than a `--clean` flag.
+    /// </summary>
+    private static Command LogsCommand()
+    {
+        var dump = new Command("dump",
+            "Prints the bank's error log read-only — each entry with its stack, app version, settings snapshot and the metrics rows sharing its trace id. Never changes the bank; 'logs prune' sheds it.")
+        {
+            new Option<string?>("--since")
+                { Description = "Only entries at or after this point: a span back from now (30m, 24h, 7d) or an instant (2026-12-05T12:00:00Z)", HelpName = "span|instant" },
+            new Option<string?>("--until") { Description = "Only entries at or before this point, in the same forms", HelpName = "span|instant" },
+            new Option<string?>("--level") { Description = "Only this level: Warning, Error or Critical", HelpName = "level" },
+            new Option<string?>("--project-id") { Description = "Only entries recorded for this project", HelpName = "id" },
+            new Option<string?>("--trace-id") { Description = "Only entries with this trace id (32 lowercase hex)", HelpName = "hex" },
+            new Option<int?>("--limit") { Description = "Most entries to print (1..10000; default 100)", HelpName = "N" }
+        };
+
+        return new Command("logs",
+            "The bank's error log: 'logs dump' reads it without changing the bank, 'logs prune' rolls the rows past the retention window up and deletes them.")
+        {
+            dump,
+            new Command("prune",
+                "Rolls up and deletes the log rows past the retention window, exactly as the server's own reaper does — the same service, so there is one definition of the rule.")
+        };
+    }
 
     private static Command ScopeCommand(string description) =>
         new("scope", description)

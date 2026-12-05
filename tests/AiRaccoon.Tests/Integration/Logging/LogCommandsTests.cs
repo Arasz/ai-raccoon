@@ -1,0 +1,384 @@
+using System.CommandLine;
+using AiRaccoon.Core.Memory;
+using AiRaccoon.Infrastructure.Embedding;
+using AiRaccoon.Infrastructure.Logging;
+using AiRaccoon.Infrastructure.Options;
+using AiRaccoon.Infrastructure.Observability;
+using AiRaccoon.Infrastructure.Sqlite;
+using AiRaccoon.Infrastructure.Sync;
+using AiRaccoon.Setup.Cli;
+using AiRaccoon.Setup.Cli.Commands;
+using AiRaccoon.Tests.TestHelpers;
+using AiRaccoon.Tests.Unit.Setup;
+using Dapper;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+using Shouldly;
+using Xunit;
+using xRetry.v3;
+
+namespace AiRaccoon.Tests.Integration.Logging;
+
+/// <summary>
+///     `logs dump` and `logs prune` (ADR-0156 (h) and its Consequences). Driven end-to-end through
+///     real argv and <see cref="ConfigCommands" />, against a real temp-dir bank, the way
+///     <c>DoctorCommandsTests</c> drives `doctor`.
+///     <para>
+///         Four properties are pinned here, and each one is a defect a plausible implementation
+///         ships: a read-only verb that migrates the bank (row counts alone cannot see it, so the
+///         test asserts <c>user_version</c>, the object inventory and the WAL size), a dump that
+///         leaks a secret it was never told about (<c>embedding.apiKey</c> ends in neither
+///         "accessKey" nor "secretKey"), a dump that prints a raw <c>no such table</c> on an
+///         unmigrated bank, and a roll-up reimplemented a second time instead of calling
+///         <see cref="LogRetentionService" />.
+///     </para>
+/// </summary>
+[Trait(TestCategories.Category, TestCategories.Integration)]
+[Trait(TestCategories.Speed, TestCategories.Slow)]
+public sealed class LogCommandsTests : IDisposable
+{
+    /// <summary>ADR-0156 (e)'s own shape: 32 lowercase hex digits, as <c>Activity.TraceId</c> produces.</summary>
+    private const string TraceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+
+    private const string OtherTraceId = "0af7651916cd43dd8448eb211c80319c";
+
+    private const string SqliteReadOnly = "8";
+
+    private static readonly DateTimeOffset FixedNow = new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly string _dataRoot = TestData.CreateTempRoot("airaccoon-log-commands");
+    private readonly InfrastructureOptions _options;
+    private readonly SqliteConnectionFactory _factory;
+    private readonly FakeTimeProvider _time = new(FixedNow);
+
+    public LogCommandsTests()
+    {
+        _options = TestData.CreateInfrastructureOptions(_dataRoot);
+        _factory = new SqliteConnectionFactory(_options, NullKeyProvider.Resolver(_options));
+    }
+
+    public void Dispose() => TestData.DeleteTempRoot(_dataRoot);
+
+    private LogCommands CreateCommands() => new(
+        _factory,
+        NullKeyProvider.Resolver(_options),
+        new LogRetentionService(_time),
+        NullLogger<LogCommands>.Instance);
+
+    private Task<(int Exit, string Out, string Err)> Run(params string[] args) =>
+        CliRun.RunAsync(args, TestData.CreateConfigCommands(new FakeConfigStore(), logs: CreateCommands()));
+
+    /// <summary>
+    ///     TRAP 1: row counts do not prove read-only. A v24 bank has no log tables, so a verb that
+    ///     calls <c>MemorySchema.EnsureAsync</c> writes <c>user_version</c> 24 → 25 and creates three
+    ///     tables and three indexes, all while every row count stays identical. The bank is held open
+    ///     by a second connection, as the server holds it.
+    /// </summary>
+    [RetryFact]
+    public async Task Dump_OnABankHeldOpenByAServer_WritesNothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var bankPath = await CreateV24BankAsync(ct);
+        var walPath = bankPath + "-wal";
+
+        await using var server = await OpenReadWriteAsync(bankPath, ct);
+        await server.ExecuteAsync(new CommandDefinition(
+            "INSERT INTO settings (key, value) VALUES ('server.row', 'kept') ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            cancellationToken: ct));
+
+        var versionBefore = await ReadUserVersionAsync(server, ct);
+        var inventoryBefore = await ReadInventoryAsync(server, ct);
+        var walBefore = WalLength(walPath);
+
+        var (exit, _, err) = await Run("logs", "dump");
+
+        versionBefore.ShouldBe(24, "the fixture must be a v24 bank, or the assertion below proves nothing");
+        (await ReadUserVersionAsync(server, ct)).ShouldBe(versionBefore,
+            "the read-only verb must not migrate the bank: MemorySchema.EnsureAsync would stamp v25 here");
+        (await ReadInventoryAsync(server, ct)).ShouldBe(inventoryBefore,
+            "no object may be created or dropped by a verb that only reads — the v25 log tables above all");
+        WalLength(walPath).ShouldBe(walBefore, "a verb that writes nothing appends no WAL frames");
+
+        exit.ShouldBe(ErrorCode.Bank.SchemaMismatch, err);
+        err.ShouldContain("ai-raccoon serve");
+        err.ShouldNotContain("no such table");
+
+        // The connection the command itself opens refuses the write, which is the property the
+        // three reads above only infer.
+        await using var own = await LogCommands.OpenBankReadOnlyAsync(bankPath, null, ct);
+        var refused = await Should.ThrowAsync<SqliteException>(() => own.ExecuteAsync(
+            new CommandDefinition("INSERT INTO settings (key, value) VALUES ('abuse', 'x')", cancellationToken: ct)));
+        refused.SqliteErrorCode.ShouldBe(int.Parse(SqliteReadOnly), "SQLITE_READONLY");
+    }
+
+    /// <summary>
+    ///     TRAP 2: redaction by key is not enough, and a hand-kept secret list is already wrong.
+    ///     Every key <see cref="SecretSettingsKeys" /> names has its value scrubbed out of the printed
+    ///     message, exception text and snapshot body — including <c>embedding.apiKey</c>, which a
+    ///     name-suffix rule misses. Rows written before the write-time scrub existed still carry the
+    ///     plaintext, so the print path must scrub too.
+    /// </summary>
+    [RetryFact]
+    public async Task Dump_RedactsEverySecretValue()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedV25BankAsync(ct);
+
+        var secrets = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [EmbeddingSettingsKeys.ApiKey] = "api-key-NEEDLE-0f13",
+            [SyncSettingsKeys.AccessKey] = "access-key-NEEDLE-77a4",
+            [SyncSettingsKeys.SecretKey] = "secret-key-NEEDLE-b210",
+            [SyncSettingsKeys.ConnectionString] = "connection-NEEDLE-5c6d"
+        };
+        foreach (var (key, value) in secrets)
+        {
+            await ExecuteAsync(ct, "INSERT INTO settings (key, value) VALUES (@key, @value) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                new { key, value });
+        }
+
+        // An older row: written before the store scrubbed on write, so the plaintext is still in it.
+        // apiKey rides in the message bare, and the connection string inside a SqliteException text —
+        // the two shapes suffix matching and key matching both miss on their own.
+        await ExecuteAsync(ct,
+            """
+            INSERT INTO log_entries (recorded_at, level, event_id, category, message, exception_type, exception_text,
+                                     project_id, trace_id, span_id, app_version, snapshot_id)
+            VALUES (@recordedAt, 'Error', 975, 'AiRaccoon.Infrastructure.Logging.SqliteLogStore',
+                    @message, 'Microsoft.Data.Sqlite.SqliteException', @exceptionText,
+                    'p1', @traceId, NULL, '2.10.4', 1)
+            """,
+            new
+            {
+                recordedAt = FixedNow.ToUnixTimeSeconds(),
+                message = $"embedding endpoint refused key {secrets[EmbeddingSettingsKeys.ApiKey]} while syncing",
+                exceptionText =
+                    $"Microsoft.Data.Sqlite.SqliteException: unable to open database '{secrets[SyncSettingsKeys.ConnectionString]}'",
+                traceId = TraceId
+            });
+
+        await ExecuteAsync(ct,
+            "INSERT INTO log_settings_snapshots (id, hash, captured_at, body) VALUES (1, 'old', @capturedAt, @body)",
+            new
+            {
+                capturedAt = FixedNow.ToUnixTimeSeconds(),
+                body = "{\"" + EmbeddingSettingsKeys.ApiKey + "\":\"" + secrets[EmbeddingSettingsKeys.ApiKey] + "\"}"
+            });
+
+        var (exit, outp, err) = await Run("logs", "dump");
+
+        exit.ShouldBe(ErrorCode.Ok.Success, err);
+        // A dump that prints nothing leaks nothing, so the entry must still be there with the
+        // secret excised from inside it.
+        outp.ShouldContain("embedding endpoint refused key");
+        outp.ShouldContain("[redacted]");
+        foreach (var (key, value) in secrets)
+        {
+            // The message names the key, so a failure says which one escaped.
+            outp.ShouldNotContain(value);
+        }
+    }
+
+    /// <summary>
+    ///     The join is the point of the task (ADR-0156 (e)): one printed line per entry carries the
+    ///     entry, its stack, its app version and its snapshot id, and the metrics rows sharing its
+    ///     trace id are printed beside it — while a metric under another trace id stays out of that
+    ///     block.
+    /// </summary>
+    [RetryFact]
+    public async Task Dump_PrintsEachEntryWithItsMetricsRows()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedV25BankAsync(ct);
+        await ExecuteAsync(ct, "INSERT INTO settings (key, value) VALUES ('retrieval.rrfK', '60')");
+        await ExecuteAsync(ct,
+            "INSERT INTO log_settings_snapshots (id, hash, captured_at, body) VALUES (7, 'h7', @capturedAt, @body)",
+            new { capturedAt = FixedNow.ToUnixTimeSeconds(), body = """{"retrieval.rrfK":"60"}""" });
+        await ExecuteAsync(ct,
+            """
+            INSERT INTO log_entries (recorded_at, level, event_id, category, message, exception_type, exception_text,
+                                     project_id, trace_id, span_id, app_version, snapshot_id)
+            VALUES (@recordedAt, 'Error', 976, 'AiRaccoon.Infrastructure.Logging.LogFlusher',
+                    'flush pass failed', 'System.InvalidOperationException',
+                    @exceptionText, 'p1', @traceId, '00f067aa0ba902b7', '2.10.4', 7)
+            """,
+            new
+            {
+                recordedAt = FixedNow.ToUnixTimeSeconds(),
+                exceptionText =
+                    "System.InvalidOperationException: flush pass failed\n   at AiRaccoon.Infrastructure.Logging.LogFlusher.FlushAsync(Int32 rows) in LogFlusher.cs:line 88",
+                traceId = TraceId
+            });
+        await InsertMetricAsync(ct, "search.vector", TraceId);
+        await InsertMetricAsync(ct, "search.fts", OtherTraceId);
+
+        var (exit, outp, err) = await Run("logs", "dump");
+
+        exit.ShouldBe(ErrorCode.Ok.Success, err);
+        outp.ShouldContain("Error");
+        outp.ShouldContain("event=976");
+        outp.ShouldContain("flush pass failed");
+        outp.ShouldContain("LogFlusher.cs:line 88");
+        outp.ShouldContain("app=2.10.4");
+        outp.ShouldContain("snapshot=7");
+        outp.ShouldContain("search.vector");
+        outp.ShouldContain("snapshot 7");
+
+        var entryLine = outp.IndexOf("event=976", StringComparison.Ordinal);
+        outp.IndexOf("search.vector", StringComparison.Ordinal).ShouldBeGreaterThan(entryLine,
+            "the metrics rows belong to this entry's block, not a separate listing");
+        outp.ShouldNotContain("search.fts");
+    }
+
+    /// <summary>
+    ///     TRAP 4's second half: <c>--clean</c> on a read-only verb is a trap, so pruning is its own
+    ///     verb. It calls <see cref="LogRetentionService" />, whose 14-day window is what decides the
+    ///     rows — a second implementation would keep its own rule, and the injected clock is how that
+    ///     shows: an in-window row survives, and the same row goes once the service's clock passes it.
+    /// </summary>
+    [RetryFact]
+    public async Task Prune_IsASeparateVerb_AndRollsUpWhatItDeletes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        CliCommandTree.BuildFullRootCommand().Children.OfType<Command>().ShouldContain(c => c.Name == "logs");
+        var logs = CliCommandTree.BuildFullRootCommand().Children.OfType<Command>().Single(c => c.Name == "logs");
+        var dump = logs.Children.OfType<Command>().Single(c => c.Name == "dump");
+        dump.Children.OfType<Option>().ShouldNotContain(o => o.Name == "--clean");
+        logs.Children.OfType<Command>().ShouldContain(c => c.Name == "prune");
+
+        await SeedV25BankAsync(ct);
+        await InsertLogRowAsync(ct, FixedNow.AddDays(-1), TraceId, "recent failure");
+        await InsertLogRowAsync(ct, FixedNow.AddDays(-20), OtherTraceId, "old failure");
+
+        var (inWindowExit, inWindowOut, inWindowErr) = await Run("logs", "prune");
+
+        inWindowExit.ShouldBe(ErrorCode.Ok.Success, inWindowErr);
+        inWindowOut.ShouldContain("deleted");
+        var afterInWindow = await ReadLogMessagesAsync(ct);
+        afterInWindow.ShouldBe(["recent failure"], "a row inside the service's 14-day window survives");
+
+        // Move only the injected clock. Nothing else changes, so the row can move from kept to
+        // deleted for exactly one reason: LogRetentionService's own window made the decision.
+        _time.Advance(TimeSpan.FromDays(20));
+
+        var (exit, outp, err) = await Run("logs", "prune");
+
+        exit.ShouldBe(ErrorCode.Ok.Success, err);
+        outp.ShouldContain("deleted 1");
+        (await ReadLogMessagesAsync(ct)).ShouldBeEmpty();
+
+        await using var connection = await OpenReadWriteAsync(_factory.BankPath, ct);
+        var rolledUp = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+            "SELECT COUNT(*) FROM log_aggregates WHERE count = 1 AND level = 'Error'", cancellationToken: ct));
+        rolledUp.ShouldBe(2, "every deleted row was rolled up first — by the service, not a second rule");
+    }
+
+    /// <summary>
+    ///     TRAP 3: <c>logs dump</c> skips <c>EnsureAsync</c> on purpose, so on a v24 bank the log
+    ///     tables do not exist. A downgraded operator — the first person to meet this, because v25 is
+    ///     a one-way door — must read a remedy, not <c>SqliteException: no such table</c>.
+    /// </summary>
+    [RetryFact]
+    public async Task Dump_OnAnUnmigratedBank_NamesTheRemedy()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await CreateV24BankAsync(ct);
+
+        var (exit, outp, err) = await Run("logs", "dump");
+
+        exit.ShouldBe(ErrorCode.Bank.SchemaMismatch);
+        outp.ShouldBeEmpty();
+        // A raw SQLite message is not a remedy.
+        err.ShouldNotContain("no such table");
+        err.ShouldNotContain("SqliteException");
+        err.ShouldContain("ai-raccoon serve");
+        err.ShouldContain("upgrade");
+        err.ShouldContain("v25");
+    }
+
+    /// <summary>The full v25 shape — what a served bank looks like — created through the factory.</summary>
+    private async Task SeedV25BankAsync(CancellationToken ct)
+    {
+        await using var connection = await _factory.OpenBankAsync(ct);
+        (await ReadUserVersionAsync(connection, ct)).ShouldBe(MemorySchema.CurrentVersion);
+    }
+
+    /// <summary>
+    ///     A genuine v24 bank: the v25 shape built, then the three log tables dropped and the
+    ///     version and digest rolled back, so the fixture cannot self-heal through the digest gate.
+    /// </summary>
+    private async Task<string> CreateV24BankAsync(CancellationToken ct)
+    {
+        await using (var connection = await _factory.OpenBankAsync(ct))
+        {
+            foreach (var table in new[] { "log_entries", "log_aggregates", "log_settings_snapshots" })
+            {
+                await connection.ExecuteAsync(new CommandDefinition($"DROP TABLE IF EXISTS {table}", cancellationToken: ct));
+            }
+
+            await connection.ExecuteAsync(new CommandDefinition("PRAGMA user_version = 24", cancellationToken: ct));
+            await connection.ExecuteAsync(new CommandDefinition("PRAGMA application_id = 0", cancellationToken: ct));
+            await connection.ExecuteAsync(new CommandDefinition(
+                "INSERT INTO settings (key, value) VALUES ('server.row', 'v24') ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                cancellationToken: ct));
+        }
+
+        return _factory.BankPath;
+    }
+
+    /// <summary>A plain connection: it must never run <c>MemorySchema.EnsureAsync</c>, or the fixture would be migrated.</summary>
+    private static async Task<SqliteConnection> OpenReadWriteAsync(string bankPath, CancellationToken ct)
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = bankPath,
+            Mode = SqliteOpenMode.ReadWrite
+        }.ToString());
+        await connection.OpenAsync(ct);
+        return connection;
+    }
+
+    private async Task ExecuteAsync(CancellationToken ct, string sql, object? parameters = null)
+    {
+        await using var connection = await _factory.OpenBankAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition(sql, parameters, cancellationToken: ct));
+    }
+
+    private Task InsertMetricAsync(CancellationToken ct, string name, string traceId) =>
+        ExecuteAsync(ct,
+            """
+            INSERT INTO metrics (name, kind, value, unit, project_id, tags, recorded_at, trace_id)
+            VALUES (@name, 'counter', 3, 'rows', 'p1', NULL, @recordedAt, @traceId)
+            """,
+            new { name, recordedAt = FixedNow.ToUnixTimeSeconds(), traceId });
+
+    private Task InsertLogRowAsync(CancellationToken ct, DateTimeOffset recordedAt, string traceId, string message) =>
+        ExecuteAsync(ct,
+            """
+            INSERT INTO log_entries (recorded_at, level, event_id, category, message, exception_type, exception_text,
+                                     project_id, trace_id, span_id, app_version, snapshot_id)
+            VALUES (@recordedAt, 'Error', 975, 'Test.Category', @message, NULL, NULL, 'p1', @traceId, NULL, '2.10.4', NULL)
+            """,
+            new { recordedAt = recordedAt.ToUnixTimeSeconds(), message, traceId });
+
+    private async Task<IReadOnlyList<string>> ReadLogMessagesAsync(CancellationToken ct)
+    {
+        await using var connection = await _factory.OpenBankAsync(ct);
+        return
+        [
+            .. await connection.QueryAsync<string>(new CommandDefinition(
+                "SELECT message FROM log_entries ORDER BY recorded_at", cancellationToken: ct))
+        ];
+    }
+
+    private static async Task<long> ReadUserVersionAsync(SqliteConnection connection, CancellationToken ct) =>
+        await connection.ExecuteScalarAsync<long>(new CommandDefinition("PRAGMA user_version", cancellationToken: ct));
+
+    private static async Task<string> ReadInventoryAsync(SqliteConnection connection, CancellationToken ct) =>
+        string.Join('|', await connection.QueryAsync<string>(new CommandDefinition(
+            "SELECT type || ':' || name FROM sqlite_master ORDER BY type, name", cancellationToken: ct)));
+
+    private static long WalLength(string walPath) => File.Exists(walPath) ? new FileInfo(walPath).Length : 0;
+}
