@@ -78,6 +78,10 @@ ai-raccoon logs dump --project-id acme --until 2026-12-05T12:00:00Z
 print, and one line names the rest — a dense trace cannot make a diagnostic verb walk most of the
 metrics table, and a silent cut never reads as a quiet trace.
 
+A `--since` later than `--until` is refused (exit 10, naming both bounds) rather than answered with
+`no log entries matched`: an impossible window matches no row whatever the bank holds, so "no
+entries" would report a quiet bank and hide the swapped bounds.
+
 Each entry prints as a header, then its message, then its exception:
 
 ```

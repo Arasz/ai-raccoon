@@ -508,6 +508,16 @@ public sealed partial class LogCommands(
             return (null, ErrorCode.Usage.InvalidValue);
         }
 
+        // A reversed window is not an empty page: it matches no row whatever the bank holds, so
+        // answering "no log entries matched" reports a quiet bank and hides the swapped bounds.
+        if (since.Instant is { } from && until.Instant is { } to && from > to)
+        {
+            streams.WriteErrorLine(
+                $"ai-raccoon: logs dump: --since {FormatTimestamp(from.ToUnixTimeSeconds())} is after " +
+                $"--until {FormatTimestamp(to.ToUnixTimeSeconds())} — the window is empty; swap the two bounds");
+            return (null, ErrorCode.Usage.InvalidValue);
+        }
+
         var level = parseResult.GetValue<string?>("--level");
         if (level is not null && level is not ("Warning" or "Error" or "Critical"))
         {

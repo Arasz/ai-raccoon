@@ -62,15 +62,17 @@ public sealed class LogLevelSettingTests
     }
 
     [Theory]
-    [InlineData("debug")]
-    [InlineData("DEBUG")]
-    [InlineData(" warning ")]
-    public void LevelNames_AreCaseInsensitiveAndTrimmed(string name)
+    [InlineData("debug", LogLevel.Debug)]
+    [InlineData("DEBUG", LogLevel.Debug)]
+    [InlineData(" warning ", LogLevel.Warning)]
+    [InlineData("Information", LogLevel.Information)]
+    public void LevelNames_AreCaseInsensitiveAndTrimmed(string name, LogLevel expected)
     {
         var resolution = LogLevelSetting.Resolve(name, null);
 
         resolution.UnusableValue.ShouldBeNull();
-        resolution.Level.ShouldNotBeNull();
+        resolution.Level.ShouldBe(expected,
+            "the name is matched case-insensitively and trimmed, not merely accepted as unparseable-free");
     }
 
     [Fact]

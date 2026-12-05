@@ -44,7 +44,8 @@ public class TraceContextTests
         activity.ShouldNotBeNull();
         Activity.Current.ShouldBeSameAs(activity);
         activity.TraceId.ToHexString().ShouldMatch(ThirtyTwoLowercaseHex);
-        traceContext.ShouldNotBeNull();
+        traceContext.IsRegistered.ShouldBeTrue(
+            "the id above came from a listener this instance owns — a non-null local says nothing about registration");
     }
 
     /// <summary>

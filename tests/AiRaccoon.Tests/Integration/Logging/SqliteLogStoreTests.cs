@@ -86,6 +86,17 @@ public sealed class SqliteLogStoreTests : IDisposable
         second.ShouldNotBe(first, "a settings change is a distinct state and gets its own snapshot");
         (await CountSnapshotsAsync(ct)).ShouldBe(2);
 
+        // Back to the FIRST state: the lookup is by the settings hash, so this must resolve the
+        // ORIGINAL row. A resolver that answers "the newest snapshot" is indistinguishable from a
+        // correct one until an older state is asked for a second time — which is ADR-0156 (g).
+        await SetSettingAsync(EmbeddingSettingsKeys.Model, "model-one", ct);
+
+        var reverted = await _store.GetOrCreateSnapshotAsync(ct);
+
+        reverted.ShouldBe(first,
+            "returning to the first settings state resolves the FIRST snapshot, not the newest one");
+        (await CountSnapshotsAsync(ct)).ShouldBe(2, "a state that is already recorded inserts no row");
+
         await _store.SaveBatchAsync(
         [
             new LogEntry(FixedNow, "Error", 900, "Test.Category", "first state", AppVersion: "1.0.0", SnapshotId: first),
@@ -107,30 +118,40 @@ public sealed class SqliteLogStoreTests : IDisposable
     /// <summary>
     ///     The <c>last_insert_rowid()</c> trap (ADR-0156 (g)): after <c>INSERT ... ON CONFLICT DO
     ///     NOTHING</c> the rowid still names a previous insert on that connection, so a store that
-    ///     read it would stamp the wrong id — or 0 on a fresh connection. Two flushers race the same
-    ///     settings state and both must resolve to the one existing row.
+    ///     read it would stamp the wrong id — or 0 on a fresh connection. Two settings states exist and
+    ///     every racer asks for the OLDER one, so an answer taken from the newest row, or from a pooled
+    ///     connection's stale rowid, names the newer state: only a hash-keyed SELECT returns A's id.
     /// </summary>
     [RetryFact]
     public async Task Snapshot_OnAConcurrentRepeatedFlush_ResolvesTheExistingId()
     {
         var ct = TestContext.Current.CancellationToken;
-        await SetSettingAsync(EmbeddingSettingsKeys.Model, "model-one", ct);
-        var existing = await _store.GetOrCreateSnapshotAsync(ct);
-        existing.ShouldBeGreaterThan(0, "a resolved snapshot id is the inserted row's id, never a stale rowid");
+        await SetSettingAsync(EmbeddingSettingsKeys.Model, "state-a", ct);
+        var stateAId = await _store.GetOrCreateSnapshotAsync(ct);
+        stateAId.ShouldBeGreaterThan(0, "a resolved snapshot id is the inserted row's id, never a stale rowid");
+
+        await SetSettingAsync(EmbeddingSettingsKeys.Model, "state-b", ct);
+        var stateBId = await _store.GetOrCreateSnapshotAsync(ct);
+        stateBId.ShouldNotBe(stateAId, "the fixture needs two rows, or an answer taken from the newest one looks right");
+
+        // Back to A: the racers ask for the state that already exists AND is not the newest row.
+        await SetSettingAsync(EmbeddingSettingsKeys.Model, "state-a", ct);
 
         var racers = Enumerable.Range(0, 4).Select(_ => NewStore()).ToList();
 
         var ids = await Task.WhenAll(racers.Select(racer =>
             Task.Run(() => racer.GetOrCreateSnapshotAsync(ct), ct)));
 
-        ids.ShouldAllBe(id => id == existing,
-            "every flush racing the same settings state resolves the one existing snapshot id");
-        (await CountSnapshotsAsync(ct)).ShouldBe(1, "a repeated flush must not insert a second snapshot");
+        ids.ShouldAllBe(id => id == stateAId,
+            "every flush racing the same settings state resolves the snapshot that state's hash names");
+        ids.ShouldNotContain(stateBId,
+            "state B's id is what a stale rowid or a newest-row lookup answers with; the request was state A");
+        (await CountSnapshotsAsync(ct)).ShouldBe(2, "a repeated flush must not insert a second snapshot for either state");
 
         await using var connection = await _factory.OpenBankAsync(ct);
-        var storedId = await connection.ExecuteScalarAsync<long>(
-            new CommandDefinition("SELECT id FROM log_settings_snapshots WHERE hash IS NOT NULL", cancellationToken: ct));
-        storedId.ShouldBe(existing);
+        var storedIds = (await connection.QueryAsync<long>(new CommandDefinition(
+            "SELECT id FROM log_settings_snapshots ORDER BY id", cancellationToken: ct))).ToList();
+        storedIds.ShouldBe([stateAId, stateBId], "two distinct states are two rows, and the four racers added none");
     }
 
     /// <summary>
@@ -207,11 +228,20 @@ public sealed class SqliteLogStoreTests : IDisposable
         var message = (string)row.message;
         var exceptionText = (string)row.exception_text;
 
+        // The three facts of the secret, each asserted on its own: "hunter2 is gone" is satisfied by
+        // a scrub that redacts only the password, and the connection string is the whole secret —
+        // host included, because the host is the part an operator can act on.
+        message.ShouldNotContain(connectionString, Case.Sensitive,
+            "the whole connection string is the secret value; a password-only scrub leaves the rest in place");
+        message.ShouldNotContain("secret-host.database.windows.net", Case.Sensitive,
+            "the host is part of the secret and is on its own enough to reach the server");
         message.ShouldNotContain("hunter2", Case.Sensitive);
         message.ShouldContain("[redacted]", Case.Sensitive);
         message.ShouldContain("cannot open", Case.Sensitive, "the diagnostic part that is not secret survives");
 
         exceptionText.ShouldNotContain(apiKey, Case.Sensitive);
+        exceptionText.ShouldNotContain(connectionString, Case.Sensitive);
+        exceptionText.ShouldNotContain("secret-host.database.windows.net", Case.Sensitive);
         exceptionText.ShouldNotContain("hunter2", Case.Sensitive);
         exceptionText.ShouldContain("[redacted]", Case.Sensitive);
         exceptionText.ShouldContain("   at ", Case.Sensitive);

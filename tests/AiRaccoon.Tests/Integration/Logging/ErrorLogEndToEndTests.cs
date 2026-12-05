@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.RegularExpressions;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Metrics;
 using AiRaccoon.Core.Observability;
@@ -16,6 +18,7 @@ using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tools;
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using NSubstitute;
@@ -49,6 +52,9 @@ namespace AiRaccoon.Tests.Integration.Logging;
 [Collection(QuietLoggingCollection.Name)]
 public sealed class ErrorLogEndToEndTests : IAsyncLifetime
 {
+    /// <summary>A third entry's event id: the one log row written under the unrelated trace.</summary>
+    private const int UnrelatedTraceEventId = 1977;
+
     /// <summary>EventId 912 — <c>ToolRefusals.Log.ToolFailed</c>, the producer of the Error row.</summary>
     private const long UnmappedFailureEventId = 912;
 
@@ -64,6 +70,19 @@ public sealed class ErrorLogEndToEndTests : IAsyncLifetime
     private const string PlainSettingKey = "retrieval.rrfK";
 
     private const string PlainSettingValue = "61";
+
+    /// <summary>
+    ///     A measurement recorded under an UNRELATED trace id, with a second entry that names that trace
+    ///     so its rows are fetched too. The correlated entry's block must list only its own trace's
+    ///     metrics: a join that returns everything prints this row there as well.
+    /// </summary>
+    private const string UnrelatedTraceMetricName = "e2e.unrelated-trace-metric";
+
+    /// <summary>The third entry's message, so its presence and its block can be found in the dump.</summary>
+    private const string UnrelatedTraceMarker = "e2e-unrelated-trace-line-3f9c";
+
+    private static readonly Regex EntryHeaderPattern = new(
+        @"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z (Warning|Error|Critical) event=", RegexOptions.Compiled);
 
     private readonly string _dataRoot = TestData.CreateTempRoot("ai-raccoon-error-log-e2e");
 
@@ -130,14 +149,28 @@ public sealed class ErrorLogEndToEndTests : IAsyncLifetime
             "the producer's answer to the caller is unchanged: the type, and never the message");
         Activity.Current.ShouldBeNull("the parent activity is disposed, so nothing is ambient from here on");
 
+        // A second measurement, under a DIFFERENT trace id, recorded while the listener is still
+        // installed — and one entry naming that trace, so the dump fetches its rows and the join has
+        // something to get wrong. Without the entry the row is never read and no assertion could fail.
+        using (var unrelatedTrace = source.StartActivity("unrelated tool call"))
+        {
+            unrelatedTrace.ShouldNotBeNull("the listener is still registered, so this activity is real");
+            unrelatedTrace.TraceId.ToHexString().ShouldNotBe(expectedTraceId,
+                "the fixture only proves the join filters if the two traces differ");
+            recorder.Record(new Measurement(UnrelatedTraceMetricName, MeasurementKind.Counter, 1, "calls",
+                DateTimeOffset.UtcNow));
+            host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("AiRaccoon.Tests.Unrelated")
+                .LogWarning(new EventId(UnrelatedTraceEventId), "{Marker}", UnrelatedTraceMarker);
+        }
+
         // ── Phase 2: the same failure with the trace context reset and nothing ambient. ──
         traceContext.Reset();
         Activity.Current = null;
         var noAmbient = await FailThroughToolRefusalsAsync(host.Services, ct, UnmappedFailure(NoAmbientMarker));
         TextOf(noAmbient).ShouldBe("unexpected-error: InvalidOperationException",
             "a log line outside any activity is a real case, not a throw");
-        pump.EnqueuedCount.ShouldBe(2,
-            "both failures reached the bank sink's pump, so every row read back below was produced by them");
+        pump.EnqueuedCount.ShouldBe(3,
+            "both failures and the unrelated-trace line reached the bank sink's pump, so every row read back below was produced here");
 
         // ── The one real flusher pass each, never a hand-called store save. ──
         var logsFlusher = ActivatorUtilities.CreateInstance<LogFlusher>(host.Services);
@@ -160,7 +193,7 @@ public sealed class ErrorLogEndToEndTests : IAsyncLifetime
             .ShouldHaveSingleItem("one failure is one row — a re-queued or re-written entry would show up here");
         var withoutTrace = rows.Where(row => row.ExceptionText?.Contains(NoAmbientMarker, StringComparison.Ordinal) == true)
             .ShouldHaveSingleItem();
-        rows.Count.ShouldBe(2, "two failures wrote two rows, and nothing else wrote a third");
+        rows.Count.ShouldBe(3, "two failures wrote two rows and the unrelated-trace line wrote the third");
 
         // ── (1) The stack, the version, the snapshot. ──
         correlated.Level.ShouldBe("Error");
@@ -170,7 +203,15 @@ public sealed class ErrorLogEndToEndTests : IAsyncLifetime
         correlated.ExceptionType.ShouldBe(typeof(InvalidOperationException).FullName);
         correlated.ExceptionText.ShouldContain(CorrelatedMarker, Case.Sensitive);
         correlated.ExceptionText.ShouldContain("   at ", Case.Sensitive);
-        correlated.AppVersion.ShouldNotBeNullOrWhiteSpace();
+
+        // The version the row carries is the semver, never the commit sha: both facts are on the same
+        // build stamp, so stamping the wrong one still prints a value that matches itself below.
+        var stamp = new AssemblyBuildStamp(typeof(MemoryTools).Assembly);
+        stamp.Commit.ShouldNotBeNullOrWhiteSpace("the fixture needs the commit sha to prove the version is not it");
+        correlated.AppVersion.ShouldMatch(@"^\d+\.\d+\.\d+",
+            customMessage: $"app_version is the release version an operator matches against VERSION, in X.Y.Z form; got '{correlated.AppVersion}'");
+        correlated.AppVersion.ShouldNotBe(stamp.Commit,
+            "the commit sha is a different fact; carrying it in app_version makes the field name a lie");
         correlated.SnapshotId.ShouldNotBeNull("every flushed entry is stamped with the settings in force");
         (await connection.ExecuteScalarAsync<long>(new CommandDefinition(
                 "SELECT COUNT(*) FROM log_settings_snapshots WHERE id = @id", new { id = correlated.SnapshotId },
@@ -212,6 +253,21 @@ public sealed class ErrorLogEndToEndTests : IAsyncLifetime
         stdout.Contains("trace=-", StringComparison.Ordinal).ShouldBeTrue(
             "the no-ambient entry prints with no trace id rather than being dropped");
         stdout.ShouldContain(MetricsConfigKeys.McpRequestDurationMetricName);
+        stdout.Contains(UnrelatedTraceMarker, StringComparison.Ordinal).ShouldBeTrue(
+            "the entry written under the other trace printed, so its metric row was fetched too");
+
+        // One block is one entry plus its metrics. The correlated entry's block must carry its own
+        // trace's measurement and nothing from the other trace: a join that returns everything prints
+        // the second trace's row here, which no output-wide substring check can see.
+        var blocks = EntryBlocks(stdout);
+        blocks.Count.ShouldBe(3, "the dump printed one block per entry");
+        // Both failures carry event 912, so the block is found by its own marker, not the event id.
+        var correlatedBlock = blocks.Single(block => block.Contains(CorrelatedMarker, StringComparison.Ordinal));
+        correlatedBlock.ShouldContain(MetricsConfigKeys.McpRequestDurationMetricName);
+        correlatedBlock.ShouldNotContain(UnrelatedTraceMetricName, Case.Sensitive,
+            "this entry's block lists the metrics of ITS trace only; the other trace's row belongs to the other entry");
+        blocks.ShouldContain(block => block.Contains(UnrelatedTraceMetricName, StringComparison.Ordinal),
+            "the other trace's row does print under the entry that names that trace, so the absence above is a filter, not a silent drop");
         stdout.ShouldContain($"snapshot={correlated.SnapshotId}");
         stdout.Contains($"app={correlated.AppVersion}", StringComparison.Ordinal).ShouldBeTrue(
             "the printed row is the stored row, version included, not a lookalike assembled by the verb");
@@ -281,6 +337,34 @@ public sealed class ErrorLogEndToEndTests : IAsyncLifetime
     /// <summary>ADR-0156 (e)'s shape gate, as the store applies it: exactly 32 lowercase hex digits.</summary>
     private static bool IsTraceId(string? value) =>
         value is { Length: 32 } && value.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
+
+    /// <summary>The dump's entry blocks, split at the header line that opens each one.</summary>
+    private static List<string> EntryBlocks(string dump)
+    {
+        var blocks = new List<string>();
+        var current = new StringBuilder();
+        foreach (var line in dump.Split('\n'))
+        {
+            var isHeader = EntryHeaderPattern.IsMatch(line);
+            if (isHeader && current.Length > 0)
+            {
+                blocks.Add(current.ToString());
+                current.Clear();
+            }
+
+            if (isHeader || current.Length > 0)
+            {
+                current.Append(line).Append('\n');
+            }
+        }
+
+        if (current.Length > 0)
+        {
+            blocks.Add(current.ToString());
+        }
+
+        return blocks;
+    }
 
     private static string TextOf(CallToolResult result) =>
         string.Concat(result.Content.OfType<TextContentBlock>().Select(block => block.Text));

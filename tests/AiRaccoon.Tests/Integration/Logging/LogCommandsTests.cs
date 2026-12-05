@@ -253,6 +253,11 @@ public sealed class LogCommandsTests : IDisposable
     ///     151k-row table from a verb an operator runs by hand. The cap prints the rows it kept and one
     ///     line naming the remainder — silence is worse than a bound, because a reader cannot tell a
     ///     quiet trace from a truncated one.
+    ///     <para>
+    ///         The cap and the omission count are PER TRACE, so a second trace on the same page is what
+    ///         proves it: its two rows are kept whole, and neither its rows nor its total reaches the
+    ///         dense trace's omission line.
+    ///     </para>
     /// </summary>
     [RetryFact]
     public async Task Dump_CapsMetricRowsPerTrace_AndNamesWhatItElided()
@@ -262,15 +267,111 @@ public sealed class LogCommandsTests : IDisposable
         await InsertLogRowAsync(ct, FixedNow, TraceId, "dense trace failure");
         await InsertDenseMetricsAsync(ct, TraceId, DenseTraceMetrics);
 
+        const int quietTraceRows = 2;
+        await InsertLogRowAsync(ct, FixedNow.AddSeconds(-30), OtherTraceId, "quiet trace failure");
+        await InsertMetricAsync(ct, "other.trace.one", OtherTraceId);
+        await InsertMetricAsync(ct, "other.trace.two", OtherTraceId);
+
         var (exit, outp, err) = await Run("logs", "dump");
 
         exit.ShouldBe(ErrorCode.Ok.Success, err);
         var printedMetricLines = outp.Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Where(line => line.Contains("(counter)", StringComparison.Ordinal))
             .ToArray();
-        printedMetricLines.Length.ShouldBe(Cap, "the printed metric rows are bounded by the per-trace cap, not by how many the trace owns");
-        outp.ShouldContain($"{DenseTraceMetrics - Cap} more rows omitted",
-            customMessage: "a truncated trace must say so, or a reader cannot tell it from a quiet one");
+        printedMetricLines.Length.ShouldBe(Cap + quietTraceRows,
+            "the cap applies per trace: the dense trace is cut at the cap and the second trace keeps every row it owns");
+
+        var omissionLines = outp.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Where(line => line.Contains("more rows omitted", StringComparison.Ordinal))
+            .Select(line => line.Trim())
+            .ToArray();
+        // The number first: it is the claim a per-trace count makes, and the line count alone would be
+        // satisfied by a wrong number. The dense trace prints first (newest recorded_at).
+        omissionLines.ShouldNotBeEmpty("a truncated trace must say so, or a reader cannot tell it from a quiet one");
+        omissionLines[0].ShouldBe($"... {DenseTraceMetrics - Cap} more rows omitted (cap {Cap} per trace)",
+            "the omission is the cut trace's own total minus the cap; a count taken over every fetched row names a different number");
+        omissionLines.Length.ShouldBe(1, "only the trace that was cut says anything — a quiet trace stays silent");
+
+        outp.ShouldContain("other.trace.one");
+        outp.ShouldContain("other.trace.two");
+        outp.ShouldNotContain($"{DenseTraceMetrics + quietTraceRows - Cap} more rows omitted",
+            customMessage: "the second trace's rows are not the dense trace's omission");
+    }
+
+    /// <summary>
+    ///     Every flag, one row of argv each, against one fixed three-row set: each flag must bound the
+    ///     page it names, and <c>--limit 0</c> must be refused rather than answered. Without this the
+    ///     flags were reachable only through whichever combination a review happened to write, so an
+    ///     option wired to the wrong predicate (or to nothing) had no test that could fail.
+    /// </summary>
+    [RetryTheory]
+    [InlineData("--since 2026-12-03T00:00:00Z", "row-mid|row-new", "row-old", ErrorCode.Ok.Success)]
+    [InlineData("--until 2026-12-03T00:00:00Z", "row-old", "row-mid|row-new", ErrorCode.Ok.Success)]
+    [InlineData("--level Warning", "row-mid", "row-old|row-new", ErrorCode.Ok.Success)]
+    [InlineData("--project-id p2", "row-mid", "row-old|row-new", ErrorCode.Ok.Success)]
+    [InlineData("--trace-id 0af7651916cd43dd8448eb211c80319c", "row-old", "row-mid|row-new", ErrorCode.Ok.Success)]
+    [InlineData("--limit 2", "row-new|row-mid", "row-old", ErrorCode.Ok.Success)]
+    [InlineData("--limit 0", "", "row-old|row-mid|row-new", ErrorCode.Usage.InvalidValue)]
+    public async Task Dump_EachFlagBoundsThePageItPrints(string argv, string mustShow, string mustNotShow,
+        int expectedExit)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedV25BankAsync(ct);
+        await InsertFilterFixtureAsync(ct);
+
+        var flags = argv.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var (exit, outp, err) = await Run(["logs", "dump", .. flags]);
+
+        exit.ShouldBe(expectedExit, err);
+
+        if (expectedExit != ErrorCode.Ok.Success)
+        {
+            // A refused request names the flag that was wrong. It must never answer "no entries":
+            // an impossible request and a quiet bank are different facts, and conflating them hides
+            // the typo the operator actually made.
+            err.ShouldContain(flags[0], customMessage: $"the refusal names the flag that was wrong: {err}");
+            outp.ShouldNotContain("no log entries matched",
+                customMessage: "a refused request is not an empty page");
+            foreach (var message in mustNotShow.Split('|', StringSplitOptions.RemoveEmptyEntries))
+            {
+                outp.ShouldNotContain(message, customMessage: $"{argv} refused, so it must print no row at all");
+            }
+
+            return;
+        }
+
+        outp.ShouldContain("ai-raccoon logs dump:", customMessage: "the dump ran, so it printed its page");
+        foreach (var message in mustShow.Split('|', StringSplitOptions.RemoveEmptyEntries))
+        {
+            outp.ShouldContain(message, customMessage: $"{argv} must keep '{message}'");
+        }
+
+        foreach (var message in mustNotShow.Split('|', StringSplitOptions.RemoveEmptyEntries))
+        {
+            outp.ShouldNotContain(message, customMessage: $"{argv} must exclude '{message}'");
+        }
+    }
+
+    /// <summary>
+    ///     A reversed window cannot be answered. It used to be answered: the composed predicate matched
+    ///     no row and the verb printed "no log entries matched", which reads as a quiet bank and hides
+    ///     the swapped bounds — the operator's actual mistake.
+    /// </summary>
+    [RetryFact]
+    public async Task Dump_WithAReversedWindow_IsRefusedRatherThanReportedEmpty()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedV25BankAsync(ct);
+        await InsertFilterFixtureAsync(ct);
+
+        var (exit, outp, err) = await Run("logs", "dump", "--since", "2026-12-05T00:00:00Z", "--until",
+            "2026-12-01T00:00:00Z");
+
+        exit.ShouldBe(ErrorCode.Usage.InvalidValue, err);
+        err.ShouldContain("--since");
+        err.ShouldContain("--until");
+        outp.ShouldNotContain("no log entries matched", customMessage: "an impossible window is not an empty bank");
+        outp.ShouldBeEmpty("a refused request prints no page");
     }
 
     /// <summary>
@@ -450,6 +551,28 @@ public sealed class LogCommandsTests : IDisposable
         await using var connection = await _factory.OpenBankAsync(ct);
         await connection.ExecuteAsync(new CommandDefinition(sql, parameters, cancellationToken: ct));
     }
+
+    /// <summary>
+    ///     Three rows, one per shape the flags select on: distinct instants, levels and project ids, and
+    ///     a trace id shared by two of them. <c>row-mid</c> is the row exactly one flag names alone, so
+    ///     a flag wired to nothing (or to the wrong predicate) cannot answer with the whole page.
+    /// </summary>
+    private async Task InsertFilterFixtureAsync(CancellationToken ct)
+    {
+        await InsertFilterRowAsync(ct, FixedNow.AddDays(-3), "Error", "p1", OtherTraceId, "row-old");
+        await InsertFilterRowAsync(ct, FixedNow.AddDays(-1), "Warning", "p2", TraceId, "row-mid");
+        await InsertFilterRowAsync(ct, FixedNow, "Error", "p1", TraceId, "row-new");
+    }
+
+    private Task InsertFilterRowAsync(CancellationToken ct, DateTimeOffset recordedAt, string level,
+        string projectId, string traceId, string message) =>
+        ExecuteAsync(ct,
+            """
+            INSERT INTO log_entries (recorded_at, level, event_id, category, message, exception_type, exception_text,
+                                     project_id, trace_id, span_id, app_version, snapshot_id)
+            VALUES (@recordedAt, @level, 975, 'Test.Category', @message, NULL, NULL, @projectId, @traceId, NULL, '2.10.4', NULL)
+            """,
+            new { recordedAt = recordedAt.ToUnixTimeSeconds(), level, projectId, traceId, message });
 
     private Task InsertMetricAsync(CancellationToken ct, string name, string traceId) =>
         ExecuteAsync(ct,

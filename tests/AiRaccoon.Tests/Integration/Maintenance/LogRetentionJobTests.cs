@@ -79,6 +79,50 @@ public sealed class LogRetentionJobTests : IDisposable
     }
 
     /// <summary>
+    ///     The roll-up's <c>ON CONFLICT</c> arms, which only a SECOND pass into the SAME bucket reaches:
+    ///     the bucket already holds an aggregate row and another dead row arrives. The aggregate must
+    ///     accumulate — the count added, <c>first_seen_at</c> kept at the earliest row, <c>last_seen_at</c>
+    ///     moved to the newest. A clause that replaces the count reports one row for the three it
+    ///     summarises, and one that replaces <c>first_seen_at</c> forgets when the bucket began.
+    /// </summary>
+    [RetryFact]
+    public async Task RunAsync_ASecondPassIntoTheSameBucket_AccumulatesTheRollUp()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = await OpenAsync();
+
+        var earliest = Now.AddDays(-20);
+        var middle = earliest.AddMinutes(30);
+        var newest = earliest.AddMinutes(45);
+        (earliest.ToUnixTimeSeconds() / 3600).ShouldBe(newest.ToUnixTimeSeconds() / 3600,
+            "the fixture only reaches the ON CONFLICT arms if every row lands in one hour bucket");
+
+        await SeedAsync(connection, earliest);
+        await SeedAsync(connection, middle);
+
+        await ReapAsync(connection);
+
+        var afterFirstPass = await ReadTheOneAggregateAsync(connection);
+        afterFirstPass.Count.ShouldBe(2, "the first pass rolls the two dead rows up");
+        afterFirstPass.FirstSeenAt.ShouldBe(earliest.ToUnixTimeSeconds());
+
+        // Still inside its window, and still dead: the same bucket gains a third row AFTER its
+        // aggregate row exists, which is the only shape that fires the conflict clause.
+        await SeedAsync(connection, newest);
+
+        await ReapAsync(connection);
+
+        var afterSecondPass = await ReadTheOneAggregateAsync(connection);
+        afterSecondPass.Count.ShouldBe(3,
+            "count = count + excluded.count: the second pass adds its row to the two already summarised");
+        afterSecondPass.FirstSeenAt.ShouldBe(earliest.ToUnixTimeSeconds(),
+            "first_seen_at = MIN(...): the bucket starts at its earliest row, never at the row that just arrived");
+        afterSecondPass.LastSeenAt.ShouldBe(newest.ToUnixTimeSeconds(),
+            "last_seen_at = MAX(...): the bucket ends at its newest row");
+        (await LiveCountAsync(connection)).ShouldBe(0, "both passes rolled their rows up and then deleted them");
+    }
+
+    /// <summary>
     ///     A failure between the two statements rolls the roll-up back with the delete — the rows stay
     ///     live and the aggregate stays empty, so a retry re-rolls them exactly once.
     /// </summary>
@@ -238,4 +282,11 @@ public sealed class LogRetentionJobTests : IDisposable
 
     private static Task<long> AggregateSumAsync(SqliteConnection connection) =>
         connection.ExecuteScalarAsync<long>("SELECT COALESCE(SUM(count), 0) FROM log_aggregates");
+
+    /// <summary>One aggregate row read as rows, so a second row for the same bucket fails loudly instead of summing silently.</summary>
+    private static Task<AggregateRow> ReadTheOneAggregateAsync(SqliteConnection connection) =>
+        connection.QuerySingleAsync<AggregateRow>(
+            "SELECT count AS Count, first_seen_at AS FirstSeenAt, last_seen_at AS LastSeenAt FROM log_aggregates");
+
+    private sealed record AggregateRow(long Count, long FirstSeenAt, long LastSeenAt);
 }
