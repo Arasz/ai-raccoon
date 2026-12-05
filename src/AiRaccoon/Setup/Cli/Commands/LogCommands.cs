@@ -177,7 +177,7 @@ public sealed partial class LogCommands(
         {
             // A writer too, but not a migrator: the schema is the server's to stamp, and an
             // unmigrated bank gets the same named remedy `dump` gives rather than a silent upgrade.
-            if (!await TableExistsAsync(connection, "log_entries", cancellationToken))
+            if (await IsBelowTheLogSinkVersionAsync(connection, cancellationToken))
             {
                 return await ReportUnmigratedBankAsync(connection, bankPath, "logs prune", streams, cancellationToken);
             }
@@ -235,7 +235,7 @@ public sealed partial class LogCommands(
     private async Task<int> DumpAsync(SqliteConnection connection, string bankPath, DumpRequest request,
         StandardStreams streams, CancellationToken cancellationToken)
     {
-        if (!await TableExistsAsync(connection, "log_entries", cancellationToken))
+        if (await IsBelowTheLogSinkVersionAsync(connection, cancellationToken))
         {
             return await ReportUnmigratedBankAsync(connection, bankPath, "logs dump", streams, cancellationToken);
         }
@@ -460,6 +460,18 @@ public sealed partial class LogCommands(
             await streams.WriteOutputLineAsync($"  {new string(' ', name.Length + 2)}{line.TrimEnd('\r')}");
         }
     }
+
+    /// <summary>
+    ///     Keyed on the stored version, never on <c>log_entries</c> existing: a degraded open runs the
+    ///     digest-gated <c>Ddl</c> before it computes health, so it creates the tables and then skips the
+    ///     v25 rung — the bank reads v24 WITH log tables and no <c>metrics.trace_id</c>. A table probe
+    ///     sent that bank down the read path and printed "could not read the log tables"; the version is
+    ///     the fact that says the rung never ran.
+    /// </summary>
+    private static async Task<bool> IsBelowTheLogSinkVersionAsync(SqliteConnection connection,
+        CancellationToken cancellationToken) =>
+        await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+            "PRAGMA user_version", cancellationToken: cancellationToken)) < LogTablesVersion;
 
     /// <summary>
     ///     The unmigrated bank, which <c>dump</c> meets first because it deliberately skips

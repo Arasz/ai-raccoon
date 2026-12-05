@@ -373,6 +373,36 @@ public sealed class LogCommandsTests : IDisposable
         outp.ShouldNotContain("old failure", customMessage: "the composed predicate still bounds the window");
     }
 
+    /// <summary>
+    ///     A degraded open runs the digest-gated <c>Ddl</c> before it decides the bank is unhealthy,
+    ///     so it creates the log tables and then skips the v25 rung: the bank carries <c>log_entries</c>
+    ///     but still reads version 24, without <c>metrics.trace_id</c>. Keying the remedy on the table
+    ///     existing made both verbs fail with "could not read the log tables" instead of the documented
+    ///     remedy. The stored version is the only fact that says which rung ran.
+    /// </summary>
+    [RetryFact]
+    public async Task DumpAndPrune_OnAV24BankThatCarriesTheLogTables_StillNameTheRemedy()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedV25BankAsync(ct);
+        // The half-built v25 a degraded open leaves behind: the tables exist, the version did not move.
+        await ExecuteAsync(ct, "PRAGMA user_version = 24; PRAGMA application_id = 0");
+
+        var (dumpExit, dumpOut, dumpErr) = await Run("logs", "dump");
+
+        dumpExit.ShouldBe(ErrorCode.Bank.SchemaMismatch, dumpErr);
+        dumpOut.ShouldBeEmpty();
+        dumpErr.ShouldContain("schema v24");
+        dumpErr.ShouldContain("v25");
+        dumpErr.ShouldNotContain("could not read the log tables");
+
+        var (pruneExit, _, pruneErr) = await Run("logs", "prune");
+
+        pruneExit.ShouldBe(ErrorCode.Bank.SchemaMismatch, pruneErr);
+        pruneErr.ShouldContain("schema v24");
+        pruneErr.ShouldNotContain("could not prune the log tables");
+    }
+
     /// <summary>The full v25 shape — what a served bank looks like — created through the factory.</summary>
     private async Task SeedV25BankAsync(CancellationToken ct)
     {
