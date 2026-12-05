@@ -57,7 +57,11 @@ public static class LogConfigKeys
     ///     Rows the sink lost — to the pump's cap, to a failed write, or to shutdown. Recorded into the
     ///     measurement buffer, never written through the store that failed (ADR-0156 (d)).
     /// </summary>
-    public const string DroppedMetricName = "logs.dropped";
+    /// <summary>Prefix of every metric series the sink records (its settings keys live under the same "logs." namespace).</summary>
+    public const string MetricPrefix = "logs.";
+
+    /// <summary>Rows the sink lost — to the pump's cap, to a failed write, or to shutdown — under <see cref="MetricPrefix" />.</summary>
+    public const string DroppedMetricName = MetricPrefix + "dropped";
 
     public static int ParseBufferCapacity(string? value) =>
         int.TryParse(value, out var capacity) && capacity > 0 ? capacity : DefaultBufferCapacity;

@@ -107,7 +107,7 @@ public static class MetricsConfigKeys
     ///     only (derive-or-delete).
     /// </summary>
     public static readonly IReadOnlyList<string> InternalSeriesPrefixes =
-        [JobMetricPrefix, DrainMetricPrefix, WriteMetricPrefix, SearchQueryMetricPrefix, SearchFusionMetricPrefix, RechunkMetricPrefix, McpMetricPrefix];
+        [JobMetricPrefix, DrainMetricPrefix, WriteMetricPrefix, SearchQueryMetricPrefix, SearchFusionMetricPrefix, RechunkMetricPrefix, McpMetricPrefix, LogConfigKeys.MetricPrefix];
 
     public static int ParseBufferCapacity(string? value) => int.TryParse(value, out var capacity) && capacity > 0 ? capacity : DefaultBufferCapacity;
 
