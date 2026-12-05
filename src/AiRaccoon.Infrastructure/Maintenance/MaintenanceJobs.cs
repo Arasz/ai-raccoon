@@ -181,9 +181,12 @@ public sealed class MetricsRetentionJob(TimeProvider timeProvider) : IMaintenanc
 ///     failure storm cannot fill the bank inside the window. The pass itself lives in
 ///     <see cref="LogRetentionService" />, which `logs prune` calls too.
 /// </summary>
-public sealed partial class LogRetentionJob(TimeProvider timeProvider, ILogger<LogRetentionJob> logger) : IMaintenanceJob
+public sealed partial class LogRetentionJob(LogRetentionService retention, ILogger<LogRetentionJob> logger) : IMaintenanceJob
 {
     public const string JobName = "log-retention";
+
+    /// <summary>The retention pass this job runs: the container's, the same one `logs prune` calls.</summary>
+    internal LogRetentionService Retention => retention;
 
     public string Name => JobName;
 
@@ -194,7 +197,7 @@ public sealed partial class LogRetentionJob(TimeProvider timeProvider, ILogger<L
     public async ValueTask<bool> RunAsync(SqliteConnection connection, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        var report = await new LogRetentionService(timeProvider).PruneAsync(connection, cancellationToken);
+        var report = await retention.PruneAsync(connection, cancellationToken);
         Log.Pruned(logger, report.LiveRowsDeleted, report.AggregateRowsWritten, report.AggregatesPruned);
         if (report.OverflowRows > 0)
         {

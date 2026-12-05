@@ -177,6 +177,8 @@ internal static partial class AppRegistrations
         {
             services.AddRequiredSingleton<ISweepService, SweepService>();
             services.AddSingleton<MaintenanceJobRunner>();
+            // One retention pass for both callers: the reaper below and `logs prune`.
+            services.AddSingleton(static sp => new LogRetentionService(sp.GetRequiredService<TimeProvider>()));
 
             services.AddSingleton<IReadOnlyList<IMaintenanceJob>>(static sp =>
             [
@@ -193,7 +195,7 @@ internal static partial class AppRegistrations
                 new Vec0ReclaimJob(),
                 new VacuumJob(),
                 new MetricsRetentionJob(sp.GetRequiredService<TimeProvider>()),
-                new LogRetentionJob(sp.GetRequiredService<TimeProvider>(),
+                new LogRetentionJob(sp.GetRequiredService<LogRetentionService>(),
                     sp.GetRequiredService<ILogger<LogRetentionJob>>()),
                 new ModelMigrationJob(sp.GetRequiredService<IEntryEmbedder>()),
                 new ChunkIndexRepairJob(sp.GetRequiredService<IFileTypeMatcher>(), sp.GetRequiredService<IEmbeddingService>(),

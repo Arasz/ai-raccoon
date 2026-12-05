@@ -233,6 +233,25 @@ public sealed class LogRetentionJobTests : IDisposable
     }
 
     /// <summary>
+    ///     The pass goes through the instance the job was given. A job that news its own service runs a
+    ///     different one from the container's, so `logs prune` and the reaper can drift apart while every
+    ///     behavioural test stays green.
+    /// </summary>
+    [RetryFact]
+    public async Task ThePass_RunsThroughTheServiceTheJobWasGiven()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var retention = new LogRetentionService(_time);
+        var job = new LogRetentionJob(retention, NullLogger<LogRetentionJob>.Instance);
+        await using var connection = await OpenAsync();
+        await SeedAsync(connection, Now.AddDays(-20));
+
+        await job.RunAsync(connection, ct);
+
+        retention.PruneCalls.ShouldBe(1, "the pass must use the injected service, not a private copy");
+    }
+
+    /// <summary>
     ///     The job only deletes: it never leaves a row needing an embedding, so it reports no created
     ///     work and the pass sweeps nothing after it — and the runner stamps it in the ledger like the others.
     /// </summary>
@@ -245,7 +264,8 @@ public sealed class LogRetentionJobTests : IDisposable
 
         var outcomes = await new MaintenanceJobRunner(_time, new NoOpMeasurementRecorder(),
                 NullLogger<MaintenanceJobRunner>.Instance)
-            .RunDueAsync(connection, [new LogRetentionJob(_time, NullLogger<LogRetentionJob>.Instance)], ct);
+            .RunDueAsync(connection,
+                [new LogRetentionJob(new LogRetentionService(_time), NullLogger<LogRetentionJob>.Instance)], ct);
 
         outcomes.Single().Ran.ShouldBeTrue();
         outcomes.Single().CreatedWork.ShouldBeFalse("a reaper never leaves a row needing an embedding");

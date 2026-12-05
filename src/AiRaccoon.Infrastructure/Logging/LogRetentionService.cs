@@ -92,10 +92,14 @@ public sealed class LogRetentionService(TimeProvider timeProvider)
     ///     <c>logs.max-rows</c>; the two windows are <see cref="LogConfigKeys.LiveRetentionDays" /> and
     ///     <see cref="LogConfigKeys.AggregateRetentionDays" />.
     /// </summary>
+    /// <summary>Passes this instance has run, so a test can tell which instance a caller used.</summary>
+    internal int PruneCalls { get; private set; }
+
     public async Task<LogRetentionReport> PruneAsync(SqliteConnection connection,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(connection);
+        PruneCalls++;
 
         for (var attempt = 1; ; attempt++)
         {
