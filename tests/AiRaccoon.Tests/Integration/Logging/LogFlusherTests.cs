@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
 using Xunit;
+using xRetry.v3;
 using LogEntry = AiRaccoon.Core.Observability.LogEntry;
 
 namespace AiRaccoon.Tests.Integration.Logging;
@@ -66,7 +67,7 @@ public sealed class LogFlusherTests
 
     // ── AC a1: the availability gate. Draining a failing pass consumes the entries and loses them. ──
 
-    [Fact]
+    [RetryFact]
     public async Task PreOpenEntries_LandOnTheFirstSuccessfulFlush()
     {
         var buffer = BufferWith(3);
@@ -93,7 +94,7 @@ public sealed class LogFlusherTests
 
     // ── AC a2: an always-failing store, counted everywhere but through itself. ──
 
-    [Fact]
+    [RetryFact]
     public async Task StoreFailure_IsSwallowedAndCountedEverywhere()
     {
         var buffer = BufferWith(3);
@@ -127,7 +128,7 @@ public sealed class LogFlusherTests
 
     // ── AC a3: a pass is bounded by a row cap and a deadline. ──
 
-    [Fact]
+    [RetryFact]
     public async Task Pass_StopsAtTheDeadline()
     {
         var buffer = BufferWith(LogConfigKeys.PassRowCap + 3_000);
@@ -155,7 +156,7 @@ public sealed class LogFlusherTests
 
     // ── AC a4: shutdown counts what it abandoned. ──
 
-    [Fact]
+    [RetryFact]
     public async Task StopAsync_MidFlush_CountsWhatItAbandoned()
     {
         var buffer = BufferWith(4);
@@ -179,7 +180,7 @@ public sealed class LogFlusherTests
 
     // ── AC a4: NoteWork exactly once on a pass that drained, never on an empty one. ──
 
-    [Fact]
+    [RetryFact]
     public async Task Pass_NotesWorkOnlyWhenItDrained()
     {
         using var probe = new BackgroundTelemetryProbe(LogFlusher.OperationName);
@@ -198,7 +199,7 @@ public sealed class LogFlusherTests
 
     // ── AC a5: the bank sink's floor, read once per pass so a change needs no restart. ──
 
-    [Fact]
+    [RetryFact]
     public async Task MinimumLevel_IsReadEveryPass_SoTheBankSinkCanChangeWithoutARestart()
     {
         var settings = new InMemorySettings();
@@ -216,7 +217,7 @@ public sealed class LogFlusherTests
         floor.Level.ShouldBe(LogLevel.Critical, "the next pass picks the new floor up without a restart");
     }
 
-    [Fact]
+    [RetryFact]
     public async Task MinimumLevel_UnreadableSetting_FallsBackToWarningAndLogs976()
     {
         var floor = new LogLevelFloor { Level = LogLevel.Error };

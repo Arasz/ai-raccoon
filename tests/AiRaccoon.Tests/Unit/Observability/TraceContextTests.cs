@@ -62,6 +62,9 @@ public class TraceContextTests
         {
             var metrics = new ToolCallMetrics(traceContext);
 
+            traceContext.IsRegistered.ShouldBeTrue(
+                "the ctor is what installs the listener; a sibling test's listener would make the span assertion below pass either way");
+
             using var activity = metrics.ActivitySource.StartActivity("probe");
 
             activity.ShouldNotBeNull();
@@ -75,7 +78,15 @@ public class TraceContextTests
 
     /// <summary>
     ///     <see cref="TraceContext.Reset" /> must actually deregister, not just forget: without it a
-    ///     test could never tell a load-bearing listener from one that was never installed.
+    ///     test could never tell a load-bearing listener from one that was never installed. The
+    ///     assertion is the registration state <em>this instance</em> owns. It is deliberately not
+    ///     <c>StartActivity(...) is null</c>: an <see cref="ActivityListener" /> is process-global and
+    ///     permanent, so every other test class that builds a host registers its own listener and
+    ///     xUnit runs classes in parallel — "no listener exists in the process" is not a state this
+    ///     suite can guarantee, and asserting it would be order-dependent instead of a proof. The
+    ///     behavioural half (a reset context stores a NULL <c>trace_id</c>) is proven where it is
+    ///     deterministic, in <c>ErrorLogEndToEndTests</c>, which also clears
+    ///     <see cref="Activity.Current" />.
     /// </summary>
     [Fact]
     public void Reset_DeregistersTheListener_SoTheSourceStopsSampling()
@@ -84,18 +95,20 @@ public class TraceContextTests
 
         try
         {
-            using (var source = new ActivitySource(OtlpNames.MemoryToolsScope))
-            {
-                using var started = source.StartActivity("probe");
-                started.ShouldNotBeNull();
-            }
+            traceContext.IsRegistered.ShouldBeTrue("Current registers on first use");
 
             traceContext.Reset();
+            traceContext.IsRegistered.ShouldBeFalse("Reset must dispose and clear the listener this instance owns");
 
-            using (var source = new ActivitySource(OtlpNames.MemoryToolsScope))
-            {
-                source.StartActivity("probe").ShouldBeNull();
-            }
+            traceContext.EnsureRegistered();
+            traceContext.IsRegistered.ShouldBeTrue("EnsureRegistered must register again after a Reset");
+
+            // Idempotence this instance can prove: a second call leaves it owning one registration
+            // (the field is assigned with `??=`, so a replace would leak the first listener unowned).
+            // Two listeners are not observable from outside the process, so the visible consequence is
+            // pinned by EnsureRegistered_IsIdempotent below — the source still samples exactly one span.
+            traceContext.EnsureRegistered();
+            traceContext.IsRegistered.ShouldBeTrue("a second EnsureRegistered must leave the registration in place");
         }
         finally
         {

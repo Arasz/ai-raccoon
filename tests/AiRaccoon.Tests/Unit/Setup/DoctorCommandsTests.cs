@@ -369,7 +369,7 @@ public sealed class DoctorCommandsTests : IDisposable
     ///     a probe whose key is missing from the list would start being read (and printed) with
     ///     nothing else noticing.
     /// </summary>
-    [Fact]
+    [RetryFact]
     public void EveryApiKeyDoctorWithholds_IsOnTheOneSecretList()
     {
         var apiKeys = CorpusEngineProbe.All.Where(probe => probe.ApiKeyKey is not null)

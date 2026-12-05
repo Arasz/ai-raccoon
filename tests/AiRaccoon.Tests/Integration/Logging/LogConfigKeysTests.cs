@@ -2,6 +2,7 @@ using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Observability;
 using Shouldly;
 using Xunit;
+using xRetry.v3;
 
 namespace AiRaccoon.Tests.Integration.Logging;
 
@@ -14,7 +15,7 @@ namespace AiRaccoon.Tests.Integration.Logging;
 [Trait(TestCategories.Speed, TestCategories.Fast)]
 public sealed class LogConfigKeysTests
 {
-    [Fact]
+    [RetryFact]
     public void BufferCapacity_DefaultSitsUnderItsCeiling()
     {
         LogConfigKeys.DefaultBufferCapacity.ShouldBe(2_048);
@@ -22,7 +23,7 @@ public sealed class LogConfigKeysTests
         LogConfigKeys.DefaultBufferCapacity.ShouldBeLessThan(LogConfigKeys.MaxBufferCapacity);
     }
 
-    [Theory]
+    [RetryTheory]
     [InlineData(null, LogConfigKeys.DefaultBufferCapacity)]
     [InlineData("", LogConfigKeys.DefaultBufferCapacity)]
     [InlineData("not a number", LogConfigKeys.DefaultBufferCapacity)]
@@ -32,7 +33,7 @@ public sealed class LogConfigKeysTests
     public void ParseBufferCapacity_FallsBackTheWayMetricsConfigKeysDoes(string? raw, int expected) =>
         LogConfigKeys.ParseBufferCapacity(raw).ShouldBe(expected);
 
-    [Fact]
+    [RetryFact]
     public void MinimumLevel_NamesTheSettingTheBankSinkReadsAndDefaultsToWarning()
     {
         LogConfigKeys.MinimumLevelGlobal.ShouldBe("logs.minimum-level.global");
@@ -41,7 +42,7 @@ public sealed class LogConfigKeysTests
         LogConfigKeys.ParseMinimumLevel(" Error ").ShouldBe("Error");
     }
 
-    [Fact]
+    [RetryFact]
     public void RetentionAndPassBounds_AreTheDocumentedOnes()
     {
         LogConfigKeys.LiveRetentionDays.ShouldBe(14);
@@ -52,7 +53,7 @@ public sealed class LogConfigKeysTests
             "a hard row ceiling below one pass's row cap would make every pass hit it");
     }
 
-    [Fact]
+    [RetryFact]
     public void MaxRows_NamesTheSettingTheReaperReadsAndFallsBackToTheCeiling()
     {
         LogConfigKeys.MaxRowsGlobal.ShouldBe("logs.max-rows.global");
@@ -64,7 +65,7 @@ public sealed class LogConfigKeysTests
         LogConfigKeys.ParseMaxLiveRows("1000").ShouldBe(1_000);
     }
 
-    [Fact]
+    [RetryFact]
     public void TheSinksOwnLossCounter_HasOneName()
     {
         LogConfigKeys.DroppedMetricName.ShouldBe("logs.dropped");

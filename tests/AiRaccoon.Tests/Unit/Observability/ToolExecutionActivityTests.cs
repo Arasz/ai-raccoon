@@ -440,46 +440,34 @@ public class ToolExecutionActivityTests
 
     /// <summary>
     ///     ADR-0156 (e): a measurement emitted with no ambient activity is a real case, not an
-    ///     error — it stores a null trace id and the caller is unaffected.
+    ///     error — the recorder stamps a null trace id and the caller is unaffected. Tested at the
+    ///     recorder, with <see cref="Activity.Current" /> cleared and no
+    ///     <see cref="ToolExecutionActivity" /> in scope, because that is where the state is
+    ///     deterministic: listener registration is process-global and permanent, so a sibling test
+    ///     class's listener can make a span exist after a <see cref="TraceContext.Reset" />, and an
+    ///     assertion built on "nothing samples the source" would be order-dependent. The proof that
+    ///     the listener is <em>necessary</em> lives in <c>ErrorLogEndToEndTests</c>, which resets the
+    ///     context and clears <see cref="Activity.Current" /> before asserting a NULL stored
+    ///     <c>trace_id</c>.
     /// </summary>
     [Fact]
-    public void Record_WithNoAmbientActivity_StoresANullTraceId_WithoutThrowing()
+    public void Record_WithNoAmbientActivity_StampsNullTraceId()
     {
-        Activity.Current.ShouldBeNull();
         var buffer = new MeasurementBuffer(10);
         var recorder = new MetricsRecorder(buffer, NullLogger<MetricsRecorder>.Instance);
-
-        Should.NotThrow(() => recorder.Record(new Measurement("probe", MeasurementKind.Counter, 1, "count",
-            DateTimeOffset.UnixEpoch)));
-
-        buffer.DrainAll().ShouldHaveSingleItem().TraceId.ShouldBeNull();
-    }
-
-    /// <summary>
-    ///     The listener is load-bearing: with it deregistered the tool call starts no span, so the
-    ///     measurement records a null trace id. Nothing else in the path can fill it in.
-    /// </summary>
-    [Fact]
-    public void Reset_WithoutEnsureRegistered_RecordsNullTraceId()
-    {
-        var traceContext = SharedTraceContext.Current;
-        var metrics = new ToolCallMetrics(traceContext);
-        var buffer = new MeasurementBuffer(10);
-        var recorder = new MetricsRecorder(buffer, NullLogger<MetricsRecorder>.Instance);
-        traceContext.Reset();
+        var ambient = Activity.Current;
+        Activity.Current = null;
 
         try
         {
-            using (var activity = new ToolExecutionActivity(metrics, "add_memory", "acme", recorder: recorder))
-            {
-                activity.RecordInvocation();
-            }
+            Should.NotThrow(() => recorder.Record(new Measurement("probe", MeasurementKind.Counter, 1, "count",
+                DateTimeOffset.UnixEpoch)));
 
             buffer.DrainAll().ShouldHaveSingleItem().TraceId.ShouldBeNull();
         }
         finally
         {
-            traceContext.EnsureRegistered();
+            Activity.Current = ambient;
         }
     }
 

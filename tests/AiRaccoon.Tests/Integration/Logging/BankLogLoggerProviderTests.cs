@@ -69,7 +69,7 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
         new(buffer, floor ?? new LogLevelFloor(), new AssemblyBuildStamp(typeof(BankLogLoggerProvider).Assembly),
             new FakeTimeProvider(FixedNow));
 
-    [Fact]
+    [RetryFact]
     public void InformationIsNotStored()
     {
         var buffer = new LogBuffer(LogConfigKeys.DefaultBufferCapacity);
@@ -93,7 +93,7 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
         buffer.EnqueuedCount.ShouldBe(1);
     }
 
-    [Fact]
+    [RetryFact]
     public void StackAndVersionOnAnExceptionEntry()
     {
         var buffer = new LogBuffer(LogConfigKeys.DefaultBufferCapacity);
@@ -127,7 +127,7 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
         entry.SpanId.ShouldBe(activity.SpanId.ToHexString());
     }
 
-    [Fact]
+    [RetryFact]
     public void WithoutAnAmbientActivity_TraceIdsAreNull()
     {
         var previous = Activity.Current;

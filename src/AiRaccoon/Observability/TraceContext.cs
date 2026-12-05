@@ -35,6 +35,18 @@ public sealed class TraceContext : ITraceContext, IDisposable
         }
     }
 
+    /// <summary>Whether this instance owns a registered listener — read under the registering lock.</summary>
+    internal bool IsRegistered
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _listener is not null;
+            }
+        }
+    }
+
     private static ActivityListener Register()
     {
         var listener = new ActivityListener

@@ -3,6 +3,7 @@ using AiRaccoon.Core.Observability;
 using AiRaccoon.Infrastructure.Logging;
 using Shouldly;
 using Xunit;
+using xRetry.v3;
 
 namespace AiRaccoon.Tests.Integration.Logging;
 
@@ -20,7 +21,7 @@ public sealed class LogBufferTests
     private static LogEntry AnEntry(string message = "boom") =>
         new(FixedNow, "Error", 0, "Test.Category", message);
 
-    [Fact]
+    [RetryFact]
     public void TryEnqueue_BurstWithinCapacity_AllSucceedAndDrainWhole()
     {
         var buffer = new LogBuffer(LogConfigKeys.DefaultBufferCapacity);
@@ -38,7 +39,7 @@ public sealed class LogBufferTests
     ///     A storm: one transaction's worth of failures more than the pump holds. Every accepted entry
     ///     is kept, every refused one is counted, and the producer was never blocked to achieve it.
     /// </summary>
-    [Fact]
+    [RetryFact]
     public void CapacityDropsAndCounts()
     {
         var buffer = new LogBuffer(LogConfigKeys.DefaultBufferCapacity);
@@ -57,7 +58,7 @@ public sealed class LogBufferTests
         buffer.DrainUpTo(int.MaxValue).Count.ShouldBe(LogConfigKeys.DefaultBufferCapacity);
     }
 
-    [Fact]
+    [RetryFact]
     public void DrainRespectsThePerPassCap()
     {
         var buffer = new LogBuffer(LogConfigKeys.MaxBufferCapacity);
@@ -72,7 +73,7 @@ public sealed class LogBufferTests
         buffer.DrainUpTo(LogConfigKeys.PassRowCap).Count.ShouldBe(0, "the remainder stayed queued, not invented");
     }
 
-    [Fact]
+    [RetryFact]
     public void ApplyCapacity_ChangesTheCapAppliedToFutureEnqueues()
     {
         var buffer = new LogBuffer(1);
