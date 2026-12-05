@@ -2,7 +2,7 @@
 
 Date: 2026-12-05
 
-Status: Proposed.
+Status: Accepted for 2.11.0.
 
 ## Context
 
@@ -148,7 +148,7 @@ printing them to a terminal does.
 - `ai-raccoon logs dump` reads the bank read-only (the `doctor` precedent) and `logs prune` writes;
   the read-only verb prints no secret and stamps no schema version.
 - Upgrading to schema v25 is a **one-way door**: a 2.10.x binary refuses a bank stamped newer
-  (`src/AiRaccoon.Infrastructure/Sqlite/MemorySchema.cs:743-747`). The changelog entry says so and says
+  (`src/AiRaccoon.Infrastructure/Sqlite/MemorySchema.cs:825-829`). The changelog entry says so and says
   to back up `memory.db` first; `logs dump` on an unmigrated bank names the remedy instead of throwing
   a raw `no such table`.
 - The three log tables join `SyncService.MachineLocalTables`, the one list the push snapshot reads

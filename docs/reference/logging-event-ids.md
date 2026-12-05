@@ -14,6 +14,11 @@ methods, every one carrying an explicit `EventId`, **zero duplicates**. The tabl
 is that measurement, not a hand-maintained list — see "How this table is produced"
 below to reproduce it.
 
+(Remeasured 2026-12-05, task/air-log-sink-error-correlation `release-mechanics`, shipping as 2.11.0:
+**231**. The whole tree measured once more before the release: the count did not move, because every
+id the sink needs was already taken from the 975-984 block below. Docs and version only in that
+step, so a new `[LoggerMessage]` there would have been the defect.)
+
 (Remeasured 2026-12-05, task/air-log-sink-error-correlation `logs-cli`: **231**. `LogCommands`
 takes the 982-984 the sink's owner had reserved: 982 a Warning when `logs dump` could not read the
 bank, 983 a Warning when `logs prune` could not open or shed it, 984 one Information line per prune

@@ -528,7 +528,7 @@ flowchart LR
     end
     Activity --> Recorder["MetricsRecorder"]
     MT --> Recorder
-    Recorder -->|"TryEnqueue<br/>(drop + count past capacity)"| Buffer["MeasurementBuffer<br/>capped, default 1000"]
+    Recorder -->|"TryEnqueue<br/>(drop + count past capacity)"| Buffer["MeasurementBuffer<br/>capped, default 100 000"]
     Buffer -->|"DrainAll, fixed interval<br/>default 30s"| Flusher["MetricsFlusher<br/>(BackgroundService)"]
     Flusher -->|batch INSERT| Metrics[("metrics table")]
     Flusher -.->|"self-metrics (flush duration,<br/>batch size, drop count) —<br/>written directly, never enqueued"| Metrics
@@ -575,15 +575,16 @@ The dispatch series uses the tool's project id. Request duration uses `__self_me
 the middleware does not own a project id. Traces retain the ASP.NET Core request span when tracing
 is enabled.
 
-**Buffer pressure moves with phase count.** Search phase rows go from 6 to 10: each `query`
-call enqueues nine phase measurements (`search.adjustment` added, #483) plus `search.total`.
-An HTTP search call also records tool duration, `mcp.dispatch.delay_ms`, and
+**Buffer pressure moves with phase count, and the default answers it.** Search phase rows go from 6
+to 10: each `query` call enqueues nine phase measurements (`search.adjustment` added, #483) plus
+`search.total`. An HTTP search call also records tool duration, `mcp.dispatch.delay_ms`, and
 `mcp.request.duration_ms`, for 13 rows in total.
-Against `DefaultBufferCapacity` (1000, `MetricsConfigKeys.cs:8`) and the default 30 s flush
-(`DefaultFlushIntervalSeconds`, `MetricsConfigKeys.cs:18`), the searches-per-flush-window before
-the buffer starts dropping moves from roughly 142 to roughly 77. Not a risk at any realistic search
-rate — recorded here so a
-future `metrics.dropped` uptick has an explanation on hand rather than a fresh investigation.
+Against `DefaultBufferCapacity` (100 000, `MetricsConfigKeys.cs:8`) and the default 30 s flush
+(`DefaultFlushIntervalSeconds`, `MetricsConfigKeys.cs:15`), roughly 7,600 HTTP searches fit in one
+flush window before the buffer starts dropping — the drop counter measured 25,092 lost rows against
+the old 1,000 default, and at this size it is structurally zero. The leading pressure signal is now
+`metrics.buffer.fill`, the queue's live fill at drain time, with `metrics.abandoned` counting rows
+drained but never written (ADR-0156 (a)).
 
 > **Evidence:** `src/AiRaccoon.Infrastructure/Sqlite/MemorySchema.cs:332-353` (schema, in `Ddl` so
 > it reaches legacy banks), `src/AiRaccoon.Infrastructure/Metrics/MeasurementBuffer.cs`,
@@ -593,6 +594,91 @@ future `metrics.dropped` uptick has an explanation on hand rather than a fresh i
 > `src/AiRaccoon.Infrastructure/Metrics/MetricsReportService.cs`,
 > `src/AiRaccoon/Tools/PerformanceTools.cs`, `src/AiRaccoon/Tools/McpToolInventory.cs`,
 > `src/AiRaccoon.Core/Memory/SearchResults.cs` (`SearchTimings`)
+
+## The log sink
+
+`metrics` records how long a call took and nothing about whether it failed: its save-time tag
+allowlist is exactly `{"phase"}`, so a failure reached only the OTel Meter or `quiet.log`, which
+never rotates and cannot be queried. The log sink is the second half (ADR-0156): Warning and above
+persist in the bank, with the exception and the settings state that produced them, and join
+`metrics` on one key. See [Read back the bank's error log](../how-to/read-error-logs.md) for using
+it.
+
+```mermaid
+flowchart LR
+    subgraph App["Any caller — never blocks, never writes to the bank"]
+        Logger["ILogger (any category)"] --> Provider["BankLogLoggerProvider<br/>(IsEnabled vs LogLevelFloor)"]
+    end
+    Provider -->|"TryEnqueue<br/>(drop + count past capacity)"| LogBuffer["LogBuffer<br/>EventPump, capped: default 2 048,<br/>ceiling 16 384"]
+    LogBuffer -->|"DrainUpTo(2 000), every 30s,<br/>pass deadline 8s"| LogFlusher["LogFlusher<br/>(BackgroundService)"]
+    Settings[("settings")] -->|"logs.minimum-level.global<br/>once per pass"| LogFlusher
+    LogFlusher -->|"500-row chunks,<br/>one transaction each"| Entries[("log_entries")]
+    LogFlusher -->|"write-once per settings hash"| Snapshots[("log_settings_snapshots")]
+    LogFlusher -.->|"a lost pass: stderr +<br/>logs.dropped, never re-queued"| Stderr["stderr"]
+    Reaper["LogRetentionJob<br/>(BankMaintenanceHostedService)"] -->|"roll up, then DELETE,<br/>one transaction"| Aggregates[("log_aggregates")]
+    Entries -->|"14 days, or past the<br/>logs.max-rows ceiling"| Reaper
+    CliDump["logs dump<br/>(read-only)"] -.->|"entries + metrics rows<br/>sharing trace_id"| Entries
+    CliPrune["logs prune"] -->|"the same LogRetentionService"| Reaper
+```
+
+**One writer, and it cannot take the process down.** `LogFlusher` is the only component that writes
+log rows. It does not drain while the store is unavailable — a failing pass that has already
+drained consumes the entries and loses them, and the startup failures are the interesting ones —
+and every store failure is caught, counted (stderr, plus `logs.dropped` in the measurement buffer,
+never through the store that failed) and never re-queued, because a re-queue into a full pump is
+how a sink becomes a leak. A pass is bounded by 2,000 rows and 8 seconds: the row cap alone bounds
+count, not time, because four 500-row chunk transactions each waiting up to the 5 s busy timeout is
+20 s of worst case — long enough to overrun the 30 s interval it repeats on.
+
+**Warning and above only, bounded twice.** `log_entries.level` carries a `CHECK` on
+`Warning`/`Error`/`Critical` and the provider's `IsEnabled` is false below `LogLevelFloor`, so
+`Information` is unrepresentable rather than merely unused; the floor itself is
+`logs.minimum-level.global`, read once per pass. A log entry costs 2–6 KB, fifty times a
+measurement, so a volume bound that would be generous for metrics is not one here: the live table
+is bounded by a 14-day window **and** a hard row ceiling (`logs.max-rows.global`, default 50,000)
+enforced at admission and again by the reaper.
+
+**The roll-up happens before the delete, in one transaction.** `LogRetentionJob` runs
+`INSERT … SELECT … ON CONFLICT DO UPDATE SET count = count + excluded.count` and then `DELETE` on
+the same predicate, inside one transaction: a crash between them rolls both back, so a row is never
+deleted before it is summarised and a retry never double-counts. `log_aggregates` keeps one row per
+hour bucket × level × category × event id × exception type for 365 days and deliberately holds no
+stack text — it must stay bounded after the live row it summarises is gone. `event_id` and
+`exception_type` carry `0`/`''` sentinels so uniqueness is a plain table constraint and the
+`ON CONFLICT` can name the five columns directly.
+
+**`trace_id` is the join, stamped at record time.** `metrics.trace_id` and `log_entries.trace_id`
+are both `Activity.Current.TraceId.ToHexString()` captured when the row is **recorded**, not when it
+is saved — the tool activity is disposed by the time a failure propagates, so a save-time read would
+see the ambient parent or null. A single always-on `ActivityListener` on
+`AiRaccoon.MemoryToolsScope` returning `AllDataAndRecorded` keeps that activity non-null wherever the
+source exists; a null trace id stays legal for a line emitted with no ambient activity. `trace_id`
+is a column, never a `Tags` key, so the `{"phase"}` allowlist is not a back door, and it carries its
+own fail-closed shape gate (null, or exactly 32 lowercase hex).
+
+**The settings snapshot is derived, not hooked.** Six code paths write settings rows, so instead of
+a funnel the flush serialises the settings ordered by key, hashes them, and inserts the row only
+when that hash is absent (`ON CONFLICT(hash) DO NOTHING`, then a `SELECT` for the id — never
+`last_insert_rowid()`, which is stale on the conflict path). Every distinct settings state that ever
+produced a log row is therefore stored exactly once. Secret-valued rows are stored as
+`sha256:<hash of the value>` from one list (`SecretSettingsKeys.All`, which `doctor` reads too), and
+secret **values** are additionally scrubbed from `message` and `exception_text` on both the write and
+the print path, because a connection string can appear inside a `SqliteException` message.
+
+The three tables join `SyncService.MachineLocalTables` (ADR-0098), so logs and settings snapshots
+never leave the machine.
+
+> **Evidence:** `src/AiRaccoon.Infrastructure/Logging/LogFlusher.cs`,
+> `src/AiRaccoon.Infrastructure/Logging/LogBuffer.cs`,
+> `src/AiRaccoon.Infrastructure/Logging/LogLevelFloor.cs`,
+> `src/AiRaccoon.Infrastructure/Logging/SqliteLogStore.cs`,
+> `src/AiRaccoon.Infrastructure/Logging/LogRetentionService.cs`,
+> `src/AiRaccoon/Setup/Logging/BankLogLoggerProvider.cs`,
+> `src/AiRaccoon.Infrastructure/Sqlite/MemorySchema.cs` (`LogSinkTableDdl`, v25 ladder step),
+> `src/AiRaccoon.Infrastructure/Maintenance/MaintenanceJobs.cs` (`LogRetentionJob`),
+> `src/AiRaccoon/Setup/Cli/Commands/LogCommands.cs`,
+> `src/AiRaccoon.Infrastructure/Observability/SecretSettingsKeys.cs`,
+> `src/AiRaccoon.Core/Memory/LogConfigKeys.cs`
 
 ## Sync cycle
 
@@ -1042,6 +1128,8 @@ src/AiRaccoon.Infrastructure/   Adapters — Dapper over SQLite, sync, embedding
                             NoteChunkOrderRepairJob (once: puts source-citing notes' positions in text order),
                             ChunkBoundaryRepairJob (once: re-chunks rows an older chunker cut mid-word),
                             MetricsRetentionJob (purges `metrics` past its retention window),
+                            LogRetentionJob (rolls `log_entries` past its window and ceiling into
+                            `log_aggregates`, then deletes them, in one transaction),
                             ChunkIndexRepairJob, ReingestRepairJob (on-demand repair verbs),
                             PendingEmbedJob, CodeReindexJob (enqueue-only embed-drain signalers;
                             `HasWorkAsync` is the crash-recovery path, kept deliberately even though
@@ -1049,6 +1137,11 @@ src/AiRaccoon.Infrastructure/   Adapters — Dapper over SQLite, sync, embedding
   Metrics/                  MeasurementBuffer (thin adapter over EventPump<Measurement>, ADR-0091), MetricsFlusher (fixed-interval
                             BackgroundService), SqliteMetricsStore, MetricsRecorder,
                             MetricsReportService (window/bucket aggregation for get_engine_statistics)
+  Logging/                  LogFlusher (the only writer of log rows, ADR-0156), LogBuffer (the
+                            EventPump<LogEntry> adapter), LogLevelFloor (the bank sink's live floor),
+                            SqliteLogStore (chunked writes, the write-once settings snapshot, the value
+                            scrub), LogRetentionService (roll up then delete; shared by the reaper and
+                            `logs prune`)
   Encryption/               CliSecretManager + CliSecretTool (runs `bws` for the Bitwarden key source and `op` for the 1Password one, ADR-0132)
   Degradation/              SweepService
   Options/                  SyncOptions, InfrastructureOptions

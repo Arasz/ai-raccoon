@@ -13,6 +13,7 @@ AiRaccoon stores settings directly in the SQLite `memory.db` settings table. Env
 | Variable | Purpose | Default |
 |---|---|---|
 | `AIRACCOON_DB_PASSPHRASE` | Passphrase for page-level SQLite3MC encryption | `(unset - plaintext)` |
+| `AIRACCOON_LOG_LEVEL` | Floor for the quiet-mode file log when `--log-level` is absent (`trace`, `debug`, `information`, `warning`, `error`, `critical`) | `warning` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Endpoint for OTLP metrics and trace export | `(unset - disabled)` |
 
 ### Launch flags
@@ -23,6 +24,8 @@ AiRaccoon stores settings directly in the SQLite `memory.db` settings table. Env
 | `--data-root <path>` | Directory for `memory.db` and state | Any valid directory path | `~/.ai-raccoon` |
 | `--install-scope` | Scope partition for database storage | `user`, `project` | `user` |
 | `--port <n>` | HTTP listen port for serve mode | `1-65535` (`0` for random free port) | `7721` |
+| `--quiet` | Send the serve host's log to a file beside the bank instead of stdout/stderr | flag | off |
+| `--log-level <level>` | Floor for that file under `--quiet`, the console's floor otherwise | `trace`, `debug`, `information`, `warning`, `error`, `critical` | `warning` under `--quiet`; `AIRACCOON_LOG_LEVEL` when the flag is absent |
 
 Two `--transport` values were removed outright
 ([ADR-0104](../adr/0104-remove-the-stdio-full-server-mode.md)). On a bare launch,
@@ -395,7 +398,7 @@ off — these three settings only tune the writer, not whether it runs.
 
 | Setting | Key | Default |
 |---|---|---|
-| Buffer capacity | `metrics.buffer-capacity.global` | `1000` measurements |
+| Buffer capacity | `metrics.buffer-capacity.global` | `100000` measurements |
 | Flush interval | `metrics.flush-interval-seconds.global` | `30` seconds |
 | Hot-table retention | `metrics.retention-days.global` (best-effort — holding more is not a violation) | `28` days |
 
@@ -414,6 +417,30 @@ window on every maintenance pass. `buffer-capacity` and `retention` are bounded
 (`MetricsConfigKeys.MaxBufferCapacity`, `MaxRetentionDays`) — an unbounded buffer capacity is an
 allocation an operator could otherwise set arbitrarily large, and an unbounded retention window
 overflows the reaper's `DateTimeOffset.AddDays` arithmetic.
+
+The buffer holds 100,000 measurements by default and flushes every 30 seconds. At that size the
+drop counter is structurally zero; `metrics.buffer.fill` (the queue's live fill at drain time) and
+`metrics.abandoned` (rows drained but never written) are the pressure signals that replaced it.
+
+### Self-instrumentation (bank log)
+
+Controls the server's error-log sink — the three `log_*` tables that arrive at schema v25 (see
+[Read back the bank's error log](read-error-logs.md)). The floors are settings-table rows like
+every other family, and each is read on its own schedule:
+
+| Setting | Key | Default |
+|---|---|---|
+| Minimum level | `logs.minimum-level.global` (Warning, Error or Critical — `Information` is unrepresentable in this sink) | `Warning` |
+| Buffer capacity | `logs.buffer-capacity.global` (ceiling `16384`) | `2048` entries |
+| Flush interval | `logs.flush-interval-seconds.global` | `30` seconds |
+| Hard row ceiling | `logs.max-rows.global` (rows kept in `log_entries`; the 14-day window usually bites first) | `50000` rows |
+
+`LogFlusher` re-reads the minimum level and the flush interval once per pass, so both apply with no
+restart; it reads buffer capacity once at startup, like `MetricsFlusher` does; `LogRetentionService`
+reads the ceiling on every maintenance pass and again for `ai-raccoon logs prune`. There is no
+`settings logs` verb yet — every settings write goes through the server
+([ADR-0075](../adr/0075-only-the-server-writes-to-the-bank.md)) rather than the CLI — so absent a
+row, each key falls back to the default above.
 
 ---
 

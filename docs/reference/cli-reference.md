@@ -212,7 +212,7 @@ retired id exits 18 and writes nothing. An alias writes its winner's settings, a
 | `settings maintenance vacuum-interval {days}` | VACUUM + ANALYZE interval, default `7` |
 | `settings maintenance embed-rows-per-run {n}` | Embed drain rows per signal, both corpora, default `128`, range `64`–`4096`. Writes `maintenance.embed-rows-per-run.global`; [how-to](how-to/change-the-embed-rows-per-run.md) |
 | `settings maintenance list` (alias `show`) | Bank maintenance configuration |
-| `settings performance buffer-capacity {n}` | Measurement buffer capacity; takes effect on next restart |
+| `settings performance buffer-capacity {n}` | Measurement buffer capacity, default `100000`, max `1000000`; takes effect on next restart |
 | `settings performance flush-interval {seconds}` | Metrics flush interval; takes effect on next flush tick |
 | `settings performance retention {days}` | Hot metrics-table retention; takes effect on next maintenance pass |
 | `settings performance list` (alias `show`) | Metrics subsystem configuration |
