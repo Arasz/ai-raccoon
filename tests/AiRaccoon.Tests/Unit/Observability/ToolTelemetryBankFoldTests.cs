@@ -74,8 +74,9 @@ public sealed class ToolTelemetryBankFoldTests : IDisposable
     }
 
     [Theory]
-    [InlineData("{0199A1B2-0000-7000-8000-0000000000C1}", "0199a1b2-0000-7000-8000-0000000000c1")]
+    [InlineData("{0x0199a1b2,0x0000,0x7000,{0x80,0x00,0x00,0x00,0x00,0x00,0x00,0xc1}}", "0199a1b2-0000-7000-8000-0000000000c1")]
     [InlineData("unmapped-raw-id", "unmapped-raw-id")]
+    [InlineData("unmapped,raw,id", "unmapped,raw,id")]
     public async Task BankMeasurement_CanonicalizesGuidAndPreservesUnknownRawText(string input, string expected)
     {
         var recorder = new RecordingRecorder();

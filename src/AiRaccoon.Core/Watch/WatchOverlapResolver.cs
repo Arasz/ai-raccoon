@@ -123,8 +123,11 @@ public sealed class WatchOverlapResolver : IWatchOverlapResolver
             return new WatchOverlapDecision(WatchOverlapOutcome.Idempotent, exactMatch.Path, []);
         }
 
-        var combined = new List<WatchOverlapCandidate>(existing.Count + 1) { candidate };
-        combined.AddRange(existing);
+        List<WatchOverlapCandidate> combined =
+        [
+            with(existing.Count + 1), candidate,
+            .. existing
+        ];
         var pruned = SelectPruned(combined);
 
         var candidatePruned = pruned.FirstOrDefault(prunedWatch => IngestPath.PathComparer.Equals(prunedWatch.Path, candidate.Path));
