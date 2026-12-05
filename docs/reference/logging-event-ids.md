@@ -9,17 +9,18 @@ or `3` exists anywhere in the solution today.
 
 ## Status: measured, zero duplicates
 
-Measured directly against `src/` on this branch: **231** `[LoggerMessage]`-attributed
+Measured directly against `src/` on this branch: **232** `[LoggerMessage]`-attributed
 methods, every one carrying an explicit `EventId`, **zero duplicates**. The table below
 is that measurement, not a hand-maintained list — see "How this table is produced"
 below to reproduce it.
 
 (Remeasured 2026-12-05, task/air-log-sink-error-correlation `release-mechanics`, shipping as 2.11.0:
-**231**. The whole tree measured once more before the release: the count did not move, because every
+**232**. The whole tree measured once more before the release: 231 then 232, the last one a flush pass
+that threw and the loop swallowed it. The count moved for that line only, because every
 id the sink needs was already taken from the 975-984 block below. Docs and version only in that
 step, so a new `[LoggerMessage]` there would have been the defect.)
 
-(Remeasured 2026-12-05, task/air-log-sink-error-correlation `logs-cli`: **231**. `LogCommands`
+(Remeasured 2026-12-05, task/air-log-sink-error-correlation quality gate: **232**. `LogFlusher`'s block moved to 985-990 when 980-984 were taken by `LogRetentionJob` and `LogCommands`, and 990 is the new pass-failed line. Earlier, `logs-cli` measured 231: `LogCommands`
 takes the 982-984 the sink's owner had reserved: 982 a Warning when `logs dump` could not read the
 bank, 983 a Warning when `logs prune` could not open or shed it, 984 one Information line per prune
 pass with the live rows deleted, the rows they rolled up into and the expired aggregates pruned.
@@ -267,7 +268,7 @@ One block per source file that owns a `Log` class or equivalent:
 | 970-974 | `src/AiRaccoon.Infrastructure/Metrics/MetricsFlusher.cs` (WP3; moved from 962-964 and extended to 973-974 — the bounded shutdown-time final flush, review-fixes blocker 2 — freeing room the old block did not have: it sat wedged between SqliteMetricsStore's 961 and SqliteSearchQualityService's 965) |
 | 980-981 | `src/AiRaccoon.Infrastructure/Maintenance/MaintenanceJobs.cs` (added 2026-12-05, ADR-0156 (f): the sink's reaper, on the same job list as `MetricsRetentionJob` and calling the same `LogRetentionService` `logs prune` calls. 980 `Pruned` at Information, one line per pass: the live rows it deleted after rolling them into `log_aggregates`, the aggregate rows written and the expired aggregate rows pruned; 981 `CeilingEnforced` at Warning, `log_entries` held more rows than `logs.max-rows` and the oldest were rolled up and deleted in that pass, with the ceiling and the overflow. 982-984 were its owner's reservation until `logs-cli` took them) |
 | 982-984 | `src/AiRaccoon/Setup/Cli/Commands/LogCommands.cs` (added 2026-12-05, ADR-0156 consequences + ADR-0075 amendment: the log sink's CLI verbs. 982 `FailedToRead` at Warning, 983 `FailedToPrune` at Warning, 984 `Pruned` at Information — the pass's counts. `logs dump` only reads; `logs prune` is the second CLI writer and calls `LogRetentionService` rather than a second roll-up) |
-| 975-979 | `src/AiRaccoon.Infrastructure/Logging/LogFlusher.cs` (added 2026-12-05, ADR-0156: the bank log sink opens its block here. 975 is a flush that failed for a batch, with the row count it dropped and no retry; 976 the bank sink's minimum level, which could not be read, so the sink falls back to Warning; 977 a pass that found the store unavailable and left the pump untouched, at Debug because it repeats every interval while the bank is closed; 978 a settings read that fell back, the same shape as MetricsFlusher's 972; 979 a shutdown flush that failed outright) |
+| 985-990 | `src/AiRaccoon.Infrastructure/Logging/LogFlusher.cs` (added 2026-12-05, ADR-0156: the bank log sink's block, relocated from 975-979 when 980-984 were taken by the reaper and the CLI - a file's range is min..max, so a fresh id above a neighbour's block interleaves and `EventIdBlocks_DoNotInterleaveBetweenOwners` fails. 985 is a flush that failed for a batch, with the row count it dropped and no retry; 986 the bank sink's minimum level, which could not be read, so the sink falls back to Warning; 987 a pass that found the store unavailable and left the pump untouched, at Debug because it repeats every interval while the bank is closed; 988 a settings read that fell back, the same shape as MetricsFlusher's 972; 989 a shutdown flush that failed outright; 990 a flush pass that threw and the loop swallowed it, because an escaping exception stops the host) |
 | 964-965 | `src/AiRaccoon.Infrastructure/Sqlite/SqliteSearchQualityService.cs` (WP10, docs/plans/2026-08-15-performance-metrics-implementation.md: `RecordSearchSafeAsync`'s best-effort failure. 964 added 2026-09-14, fix/search-quality-busy-log: the write lost the lock to another writer (SQLITE_BUSY/LOCKED anywhere in the chain) now logs one friendly Warning with no exception — the same raw-exception noise class the tool path's 912 had; grew the block downward into the room `MetricsFlusher` vacated with its 962-964 move. 965 stays for the genuine failures and keeps the exception attached) |
 | 1000-1001 | *(retired 2026-09-22, task/psr-w3-p31)* — was `src/AiRaccoon/Setup/Cli/Commands/DoctorCommands.cs`'s key-resolution and bank-open failure logs (GH #357). Relocated to 1014-1016 to add the bank-is-not-a-database warning without extending into `EmbedDrainReporter` (1002-1013), which `EventIdBlocks_DoNotInterleaveBetweenOwners` forbids — the same convention as the 418/419 and 424/425 moves. Retired, never reused, same convention as 400/416/512/516 |
 | 1014-1016 | `src/AiRaccoon/Setup/Cli/Commands/DoctorCommands.cs` (relocated from 1000-1001 on 2026-09-22, task/psr-w3-p31: 1014 is `FailedToResolveKey` (ex-1000) and 1015 is `FailedToOpenBank` (ex-1001), both unchanged in behavior, only the id moved. 1016 is new — the bank exists but is not a SQLite database (SQLITE_NOTADB), the log half of F7's documented exit, `Bank.Corrupted` 32 since 1.45.0 (ADR-0107), 26 before) |

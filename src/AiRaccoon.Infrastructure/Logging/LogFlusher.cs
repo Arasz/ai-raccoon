@@ -272,26 +272,26 @@ public sealed partial class LogFlusher(
 
     private static partial class Log
     {
-        [LoggerMessage(EventId = 975, Level = LogLevel.Warning,
+        [LoggerMessage(EventId = 985, Level = LogLevel.Warning,
             Message = "Bank log flush failed for a batch of {Rows}; the rows are dropped, not retried")]
         public static partial void FlushFailed(ILogger logger, Exception exception, int rows);
 
-        [LoggerMessage(EventId = 976, Level = LogLevel.Warning,
+        [LoggerMessage(EventId = 986, Level = LogLevel.Warning,
             Message = "Bank log minimum level could not be read; the sink falls back to Warning")]
         public static partial void MinimumLevelReadFailed(ILogger logger, Exception exception);
 
-        [LoggerMessage(EventId = 977, Level = LogLevel.Debug,
+        [LoggerMessage(EventId = 987, Level = LogLevel.Debug,
             Message = "Bank log store is unavailable; the pass left the pump untouched")]
         public static partial void StoreUnavailable(ILogger logger);
 
-        [LoggerMessage(EventId = 978, Level = LogLevel.Warning,
+        [LoggerMessage(EventId = 988, Level = LogLevel.Warning,
             Message = "Bank log setting read failed; falling back to the default")]
         public static partial void SettingReadFailed(ILogger logger, Exception exception);
 
-        [LoggerMessage(EventId = 979, Level = LogLevel.Warning, Message = "Shutdown bank log flush failed")]
+        [LoggerMessage(EventId = 989, Level = LogLevel.Warning, Message = "Shutdown bank log flush failed")]
         public static partial void ShutdownFlushFailed(ILogger logger, Exception exception);
 
-        [LoggerMessage(EventId = 985, Level = LogLevel.Warning,
+        [LoggerMessage(EventId = 990, Level = LogLevel.Warning,
             Message = "Bank log flush pass failed unexpectedly; the sink's loop continues")]
         public static partial void PassFailed(ILogger logger, Exception exception);
     }
