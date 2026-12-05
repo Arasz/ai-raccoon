@@ -272,7 +272,7 @@ public sealed class LogFlusherTests
     }
 
     [RetryFact]
-    public async Task MinimumLevel_UnreadableSetting_FallsBackToWarningAndLogs976()
+    public async Task MinimumLevel_UnreadableSetting_FallsBackToWarningAndLogs986()
     {
         var floor = new LogLevelFloor { Level = LogLevel.Error };
         var logger = new FakeLogger<LogFlusher>();
@@ -284,7 +284,7 @@ public sealed class LogFlusherTests
         await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
 
         floor.Level.ShouldBe(LogLevel.Warning, "an unreadable floor is Warning — the sink's documented default");
-        logger.Collector.GetSnapshot().Count(r => r.Id.Id == 976).ShouldBe(1);
+        logger.Collector.GetSnapshot().Count(r => r.Id.Id == 986).ShouldBe(1);
     }
 
     /// <summary>
