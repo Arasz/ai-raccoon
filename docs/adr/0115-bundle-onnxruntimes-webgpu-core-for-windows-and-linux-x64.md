@@ -96,15 +96,6 @@ F13 (the node core's WebGPU run on CI run 36081136475, PR #748, and the `strings
 build info and per-RID Dawn content). `objdump -p` on the win-x64/arm64
 `onnxruntime.dll` (no static import of DirectML or DXC).
 
-## Amendment (2.11.1): ORT 1.31.1, no `dxil.dll`
-
-The core and the managed package move to 1.31.1. The `onnxruntime-node` 1.31.1 tarball has no `dxil.dll`, and its
-`onnxruntime.dll` no longer names that file (the 1.30.0 one did). Its `dxcompiler.dll` is 1.8.2502.8, and
-[DXC 1.8.2502](https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.8.2502) states that the validator
-binaries are no longer required for signed shaders. The Windows packs therefore ship `dxcompiler.dll` only. No run on a
-real Windows GPU has confirmed this. 1.32.0 waits: npm has no 1.32.0 package, and the NuGet 1.32.0 core for Windows and
-Linux x64 still has no WebGPU.
-
 ## Related decisions
 
 - [ADR-0112 — The WebGPU plugin off macOS, and an opt-in CUDA path](0112-webgpu-plugin-off-macos-and-opt-in-cuda.md):
