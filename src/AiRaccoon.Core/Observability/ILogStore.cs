@@ -18,6 +18,17 @@ public interface ILogStore
     /// </summary>
     Task<long> GetOrCreateSnapshotAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Persists a batch of log rows, stamping each one with the snapshot id it resolves.</summary>
-    Task SaveBatchAsync(IReadOnlyList<LogEntry> entries, CancellationToken cancellationToken = default);
+    /// <summary>
+    ///     Writes as much of <paramref name="entries" /> as it can, one committed chunk at a time, so
+    ///     a failure never costs the chunks that already committed.
+    /// </summary>
+    /// <returns>Rows committed — the prefix of the batch the save finished with — and the failure
+    /// that stopped it, null when the whole batch landed.</returns>
+    Task<LogSaveResult> SaveBatchAsync(IReadOnlyList<LogEntry> entries, CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+///     One save call's outcome, the shape <c>MetricsSaveResult</c> proved: a chunk that fails leaves the
+///     earlier chunks committed, so the caller drops only the unwritten remainder, never the batch.
+/// </summary>
+public readonly record struct LogSaveResult(int Committed, Exception? Failure);

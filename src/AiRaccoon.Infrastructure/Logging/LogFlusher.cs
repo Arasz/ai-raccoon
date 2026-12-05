@@ -145,15 +145,31 @@ public sealed partial class LogFlusher(
         try
         {
             var snapshotId = await store.GetOrCreateSnapshotAsync(passCts.Token);
-            await store.SaveBatchAsync([.. batch.Select(entry => entry with { SnapshotId = snapshotId })],
+            var save = await store.SaveBatchAsync([.. batch.Select(entry => entry with { SnapshotId = snapshotId })],
                 passCts.Token);
-            pass.Succeeded();
+            if (save.Failure is null)
+            {
+                pass.Succeeded();
+            }
+            else
+            {
+                // A chunk failure leaves the earlier chunks committed, so only the unwritten
+                // remainder is a loss. The rows are dropped, not re-queued: a re-queue into a full
+                // pump is how a sink becomes a leak.
+                var unwritten = batch.Count - save.Committed;
+                if (unwritten > 0)
+                {
+                    CountDropped(unwritten, save.Failure);
+                }
+
+                pass.Failed(save.Failure);
+            }
         }
         catch (Exception ex)
         {
-            // Every store failure — including the pass deadline firing mid-write — is caught and
-            // counted here. The rows are dropped, not re-queued: a re-queue into a full pump is how a
-            // sink becomes a leak.
+            // Anything thrown before the first chunk (the snapshot, the settings read, the connection)
+            // committed nothing, so the whole drained batch is the remainder. The pass deadline firing
+            // here is the same shape.
             CountDropped(batch.Count, ex);
             pass.Failed(ex);
         }

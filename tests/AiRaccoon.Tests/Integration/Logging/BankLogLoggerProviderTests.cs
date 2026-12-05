@@ -222,7 +222,8 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
 
         public Task<long> GetOrCreateSnapshotAsync(CancellationToken cancellationToken = default) => Task.FromResult(1L);
 
-        public Task SaveBatchAsync(IReadOnlyList<LogEntry> entries, CancellationToken cancellationToken = default) =>
+        public Task<LogSaveResult> SaveBatchAsync(IReadOnlyList<LogEntry> entries,
+            CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("writer boom");
     }
 

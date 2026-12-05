@@ -87,11 +87,12 @@ public sealed class SqliteLogStore(
             new CommandDefinition(SelectSnapshotIdSql, new { hash }, cancellationToken: cancellationToken));
     }
 
-    public async Task SaveBatchAsync(IReadOnlyList<LogEntry> entries, CancellationToken cancellationToken = default)
+    public async Task<LogSaveResult> SaveBatchAsync(IReadOnlyList<LogEntry> entries,
+        CancellationToken cancellationToken = default)
     {
         if (entries.Count == 0)
         {
-            return;
+            return new LogSaveResult(0, null);
         }
 
         var secretValues = await ReadSecretValuesAsync(cancellationToken);
@@ -109,21 +110,35 @@ public sealed class SqliteLogStore(
             new CommandDefinition(CountLiveRowsSql, cancellationToken: cancellationToken));
         var overflow = (int)Math.Max(0, liveRows + entries.Count - maxRows);
 
+        var committed = 0;
         for (var offset = 0; offset < entries.Count; offset += RowsPerChunk)
         {
             var chunk = entries.Skip(offset).Take(RowsPerChunk).ToList();
             var (sql, parameters) = BuildChunkStatement(chunk, secretValues);
-            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-            if (offset == 0 && overflow > 0)
+            try
             {
-                await connection.ExecuteAsync(new CommandDefinition(ShedOldestRowsSql, new { overflow }, transaction,
-                    cancellationToken: cancellationToken));
-            }
+                await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+                if (offset == 0 && overflow > 0)
+                {
+                    await connection.ExecuteAsync(new CommandDefinition(ShedOldestRowsSql, new { overflow }, transaction,
+                        cancellationToken: cancellationToken));
+                }
 
-            await connection.ExecuteAsync(new CommandDefinition(sql, parameters, transaction,
-                cancellationToken: cancellationToken));
-            await transaction.CommitAsync(cancellationToken);
+                await connection.ExecuteAsync(new CommandDefinition(sql, parameters, transaction,
+                    cancellationToken: cancellationToken));
+                await transaction.CommitAsync(cancellationToken);
+                committed += chunk.Count;
+            }
+            catch (Exception ex)
+            {
+                // The chunks before this one stay committed: the caller counts the unwritten remainder
+                // only. Retrying the whole batch would duplicate every row that already landed, and
+                // log_entries has no unique key to refuse them.
+                return new LogSaveResult(committed, ex);
+            }
         }
+
+        return new LogSaveResult(committed, null);
     }
 
     private async Task<IReadOnlyList<SettingRow>> ReadSettingsAsync(CancellationToken cancellationToken)

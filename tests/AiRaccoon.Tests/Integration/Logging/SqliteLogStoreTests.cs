@@ -309,6 +309,35 @@ public sealed class SqliteLogStoreTests : IDisposable
             "a batch that still fits sheds nothing — the ceiling must not delete below itself");
     }
 
+    /// <summary>
+    ///     One transaction per 500-row chunk is the point of the chunking: a failure on a later chunk
+    ///     must leave the rows that already committed in the table, and report them as committed so the
+    ///     flusher drops only the unwritten remainder. The third chunk carries a row the
+    ///     <c>level</c> CHECK refuses (Information is unrepresentable), which is a real write failure
+    ///     and needs no fault injection.
+    /// </summary>
+    [RetryFact]
+    public async Task SaveBatchAsync_FailingOnALaterChunk_ReportsTheCommittedPrefix()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var entries = Enumerable.Range(0, SqliteLogStore.RowsPerChunk * 2 + 1)
+            .Select(i => new LogEntry(FixedNow,
+                i == SqliteLogStore.RowsPerChunk * 2 ? "Information" : "Error",
+                900, "Test.Category", $"row-{i}", AppVersion: "1.0.0"))
+            .ToList();
+
+        var result = await _store.SaveBatchAsync(entries, ct);
+
+        result.Committed.ShouldBe(SqliteLogStore.RowsPerChunk * 2,
+            "the first two chunks committed before the third failed; they are not part of the loss");
+        result.Failure.ShouldNotBeNull();
+
+        await using var connection = await _factory.OpenBankAsync(ct);
+        (await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+                "SELECT COUNT(*) FROM log_entries", cancellationToken: ct))).ShouldBe(SqliteLogStore.RowsPerChunk * 2,
+            "a failed chunk rolls back only itself: the committed prefix is still stored");
+    }
+
     private async Task ExecuteAsync(CancellationToken ct, string sql, object? parameters = null)
     {
         await using var connection = await _factory.OpenBankAsync(ct);

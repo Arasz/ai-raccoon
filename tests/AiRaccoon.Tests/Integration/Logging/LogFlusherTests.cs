@@ -180,6 +180,29 @@ public sealed class LogFlusherTests
     }
 
     /// <summary>
+    ///     A save that fails on a later chunk leaves the earlier chunks committed. Counting the whole
+    ///     batch as dropped inflates the loss by every row the bank already holds — the same defect
+    ///     <c>MetricsSaveResult</c> exists to prevent on the metrics side.
+    /// </summary>
+    [RetryFact]
+    public async Task StoreFailureOnALaterChunk_CountsOnlyTheUnwrittenRemainder()
+    {
+        var buffer = BufferWith(3);
+        var store = new ScriptedLogStore { CommitsBeforeFailure = 2 };
+        var recorder = new RecordingMeasurementRecorder();
+        var stderr = new StringWriter();
+        var flusher = CreateFlusher(buffer, store, recorder: recorder, standardError: stderr);
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+
+        recorder.Recorded.ShouldHaveSingleItem();
+        recorder.Recorded[0].Name.ShouldBe(LogConfigKeys.DroppedMetricName);
+        recorder.Recorded[0].Value.ShouldBe(1,
+            "two of the three rows committed, so only the remainder is a loss");
+        stderr.ToString().ShouldContain("1");
+    }
+
+    /// <summary>
     ///     ADR-0156 (d): "StopAsync does one bounded final flush and counts what it abandoned". When the
     ///     store is unavailable that pass returns before draining, so every queued entry died with the
     ///     process unrecorded. The queue is counted where the store cannot swallow it: stderr and the
@@ -358,14 +381,18 @@ public sealed class LogFlusherTests
             return Task.FromResult(SnapshotId);
         }
 
-        public async Task SaveBatchAsync(IReadOnlyList<LogEntry> entries, CancellationToken cancellationToken = default)
+        /// <summary>When set, this many rows commit before the save fails — a failure on a later chunk.</summary>
+        public int? CommitsBeforeFailure { get; init; }
+
+        public async Task<LogSaveResult> SaveBatchAsync(IReadOnlyList<LogEntry> entries,
+            CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             BatchSaveCalls++;
             if (HangSaves)
             {
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-                return;
+                return new LogSaveResult(0, null);
             }
 
             if (FailSaves)
@@ -373,7 +400,14 @@ public sealed class LogFlusherTests
                 throw new InvalidOperationException("writer boom");
             }
 
+            if (CommitsBeforeFailure is { } committed)
+            {
+                Saved.AddRange(entries.Take(committed));
+                return new LogSaveResult(committed, new InvalidOperationException("chunk boom"));
+            }
+
             Saved.AddRange(entries);
+            return new LogSaveResult(entries.Count, null);
         }
     }
 
