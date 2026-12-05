@@ -7,7 +7,7 @@ namespace AiRaccoon.Tests.Unit.Metrics;
 
 /// <summary>
 ///     Metrics settings keys pin the settings-table contract the writer and reaper read: buffer
-///     capacity (default 1000), flush interval (default 30s), hot-table retention (default 28
+///     capacity (default 100,000), flush interval (default 30s), hot-table retention (default 28
 ///     days); bad values fall back to the defaults, never throw. Shape copied from
 ///     <see cref="BankMaintenanceConfigKeys" /> (BankMaintenanceConfigKeysTests is the twin).
 /// </summary>
@@ -24,11 +24,26 @@ public sealed class MetricsConfigKeysTests
     }
 
     [Fact]
-    public void Defaults_Are1000Buffer_30SecondFlush_28DayRetention()
+    public void Defaults_Are100_000Buffer_30SecondFlush_28DayRetention()
     {
-        MetricsConfigKeys.DefaultBufferCapacity.ShouldBe(1000);
+        MetricsConfigKeys.DefaultBufferCapacity.ShouldBe(100_000);
         MetricsConfigKeys.DefaultFlushIntervalSeconds.ShouldBe(30);
         MetricsConfigKeys.DefaultRetentionDays.ShouldBe(28);
+        MetricsConfigKeys.DefaultBufferCapacity.ShouldBeLessThan(MetricsConfigKeys.MaxBufferCapacity,
+            "the default must stay inside the ceiling the CLI enforces and the pump's fixed channel was built at");
+    }
+
+    /// <summary>
+    ///     ADR-0156 (a) amendment A2: at a 100,000-point buffer the drop counter is structurally zero, so
+    ///     the live fill gauge and the abandoned-row counter are the pressure signals the flusher writes.
+    /// </summary>
+    [Fact]
+    public void SelfMetricNames_CoverThePressureAndAbandonmentSignals()
+    {
+        MetricsConfigKeys.BufferFillMetricName.ShouldBe("metrics.buffer.fill");
+        MetricsConfigKeys.AbandonedMetricName.ShouldBe("metrics.abandoned");
+        MetricsConfigKeys.SelfMetricNames.ShouldContain(MetricsConfigKeys.BufferFillMetricName);
+        MetricsConfigKeys.SelfMetricNames.ShouldContain(MetricsConfigKeys.AbandonedMetricName);
     }
 
     [Theory]

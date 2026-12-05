@@ -1,3 +1,4 @@
+using System.Globalization;
 using AiRaccoon.Core.Metrics;
 using AiRaccoon.Infrastructure.Metrics;
 using AiRaccoon.Infrastructure.Sqlite;
@@ -39,6 +40,36 @@ public sealed class SqliteMetricsStoreTests : IDisposable
     {
         await using var connection = await _factory.OpenBankAsync(TestContext.Current.CancellationToken);
         return await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM metrics");
+    }
+
+    private async Task<int> CountDistinctValuesAsync()
+    {
+        await using var connection = await _factory.OpenBankAsync(TestContext.Current.CancellationToken);
+        return await connection.ExecuteScalarAsync<int>("SELECT COUNT(DISTINCT value) FROM metrics");
+    }
+
+    /// <summary>
+    ///     Installs a BEFORE INSERT trigger that aborts on one sentinel value, standing in for a
+    ///     transient write failure in the middle of a batch. SQLite's RAISE only maps to
+    ///     SQLITE_CONSTRAINT, never SQLITE_BUSY, but the property under test is the same one a BUSY
+    ///     exercises: the chunk is the retry unit, so an aborted chunk never re-inserts an
+    ///     already-committed one.
+    /// </summary>
+    private async Task InstallChunkFailureTriggerAsync(double failingValue)
+    {
+        await using var connection = await _factory.OpenBankAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(
+            $"""
+             CREATE TRIGGER metrics_chunk_failure BEFORE INSERT ON metrics
+             WHEN NEW.value = {failingValue.ToString(CultureInfo.InvariantCulture)}
+             BEGIN SELECT RAISE(ABORT, 'injected chunk failure'); END;
+             """);
+    }
+
+    private async Task DropChunkFailureTriggerAsync()
+    {
+        await using var connection = await _factory.OpenBankAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync("DROP TRIGGER metrics_chunk_failure");
     }
 
     private static readonly string ValidQueryHash = new('a', 64);
@@ -221,5 +252,152 @@ public sealed class SqliteMetricsStoreTests : IDisposable
         await _store.SaveBatchAsync([clean, dirty], TestContext.Current.CancellationToken);
 
         (await CountRowsAsync()).ShouldBe(1, "the batch is not all-or-nothing; only the offending row drops");
+    }
+
+    /// <summary>
+    ///     ADR-0156 (a): 100,000 rows must cost one statement per 500-row chunk, not one per row, and
+    ///     must still store every row. Both halves are asserted in one test so an implementation that
+    ///     inserts nothing cannot pass the statement count.
+    /// </summary>
+    [RetryFact]
+    public async Task SaveBatchAsync_Of100k_IssuesAtMostOneStatementPerChunk()
+    {
+        const int rows = 100_000;
+        var batch = Enumerable.Range(0, rows)
+            .Select(i => new Measurement("bulk.metric", MeasurementKind.Counter, i, "count", FixedNow))
+            .ToList();
+
+        await _store.SaveBatchAsync(batch, TestContext.Current.CancellationToken);
+
+        var chunkCount = (rows + SqliteMetricsStore.RowsPerChunk - 1) / SqliteMetricsStore.RowsPerChunk;
+        _store.StatementsIssued.ShouldBeLessThanOrEqualTo(chunkCount,
+            $"{rows} rows at {SqliteMetricsStore.RowsPerChunk} rows/statement must issue at most {chunkCount} statements");
+
+        await using var connection = await _factory.OpenBankAsync(TestContext.Current.CancellationToken);
+        (await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM metrics")).ShouldBe(rows);
+        (await CountDistinctValuesAsync()).ShouldBe(rows,
+            "every row must be really stored; a statement count alone would let an insert-nothing implementation pass");
+    }
+
+    /// <summary>
+    ///     ADR-0156 (a) non-negotiable: one chunk binds RowsPerChunk × ParametersPerRow parameters, and
+    ///     that product must fit the pinned build's own SQLITE_MAX_VARIABLE_NUMBER. The limit is read
+    ///     from SQLite, never assumed.
+    /// </summary>
+    [RetryFact]
+    public async Task ChunkStatement_BindsFewerParametersThanSqliteAllows()
+    {
+        SqliteMetricsStore.RowsPerChunk.ShouldBe(500, "ADR-0156 (a) names 500 rows per statement");
+
+        await using var connection = await _factory.OpenBankAsync(TestContext.Current.CancellationToken);
+        var maxVariableNumber = SQLitePCL.raw.sqlite3_limit(connection.Handle!,
+            SQLitePCL.raw.SQLITE_LIMIT_VARIABLE_NUMBER, -1);
+
+        maxVariableNumber.ShouldBeGreaterThan(0, "the pinned SQLite build must report its variable limit");
+        (SqliteMetricsStore.RowsPerChunk * SqliteMetricsStore.ParametersPerRow)
+            .ShouldBeLessThanOrEqualTo(maxVariableNumber,
+                $"one chunk binds {SqliteMetricsStore.RowsPerChunk} x {SqliteMetricsStore.ParametersPerRow} parameters");
+    }
+
+    /// <summary>
+    ///     The defect ADR-0156 (a) removes: a write that fails in a middle chunk leaves the committed
+    ///     prefix and never duplicates it on the retry — the retry unit is the failed chunk, not the batch.
+    /// </summary>
+    [RetryFact]
+    public async Task SaveBatchAsync_BusyInChunkN_TimesOutWithNoDuplicateRows()
+    {
+        const int chunkCount = 5;
+        const int rows = chunkCount * SqliteMetricsStore.RowsPerChunk;
+        var failingValue = (double)(2 * SqliteMetricsStore.RowsPerChunk);
+        await InstallChunkFailureTriggerAsync(failingValue);
+
+        var batch = Enumerable.Range(0, rows)
+            .Select(i => new Measurement("chunked.metric", MeasurementKind.Counter, i, "count", FixedNow))
+            .ToList();
+
+        var result = await _store.SaveBatchAsync(batch, TestContext.Current.CancellationToken);
+
+        result.Failure.ShouldNotBeNull("a chunk that fails must report the failure, not report success");
+        result.Committed.ShouldBe(2 * SqliteMetricsStore.RowsPerChunk,
+            "the two chunks before the failing one are committed");
+        (await CountRowsAsync()).ShouldBe(result.Committed);
+        (await CountDistinctValuesAsync()).ShouldBe(result.Committed,
+            "no row may appear twice: the failed chunk must not re-insert a committed chunk");
+
+        await DropChunkFailureTriggerAsync();
+        var retry = await _store.SaveBatchAsync(batch.Skip(result.Committed).ToList(),
+            TestContext.Current.CancellationToken);
+
+        retry.Failure.ShouldBeNull();
+        (await CountRowsAsync()).ShouldBe(rows);
+        (await CountDistinctValuesAsync()).ShouldBe(rows,
+            "retrying only the uncommitted remainder must not duplicate the committed prefix");
+    }
+
+    /// <summary>ADR-0156 (a): a permanent failure after chunk N keeps chunks 0..N-1 and loses nothing else.</summary>
+    [RetryFact]
+    public async Task SaveBatchAsync_ChunkFailure_KeepsEarlierChunks()
+    {
+        const int chunkCount = 10;
+        const int rows = chunkCount * SqliteMetricsStore.RowsPerChunk;
+        var failingValue = (double)(9 * SqliteMetricsStore.RowsPerChunk);
+        await InstallChunkFailureTriggerAsync(failingValue);
+
+        var batch = Enumerable.Range(0, rows)
+            .Select(i => new Measurement("chunked.metric", MeasurementKind.Counter, i, "count", FixedNow))
+            .ToList();
+
+        var result = await _store.SaveBatchAsync(batch, TestContext.Current.CancellationToken);
+
+        result.Failure.ShouldNotBeNull();
+        result.Committed.ShouldBe(9 * SqliteMetricsStore.RowsPerChunk);
+        _store.StatementsIssued.ShouldBe(10,
+            "one statement per attempt: nine committed chunks and the tenth, the one that failed");
+        (await CountRowsAsync()).ShouldBe(9 * SqliteMetricsStore.RowsPerChunk);
+
+        await using var connection = await _factory.OpenBankAsync(TestContext.Current.CancellationToken);
+        var lostTail = await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM metrics WHERE value >= @FailingValue", new { FailingValue = failingValue });
+        lostTail.ShouldBe(0, "the failing chunk and everything after it are absent, not half-written");
+    }
+
+    /// <summary>ADR-0156 (e): trace_id carries its own fail-closed shape gate, exactly like query text.</summary>
+    [RetryFact]
+    public async Task SaveBatchAsync_MeasurementCarryingQueryTextInTraceId_IsRejected()
+    {
+        var measurement = new Measurement("search.fts", MeasurementKind.Histogram, 1, "ms", FixedNow,
+            TraceId: "how do I rotate the prod DB password");
+
+        await _store.SaveBatchAsync([measurement], TestContext.Current.CancellationToken);
+
+        (await CountRowsAsync()).ShouldBe(0, "a trace_id that is not 32 lowercase hex must be rejected like query text");
+    }
+
+    [RetryTheory]
+    [InlineData("0123456789ABCDEF0123456789ABCDEF")]
+    [InlineData("0123456789abcdef")]
+    [InlineData("0123456789abcdef0123456789abcdeZ")]
+    public async Task SaveBatchAsync_TraceId_WithTheWrongShape_IsRejected(string traceId)
+    {
+        var measurement = new Measurement("search.fts", MeasurementKind.Histogram, 1, "ms", FixedNow, TraceId: traceId);
+
+        await _store.SaveBatchAsync([measurement], TestContext.Current.CancellationToken);
+
+        (await CountRowsAsync()).ShouldBe(0);
+    }
+
+    /// <summary>ADR-0156 (e): a correctly shaped trace id is stored as its own column, not as a Tags key.</summary>
+    [RetryFact]
+    public async Task SaveBatchAsync_WithARealTraceId_IsStored()
+    {
+        const string traceId = "0123456789abcdef0123456789abcdef";
+        var measurement = new Measurement("search.fts", MeasurementKind.Histogram, 1, "ms", FixedNow, TraceId: traceId);
+
+        await _store.SaveBatchAsync([measurement], TestContext.Current.CancellationToken);
+
+        await using var connection = await _factory.OpenBankAsync(TestContext.Current.CancellationToken);
+        (await connection.ExecuteScalarAsync<string>("SELECT trace_id FROM metrics")).ShouldBe(traceId);
+        (await connection.ExecuteScalarAsync<string>("SELECT tags FROM metrics")).ShouldBeNull(
+            "trace_id is a column, never a Tags key");
     }
 }

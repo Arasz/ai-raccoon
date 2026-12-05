@@ -36,8 +36,10 @@ public sealed class MetricsFlusherTelemetryTests
     {
         public bool ThrowOnSave { get; init; }
 
-        public Task SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default) =>
-            ThrowOnSave ? throw new InvalidOperationException("writer boom") : Task.CompletedTask;
+        public Task<MetricsSaveResult> SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default) =>
+            ThrowOnSave
+                ? throw new InvalidOperationException("writer boom")
+                : Task.FromResult(new MetricsSaveResult(measurements.Count, null));
     }
 
     [Fact]

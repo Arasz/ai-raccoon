@@ -39,6 +39,8 @@ public sealed class EventPump<T> : IEventPump<T>
 
     public long CoalescedCount => Interlocked.Read(ref _coalesced);
 
+    public long QueuedCount => Interlocked.Read(ref _queued);
+
     public bool TryEnqueue(T item)
     {
         if (_coalesce && !TryClaimCoalesceKey(item))

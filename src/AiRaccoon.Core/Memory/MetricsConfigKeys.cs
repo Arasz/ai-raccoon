@@ -5,7 +5,7 @@ public static class MetricsConfigKeys
 {
     public const string BufferCapacityGlobal = "metrics.buffer-capacity.global";
 
-    public const int DefaultBufferCapacity = 1000;
+    public const int DefaultBufferCapacity = 100_000;
 
     /// <summary>Ceiling the CLI enforces on write: buffer capacity is otherwise an allocation an operator could set arbitrarily large.</summary>
     public const int MaxBufferCapacity = 1_000_000;
@@ -87,9 +87,19 @@ public static class MetricsConfigKeys
     /// <summary>Tokens a search query exceeded the embedding window by, per truncated query (EventId 426 recorded as a measurement).</summary>
     public const string QueryTruncatedTokensMetricName = $"{SearchQueryMetricPrefix}truncated_tokens";
 
-    /// <summary>The measurement names MetricsFlusher writes directly to the store on every flush pass.</summary>
+    /// <summary>
+    ///     The queue's live fill at drain time, in points. At a 100,000-point buffer the drop
+    ///     counter is structurally zero, so this gauge is the leading pressure signal (ADR-0156 (a),
+    ///     amendment A2).
+    /// </summary>
+    public const string BufferFillMetricName = "metrics.buffer.fill";
+
+    /// <summary>Rows drained but never written, cumulative — the record a failed pass leaves (ADR-0156 (a)/(d)).</summary>
+    public const string AbandonedMetricName = "metrics.abandoned";
+
+    /// <summary>The measurement names MetricsFlusher writes directly to the store on every non-empty flush pass.</summary>
     public static readonly IReadOnlyList<string> SelfMetricNames =
-        ["metrics.flush.duration_ms", "metrics.flush.batch_size", "metrics.dropped"];
+        ["metrics.flush.duration_ms", "metrics.flush.batch_size", "metrics.dropped", BufferFillMetricName, AbandonedMetricName];
 
     /// <summary>
     ///     Every internal-series prefix MetricsReportService's discovery and the internal recorders'
