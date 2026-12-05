@@ -41,6 +41,9 @@ public static class LogConfigKeys
     /// </summary>
     public const int MaxLiveRows = 50_000;
 
+    /// <summary>The ceiling as an operator can move it; absent or unreadable resolves to <see cref="MaxLiveRows" />.</summary>
+    public const string MaxRowsGlobal = "logs.max-rows.global";
+
     /// <summary>Rows one flush pass may take from the pump, so a storm cannot become one unbounded write.</summary>
     public const int PassRowCap = 2_000;
 
@@ -65,4 +68,8 @@ public static class LogConfigKeys
 
     public static int ParseFlushIntervalSeconds(string? value) =>
         int.TryParse(value, out var seconds) && seconds > 0 ? seconds : DefaultFlushIntervalSeconds;
+
+    /// <summary>The configured ceiling, or <see cref="MaxLiveRows" /> when it is absent, blank or not a positive count.</summary>
+    public static int ParseMaxLiveRows(string? value) =>
+        int.TryParse(value, out var rows) && rows > 0 ? rows : MaxLiveRows;
 }

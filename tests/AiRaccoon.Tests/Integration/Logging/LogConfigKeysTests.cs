@@ -53,6 +53,18 @@ public sealed class LogConfigKeysTests
     }
 
     [Fact]
+    public void MaxRows_NamesTheSettingTheReaperReadsAndFallsBackToTheCeiling()
+    {
+        LogConfigKeys.MaxRowsGlobal.ShouldBe("logs.max-rows.global");
+        LogConfigKeys.ParseMaxLiveRows(null).ShouldBe(LogConfigKeys.MaxLiveRows);
+        LogConfigKeys.ParseMaxLiveRows("  ").ShouldBe(LogConfigKeys.MaxLiveRows);
+        LogConfigKeys.ParseMaxLiveRows("not-a-number").ShouldBe(LogConfigKeys.MaxLiveRows);
+        LogConfigKeys.ParseMaxLiveRows("0").ShouldBe(LogConfigKeys.MaxLiveRows);
+        LogConfigKeys.ParseMaxLiveRows("-5").ShouldBe(LogConfigKeys.MaxLiveRows);
+        LogConfigKeys.ParseMaxLiveRows("1000").ShouldBe(1_000);
+    }
+
+    [Fact]
     public void TheSinksOwnLossCounter_HasOneName()
     {
         LogConfigKeys.DroppedMetricName.ShouldBe("logs.dropped");

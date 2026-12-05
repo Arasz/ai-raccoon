@@ -3,9 +3,11 @@ using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Ingestion;
+using AiRaccoon.Infrastructure.Logging;
 using AiRaccoon.Infrastructure.Sqlite;
 using Dapper;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 
 namespace AiRaccoon.Infrastructure.Maintenance;
 
@@ -25,6 +27,12 @@ public static class MaintenanceJobDefaults
     ///     reap different tables for different reasons and each may move on its own.
     /// </summary>
     public static readonly TimeSpan MetricsRetentionInterval = TimeSpan.FromHours(2);
+
+    /// <summary>
+    ///     How often the log reaper runs. Same starting value as the metrics reaper and independent of
+    ///     it: `log_entries` holds 2-6 KB per row, so its ceiling and its window may move on their own.
+    /// </summary>
+    public static readonly TimeSpan LogRetentionInterval = TimeSpan.FromHours(2);
 }
 
 /// <summary>
@@ -163,5 +171,48 @@ public sealed class MetricsRetentionJob(TimeProvider timeProvider) : IMaintenanc
     {
         var raw = await connection.ReadSettingAsync(MetricsConfigKeys.RetentionDaysGlobal, cancellationToken);
         return MetricsConfigKeys.ParseRetentionDays(raw);
+    }
+}
+
+/// <summary>
+///     Bounds the bank's log sink (ADR-0156 (c) and (f)) on the job list: rows past the 14-day live
+///     window are rolled up into `log_aggregates` and then deleted, in that order and in one
+///     transaction, and a live table past `logs.max-rows` sheds its oldest rows the same way so a
+///     failure storm cannot fill the bank inside the window. The pass itself lives in
+///     <see cref="LogRetentionService" />, which `logs prune` calls too.
+/// </summary>
+public sealed partial class LogRetentionJob(TimeProvider timeProvider, ILogger<LogRetentionJob> logger) : IMaintenanceJob
+{
+    public const string JobName = "log-retention";
+
+    public string Name => JobName;
+
+    public string DisplayName => "roll up and delete log rows past their windows";
+
+    public TimeSpan? Interval => MaintenanceJobDefaults.LogRetentionInterval;
+
+    public async ValueTask<bool> RunAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        var report = await new LogRetentionService(timeProvider).PruneAsync(connection, cancellationToken);
+        Log.Pruned(logger, report.LiveRowsDeleted, report.AggregateRowsWritten, report.AggregatesPruned);
+        if (report.OverflowRows > 0)
+        {
+            Log.CeilingEnforced(logger, report.LiveRowsDeleted, report.MaxRows, report.OverflowRows);
+        }
+
+        // A reaper only deletes; it never leaves a row needing an embedding.
+        return false;
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 980, Level = LogLevel.Information,
+            Message = "Log retention rolled {LiveRows} live rows into {AggregateRows} aggregate rows and pruned {PrunedAggregates} expired aggregate rows")]
+        public static partial void Pruned(ILogger logger, int liveRows, int aggregateRows, int prunedAggregates);
+
+        [LoggerMessage(EventId = 981, Level = LogLevel.Warning,
+            Message = "log_entries held {LiveRows} rows, over its {MaxRows}-row ceiling: the {Overflow} oldest were rolled up and deleted")]
+        public static partial void CeilingEnforced(ILogger logger, int liveRows, int maxRows, int overflow);
     }
 }
