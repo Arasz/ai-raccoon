@@ -3,10 +3,10 @@ using AiRaccoon.Access;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Memory.Fusion;
 using AiRaccoon.Core.Memory.QueryGuard;
+using AiRaccoon.Setup;
 using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
-using ModelContextProtocol;
 using Shouldly;
 using Xunit;
 
@@ -91,7 +91,7 @@ public sealed class MemorySearchAbsoluteRelevanceTests
 
         envelope.Data!.Results.Count.ShouldBe(2, "a genuine match is kept whole");
         // A genuine match returns unmarked results.
-        JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions).ShouldNotContain("unranked");
+        JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value).ShouldNotContain("unranked");
     }
 
     /// <summary>
@@ -123,7 +123,7 @@ public sealed class MemorySearchAbsoluteRelevanceTests
 
         envelope.Data!.Results.Count.ShouldBe(4, "rows without an absolute signal are kept, not dropped");
         // A flat-margin single-leg response is explicitly marked unranked.
-        JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions).ShouldContain("\"unranked\"");
+        JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value).ShouldContain("\"unranked\"");
     }
 
     /// <summary>
@@ -150,7 +150,7 @@ public sealed class MemorySearchAbsoluteRelevanceTests
 
         envelope.Data!.Results.Count.ShouldBe(2);
         // A decisive single-leg hit is ranked evidence, not a bad lot.
-        JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions).ShouldNotContain("unranked");
+        JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value).ShouldNotContain("unranked");
     }
 
     /// <summary>
@@ -178,7 +178,7 @@ public sealed class MemorySearchAbsoluteRelevanceTests
 
         envelope.Data!.Results.Count.ShouldBe(2, "the absolute-backed row is kept and the signal-less sibling with it");
         // One absolute-backed hit means the ranking has absolute backing.
-        JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions).ShouldNotContain("unranked");
+        JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value).ShouldNotContain("unranked");
     }
 
     /// <summary>
@@ -210,7 +210,7 @@ public sealed class MemorySearchAbsoluteRelevanceTests
         envelope.Data!.Results.Count.ShouldBe(4,
             "minRelativeScore=0 is documented full recall — the absolute floor must not silently shorten it");
         // Full recall keeps the rows but still says the ranking is not relevance.
-        JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions).ShouldContain("\"unranked\"");
+        JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value).ShouldContain("\"unranked\"");
     }
 
     /// <summary>
@@ -266,7 +266,7 @@ public sealed class MemorySearchAbsoluteRelevanceTests
             sessionId: "sess-test", cancellationToken: TestContext.Current.CancellationToken);
 
         envelope.Data!.Results.Count.ShouldBe(2);
-        JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions).ShouldNotContain("unranked");
+        JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value).ShouldNotContain("unranked");
     }
 
     /// <summary>ADR-0108: the floor belongs to the engine that produced the cosines — granite scores

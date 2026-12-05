@@ -11,6 +11,7 @@ What's new list.
 
 Newest first; add each release's line in the same PR that adds its file.
 
+- [2.11.2 — ModelContextProtocol 2.4.1; wire shape unchanged](2.11.2-mcp-sdk-2.4.1.md)
 - [2.11.1 — dependency updates; System.CommandLine 3.0.0; ONNX Runtime and Tokenizers held](2.11.1-dependency-updates.md)
 - [2.11.0 — the bank keeps its error log, joined to the metrics of the failing call on one trace id](2.11.0-error-log-sink-and-correlation.md)
 - [2.10.4 — an idle watch reads Healthy after a restart, a notebook with a lone surrogate is indexed](2.10.4-idle-watch-healthy-notebook-surrogate.md)
