@@ -37,7 +37,7 @@ DROP, not DELETE. Telemetry has no FTS or vec0 shadow tables and no
 triggers. DELETE would leave two empty tables plus four indexes in every
 pushed snapshot, and empty-but-present tables still claim something false
 about what synced. DROP removes the tables and sheds their indexes
-(`idx_sq_project_time`, the three `idx_metrics_*`) in one move, and the
+(`idx_sq_project_time`, the `idx_metrics_*` family) in one move, and the
 existing `application_id = 0` reset makes a restored snapshot recreate both
 tables through the ordinary digest-DDL path on its next `EnsureAsync`. The
 gate is table absence, checked in `sqlite_master` including index remnants.

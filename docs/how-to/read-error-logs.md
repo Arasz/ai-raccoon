@@ -53,7 +53,9 @@ and never re-queues a failed batch. What it loses is counted, never silent: `log
 ## `logs dump`
 
 Read-only, always: it opens the bank read-only, never runs a migration, and stamps no schema
-version. On a bank below v25 it names the remedy instead of a raw `no such table` (exit 34).
+version. On a bank whose stored version is below v25 it names the remedy instead of a raw
+`no such table` (exit 34) — the version, not the presence of `log_entries`, because a degraded open
+can create the tables and still skip the v25 rung.
 
 ```bash
 ai-raccoon logs dump                                  # the last 100 entries
