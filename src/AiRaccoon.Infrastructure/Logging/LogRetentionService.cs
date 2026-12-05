@@ -80,6 +80,14 @@ public sealed class LogRetentionService(TimeProvider timeProvider)
         TestOnlyBetweenRollupAndDeleteAsync = new();
 
     /// <summary>
+    ///     Attempts, at most, of one prune. The pass reads <c>overflow</c> inside a deferred
+    ///     transaction, so a second pruner that commits in that window leaves this one's snapshot
+    ///     stale and SQLite answers SQLITE_BUSY_SNAPSHOT on the first write — the loser rolls back and
+    ///     re-reads, and one immediate retry is enough for that. Anything else is a real failure.
+    /// </summary>
+    private const int MaxAttempts = 2;
+
+    /// <summary>
     ///     One retention pass, and the entry point <c>logs prune</c> calls. Reads the ceiling from
     ///     <c>logs.max-rows</c>; the two windows are <see cref="LogConfigKeys.LiveRetentionDays" /> and
     ///     <see cref="LogConfigKeys.AggregateRetentionDays" />.
@@ -89,6 +97,24 @@ public sealed class LogRetentionService(TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(connection);
 
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await PruneOnceAsync(connection, cancellationToken);
+            }
+            catch (Exception ex) when (ex.IsBankBusy() && attempt < MaxAttempts)
+            {
+                // Another pruner won the race between this pass's read and its first write.
+                // The transaction rolled back with the exception, so the retry starts from a
+                // fresh snapshot and counts the same rows exactly once.
+            }
+        }
+    }
+
+    private async Task<LogRetentionReport> PruneOnceAsync(SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
         var maxRows = LogConfigKeys.ParseMaxLiveRows(
             await connection.ReadSettingAsync(LogConfigKeys.MaxRowsGlobal, cancellationToken));
         var now = timeProvider.GetUtcNow().ToUnixTimeSeconds();
