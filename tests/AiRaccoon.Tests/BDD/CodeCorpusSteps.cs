@@ -9,13 +9,13 @@ using AiRaccoon.Infrastructure.Ingestion;
 using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Sync;
 using AiRaccoon.Infrastructure.Watch;
+using AiRaccoon.Setup;
 using AiRaccoon.Setup.Cli.Commands;
 using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tools;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
-using ModelContextProtocol;
 using Reqnroll;
 using Shouldly;
 
@@ -97,7 +97,7 @@ public sealed class CodeCorpusSteps(ScenarioContext scenarioContext)
             _lastSearchEnvelope = entryType is null
                 ? await Ctx.MemoryTools.Search(projectId, query, sessionId: sessionId)
                 : await Ctx.MemoryTools.Search(projectId, query, sessionId: sessionId, scope: scope ?? "all", entryType: entryType);
-            _lastSearchJson = JsonSerializer.SerializeToNode(_lastSearchEnvelope, McpJsonUtilities.DefaultOptions)!
+            _lastSearchJson = JsonSerializer.SerializeToNode(_lastSearchEnvelope, ToolWireOptions.Value)!
                 .AsObject()["data"]!.AsObject();
         }
         catch (Exception ex)

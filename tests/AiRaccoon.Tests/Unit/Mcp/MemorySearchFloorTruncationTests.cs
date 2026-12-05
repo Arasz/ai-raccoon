@@ -3,10 +3,10 @@ using AiRaccoon.Access;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Memory.Fusion;
 using AiRaccoon.Core.Memory.QueryGuard;
+using AiRaccoon.Setup;
 using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
-using ModelContextProtocol;
 using Shouldly;
 using Xunit;
 
@@ -48,7 +48,7 @@ public sealed class MemorySearchFloorTruncationTests
             sessionId: "sess-test", cancellationToken: TestContext.Current.CancellationToken);
 
         envelope.Data!.Results.Count.ShouldBe(2, "the four rows below the absolute relevance floor are dropped");
-        var json = JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions);
+        var json = JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value);
         json.ShouldContain("\"truncation\"");
         json.ShouldContain("\"absoluteRelevance\"");
         json.ShouldContain("\"dropped\":4");
@@ -67,7 +67,7 @@ public sealed class MemorySearchFloorTruncationTests
             sessionId: "sess-test", cancellationToken: TestContext.Current.CancellationToken);
 
         envelope.Data!.Results.Count.ShouldBe(6, "every candidate clears the floors");
-        JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions).ShouldNotContain("truncation");
+        JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value).ShouldNotContain("truncation");
     }
 
     private static void StubSixCandidates(FakeStore store, int lowCosineCount)

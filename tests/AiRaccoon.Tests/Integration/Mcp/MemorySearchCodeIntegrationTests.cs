@@ -6,11 +6,11 @@ using AiRaccoon.Core.Memory.QueryGuard;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Sqlite.Code;
+using AiRaccoon.Setup;
 using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tools;
 using Dapper;
 using Microsoft.Extensions.Logging.Abstractions;
-using ModelContextProtocol;
 using Shouldly;
 using Xunit;
 using xRetry.v3;
@@ -85,7 +85,7 @@ public sealed class MemorySearchCodeIntegrationTests : IAsyncLifetime
     ///     Integration review small item 2: the previous version of this test asserted
     ///     envelope.Data.Code (a C# property) is null, which only proves the .NET object's shape
     ///     -- not the claim in the test's own name, that the serialized response has no "code" key
-    ///     at all. Serializes through the real wire options (McpJsonUtilities.DefaultOptions, the
+    ///     at all. Serializes through the real wire options (ToolWireOptions.Value, the
     ///     same ones the golden fixture family pins) and asserts the JSON key itself is absent.
     /// </summary>
     [RetryFact]
@@ -97,7 +97,7 @@ public sealed class MemorySearchCodeIntegrationTests : IAsyncLifetime
         var envelope = await _tools.Search("acme", "WombatRunner", sessionId: "sess-test", entryType: "memory,file",
             cancellationToken: TestContext.Current.CancellationToken);
 
-        var data = JsonSerializer.SerializeToNode(envelope, McpJsonUtilities.DefaultOptions)!.AsObject()["data"]!.AsObject();
+        var data = JsonSerializer.SerializeToNode(envelope, ToolWireOptions.Value)!.AsObject()["data"]!.AsObject();
 
         data.ContainsKey("code").ShouldBeFalse("kind=memory must serialize the exact legacy shape -- no \"code\" key at all");
     }

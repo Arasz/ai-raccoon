@@ -3,12 +3,12 @@ using AiRaccoon.Access;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Memory.QueryGuard;
 using AiRaccoon.Infrastructure.Sqlite;
+using AiRaccoon.Setup;
 using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tests.Unit.Storage;
 using AiRaccoon.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
-using ModelContextProtocol;
 using Shouldly;
 using Xunit;
 using xRetry.v3;
@@ -61,7 +61,7 @@ public sealed class SearchLimitTruncationTests : IDisposable
 
         envelope.Data!.Results.Count.ShouldBe(FloorSurvivors,
             "the default relative floor keeps ranks 1..41 of the 70 fused candidates");
-        var json = JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions);
+        var json = JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value);
         json.ShouldContain("\"truncation\"");
         json.ShouldContain("\"floor\":\"minRelativeScore\"");
         json.ShouldContain($"\"dropped\":{DroppedByFloor}");
@@ -82,7 +82,7 @@ public sealed class SearchLimitTruncationTests : IDisposable
             minRelativeScore: 0.0, sessionId: "sess-test", cancellationToken: ct);
 
         envelope.Data!.Results.Count.ShouldBe(SeedCount, "no score floor is active at minRelativeScore 0");
-        JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions).ShouldNotContain("truncation");
+        JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value).ShouldNotContain("truncation");
     }
 
     /// <summary>
@@ -100,7 +100,7 @@ public sealed class SearchLimitTruncationTests : IDisposable
             sessionId: "sess-test", cancellationToken: ct);
 
         envelope.Data!.Results.Count.ShouldBe(8, "the default limit is filled");
-        JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions).ShouldNotContain("truncation");
+        JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value).ShouldNotContain("truncation");
     }
 
     private async Task SeedAsync(CancellationToken cancellationToken)

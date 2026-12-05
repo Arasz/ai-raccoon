@@ -7,10 +7,10 @@ using AiRaccoon.Core.Memory.Code;
 using AiRaccoon.Core.Memory.Fusion;
 using AiRaccoon.Core.Memory.QueryGuard;
 using AiRaccoon.Infrastructure.Embedding;
+using AiRaccoon.Setup;
 using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
-using ModelContextProtocol;
 using Shouldly;
 using Xunit;
 
@@ -61,7 +61,7 @@ public sealed class MemorySearchEvidenceEnvelopeTests
 
         envelope.Data!.EvidenceByHash.ShouldBeNull();
         envelope.Data!.FusionStats.ShouldBeNull();
-        var json = JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions);
+        var json = JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value);
         json.ShouldNotContain("evidenceByHash");
         json.ShouldNotContain("fusionStats");
         json.ShouldNotContain("fusionStrength");
@@ -106,7 +106,7 @@ public sealed class MemorySearchEvidenceEnvelopeTests
         var stats = envelope.Data!.FusionStats.ShouldNotBeNull();
         stats.TopMargin.ShouldBe(0.2);
         stats.TopVsMedian.ShouldBe(0.35);
-        var json = JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions);
+        var json = JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value);
         json.ShouldContain("evidenceByHash");
         json.ShouldContain("fusionStrength");
         json.ShouldContain("fusionStats");
@@ -137,7 +137,7 @@ public sealed class MemorySearchEvidenceEnvelopeTests
             "positive control: the in-memory transport still carries the cosine");
         envelope.Data!.EvidenceByHash.ShouldNotBeNull()["mem1"].Cosine.ShouldBe(0.87,
             "the wire's magnitude is the evidence cosine");
-        var json = JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions);
+        var json = JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value);
         json.ShouldContain("\"cosine\"");
         json.ShouldNotContain("contentCosine");
     }
@@ -292,7 +292,7 @@ public sealed class MemorySearchEvidenceEnvelopeTests
         envelope.Data!.Results.ShouldBeEmpty();
         envelope.Data!.EvidenceByHash.ShouldBeNull("an empty response carries no per-row evidence");
         envelope.Data!.FusionStats.ShouldBeNull("G3: an empty response carries no stats");
-        var json = JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions);
+        var json = JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value);
         json.ShouldNotContain("evidenceByHash");
         json.ShouldNotContain("fusionStats");
     }

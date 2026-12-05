@@ -5,14 +5,15 @@ using AiRaccoon.Core.Memory;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Sqlite.Code;
+using AiRaccoon.Infrastructure.Sqlite.Memory;
+using AiRaccoon.Setup;
 using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tools;
 using Dapper;
-using ModelContextProtocol;
-using ModelContextProtocol.Protocol;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
-using AiRaccoon.Infrastructure.Sqlite.Memory;
+using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
 using Shouldly;
 using Xunit;
 using xRetry.v3;
@@ -138,7 +139,7 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
     private async Task<JsonElement> ReadDataAsync(string entryType)
     {
         var envelope = await _tools.GetEntry("acme", "hash-1", entryType, TestContext.Current.CancellationToken);
-        var json = JsonSerializer.Serialize(envelope.Data, McpJsonUtilities.DefaultOptions);
+        var json = JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value);
         return JsonDocument.Parse(json).RootElement.Clone();
     }
 

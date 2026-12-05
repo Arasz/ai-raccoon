@@ -135,17 +135,21 @@ internal static class McpServerSetup
                 .Services
                 .AddMcpServer()
                 .ConfigureMcpTransport()
-                .WithTools<MemoryTools>()
-                .WithTools<EntryTools>()
-                .WithTools<ShareTools>()
-                .WithTools<WorkspaceTools>()
-                .WithTools<SweepTools>()
-                .WithTools<SyncTools>()
-                .WithTools<PromotionTools>()
-                .WithTools<WatchTools>()
-                .WithTools<QualityTools>()
-                .WithTools<PerformanceTools>()
-                .WithTools<ProjectTools>()
+                .WithTools(
+                    [
+                        typeof(MemoryTools),
+                        typeof(EntryTools),
+                        typeof(ShareTools),
+                        typeof(WorkspaceTools),
+                        typeof(SweepTools),
+                        typeof(SyncTools),
+                        typeof(PromotionTools),
+                        typeof(WatchTools),
+                        typeof(QualityTools),
+                        typeof(PerformanceTools),
+                        typeof(ProjectTools)
+                    ],
+                    ToolWireOptions.Value)
                 .WithTools<DecisionTools>(DecisionTools.SerializerOptions)
                 .WithPrompts<MemoryPrompts>();
     }
