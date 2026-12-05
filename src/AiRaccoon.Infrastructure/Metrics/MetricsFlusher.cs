@@ -50,6 +50,9 @@ public sealed partial class MetricsFlusher(
     /// <summary>Rows drained but not written, cumulative; reported on the next pass whose save succeeded.</summary>
     private long _abandonedCount;
 
+    /// <summary>Rows drained but never written, cumulative — the figure <c>metrics.abandoned</c> carries. Test seam.</summary>
+    internal long AbandonedCount => Interlocked.Read(ref _abandonedCount);
+
     /// <summary>Completed after each flush pass (batch write + self-metrics write); test seam.</summary>
     internal TickSignal Flushes { get; } = new();
 
@@ -135,8 +138,11 @@ public sealed partial class MetricsFlusher(
         var abandonedSoFar = Interlocked.Read(ref _abandonedCount);
 
         // F7 (owner ruling): self-metrics are worth a row under exactly the condition NoteWork()
-        // already uses above — an empty run gets no self-metrics either, not just no span.
-        var selfMetricsFailure = batch.Count > 0
+        // already uses above — an empty run gets no self-metrics either, not just no span. A pass the
+        // host cancelled writes none at all: the bank is going away with the process, and an
+        // intentional shutdown is not a self-instrumentation failure worth a warning about. The
+        // abandoned count still stands in the field the next pass reports from.
+        var selfMetricsFailure = batch.Count > 0 && !cancellationToken.IsCancellationRequested
             ? await RecordSelfMetricsAsync(start, batch.Count, fillAtDrain, abandonedSoFar, cancellationToken)
             : null;
         Flushes.Increment();
@@ -211,7 +217,18 @@ public sealed partial class MetricsFlusher(
                     return (failure, consumed);
                 }
 
-                await Task.Delay(SaveRetryDelay, timeProvider, hostToken);
+                try
+                {
+                    await Task.Delay(SaveRetryDelay, timeProvider, hostToken);
+                }
+                catch (OperationCanceledException ex)
+                {
+                    // Shutdown began inside the backoff. The rows the batch still owes are
+                    // abandoned, and the pass that abandons them counts them: throwing out of here
+                    // skips that count entirely (ADR-0156 (a)/(d)).
+                    return (ex, consumed);
+                }
+
                 continue;
             }
 

@@ -87,6 +87,41 @@ public sealed class MetricsFlusherRetriesBusyTests
     }
 
     /// <summary>
+    ///     ADR-0156 (a)/(d): shutdown can begin inside the retry backoff. The rows the batch still owes
+    ///     are abandoned, and the pass that abandons them must count them — an exception thrown from the
+    ///     backoff escapes the pass and the count never happens.
+    /// </summary>
+    [Fact]
+    public async Task FlushOnceAsync_HostCancelledInsideTheRetryBackoff_CountsTheRestInsteadOfThrowingPastThePass()
+    {
+        var buffer = new MeasurementBuffer(1000);
+        buffer.TryEnqueue(AMeasurement());
+        buffer.TryEnqueue(AMeasurement());
+        var time = new FakeTimeProvider(FixedNow);
+        var store = new PartialCommitThenBusyStore(committed: 1);
+        var flusher = new MetricsFlusher(buffer, store, new InMemorySettings(), time, TestTelemetry.None,
+            new FakeLogger<MetricsFlusher>());
+        using var host = new CancellationTokenSource();
+
+        var flush = flusher.FlushOnceAsync(host.Token);
+        store.BatchCallCount.ShouldBe(1, "the BUSY attempt is parked in the backoff, waiting on the fake clock");
+
+        await host.CancelAsync();
+
+        var thrown = await Record.ExceptionAsync(() => flush);
+        thrown.ShouldBeNull(
+            "a shutdown inside the backoff abandons rows; it must not throw past the pass that counts them");
+        flusher.AbandonedCount.ShouldBe(1, "the one row the batch still owed is counted, not silently dropped");
+
+        buffer.TryEnqueue(AMeasurement());
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+
+        store.SelfMetrics.Where(m => m.Name == MetricsConfigKeys.AbandonedMetricName).Select(m => m.Value)
+            .LastOrDefault()
+            .ShouldBe(1d, "and the count reaches metrics.abandoned on the next pass whose save succeeded");
+    }
+
+    /// <summary>
     ///     Drives a bounded, short retry backoff on a <see cref="FakeTimeProvider" /> that never
     ///     advances on its own: not a wall-clock wait, a poll bounded by a fake-clock step count
     ///     (mirrors <c>MetricsFlusherTests.AdvanceUntilAsync</c>).
@@ -143,10 +178,13 @@ public sealed class MetricsFlusherRetriesBusyTests
 
         public List<int> SavedBatchSizes { get; } = [];
 
+        public List<Measurement> SelfMetrics { get; } = [];
+
         public Task<MetricsSaveResult> SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default)
         {
             if (measurements.All(m => m.ProjectId == MetricsConfigKeys.SelfMetricsProjectId))
             {
+                SelfMetrics.AddRange(measurements);
                 return Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
             }
 
