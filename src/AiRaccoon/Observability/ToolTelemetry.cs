@@ -54,8 +54,7 @@ internal static class ToolTelemetry
             var requestContext = request.Services?.GetService<IHttpContextAccessor>()?.HttpContext;
             return metrics is null
                 ? await next(request, cancellationToken)
-                : await RecordAsync(metrics, request.Params.Name, request.Params.Arguments,
-                    token => next(request, token), cancellationToken, recorder, timeProvider, requestContext);
+                : await RecordAsync(metrics, request.Params.Name, request.Params.Arguments, token => next(request, token), cancellationToken, recorder, timeProvider, requestContext);
         };
 
     /// <summary>
