@@ -890,6 +890,8 @@ public sealed class MemorySchemaVersionTests
             "the correlation key is only a join key if it is indexed");
         (await IndexExistsAsync(connection, "idx_log_entries_level_time")).ShouldBeTrue();
         (await IndexExistsAsync(connection, "idx_log_aggregates_bucket")).ShouldBeTrue();
+        (await IndexExistsAsync(connection, "idx_metrics_trace_id")).ShouldBeTrue(
+            "logs dump joins metrics on trace_id: without this index the join full-scans the whole metrics table");
 
         (await ColumnsAsync(connection, "metrics")).Last().ShouldBe("trace_id",
             "ALTER TABLE ADD COLUMN appends, so the Ddl must declare trace_id last or a migrated bank differs from a fresh one");
@@ -931,6 +933,8 @@ public sealed class MemorySchemaVersionTests
 
         (await NamedObjectsAsync(migrated)).ShouldBe(await NamedObjectsAsync(fresh),
             "the rung must leave the same tables, indexes and triggers the Ddl leaves");
+        (await IndexExistsAsync(migrated, "idx_metrics_trace_id")).ShouldBeTrue(
+            "a migrated bank's dump joins on trace_id too, so the rung must create the join index");
         (await AutoIndexesAsync(migrated)).ShouldBe(await AutoIndexesAsync(fresh),
             "log_aggregates' UNIQUE and log_settings_snapshots' UNIQUE hash are table constraints, so they are sqlite_autoindex_* objects");
 
@@ -948,6 +952,10 @@ public sealed class MemorySchemaVersionTests
             cancellationToken: TestContext.Current.CancellationToken));
         if ((await ColumnsAsync(connection, "metrics")).Contains("trace_id"))
         {
+            // The join index goes with the column it covers: SQLite refuses to drop a column an
+            // index still names, and a pre-v25 bank carries neither.
+            await connection.ExecuteAsync(new CommandDefinition(
+                "DROP INDEX IF EXISTS idx_metrics_trace_id", cancellationToken: TestContext.Current.CancellationToken));
             await connection.ExecuteAsync(new CommandDefinition(
                 "ALTER TABLE metrics DROP COLUMN trace_id", cancellationToken: TestContext.Current.CancellationToken));
         }

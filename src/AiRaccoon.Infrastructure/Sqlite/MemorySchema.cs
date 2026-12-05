@@ -197,6 +197,9 @@ internal static class MemorySchema
                                                                    END;
                                                                    """;
 
+    private const string MetricsTraceIdIndexDdl =
+        "CREATE INDEX IF NOT EXISTS idx_metrics_trace_id ON metrics(trace_id);";
+
     /// <summary>
     ///     The log sink's three tables (ADR-0156), declared once: the digest-gated <see cref="Ddl" />
     ///     block interpolates it, and the v25 ladder step executes it for a bank the digest gate
@@ -894,6 +897,12 @@ internal static class MemorySchema
                 new CommandDefinition(
                     "CREATE INDEX IF NOT EXISTS idx_entries_source_id ON entries(source_id)",
                     cancellationToken: cancellationToken));
+            // ADR-0156 (e): the join index on the column the Ddl just declared. It cannot live in the
+            // Ddl string: a pre-v25 bank still lacks metrics.trace_id when the Ddl executes, so an
+            // index naming it there would fail every real upgrade. The v25 rung creates it after its
+            // own ALTER, the same two-call-site shape as idx_entries_source_id above.
+            await connection.ExecuteAsync(
+                new CommandDefinition(MetricsTraceIdIndexDdl, cancellationToken: cancellationToken));
             await StampAsync(connection, CurrentVersion, cancellationToken);
             if (needsDigestStamp)
             {
@@ -1614,6 +1623,10 @@ internal static class MemorySchema
                 // Another connection added it between the probe and the ALTER.
             }
         }
+
+        // ADR-0156 (e): the dump's join seeks on trace_id, so the rung that adds the column also adds
+        // its index — a migrated bank must not be the one bank whose dump scans metrics.
+        await connection.ExecuteAsync(new CommandDefinition(MetricsTraceIdIndexDdl, cancellationToken: cancellationToken));
     }
 
     /// <summary>Preserves historical corpus selections as entry-type masks beside the original value.</summary>

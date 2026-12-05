@@ -181,6 +181,10 @@ public sealed class SchemaDoctorTests
                 "SELECT 1 FROM pragma_table_info('metrics') WHERE name = 'trace_id'",
                 cancellationToken: TestContext.Current.CancellationToken)) is not null)
         {
+            // A pre-v25 bank carries neither the column nor its join index; SQLite will not drop a
+            // column an index still names.
+            await connection.ExecuteAsync(new CommandDefinition(
+                "DROP INDEX IF EXISTS idx_metrics_trace_id", cancellationToken: TestContext.Current.CancellationToken));
             await connection.ExecuteAsync(new CommandDefinition(
                 "ALTER TABLE metrics DROP COLUMN trace_id", cancellationToken: TestContext.Current.CancellationToken));
         }
