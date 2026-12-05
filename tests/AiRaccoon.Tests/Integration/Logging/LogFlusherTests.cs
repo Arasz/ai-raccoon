@@ -1,3 +1,4 @@
+using System.Text;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Observability;
 using AiRaccoon.Infrastructure.Logging;
@@ -178,6 +179,59 @@ public sealed class LogFlusherTests
         stderr.ToString().ShouldContain("4");
     }
 
+    /// <summary>
+    ///     ADR-0156 (d)'s hardest half: the sink cannot take the process down. A store failure is
+    ///     already caught, but the loss report itself writes to stderr, and a closed or broken pipe
+    ///     throws there — inside the catch, outside every guard. Nothing that escapes a pass may leave
+    ///     the flush loop, because <c>BackgroundServiceExceptionBehavior</c> defaults to `StopHost`.
+    /// </summary>
+    [RetryFact]
+    public async Task APassWhoseStandardErrorThrows_DoesNotEscapeThePass()
+    {
+        var buffer = BufferWith(2);
+        var store = new ScriptedLogStore { FailSaves = true };
+        var flusher = CreateFlusher(buffer, store, standardError: new BrokenPipeWriter());
+
+        await Should.NotThrowAsync(() => flusher.FlushOnceAsync(TestContext.Current.CancellationToken));
+
+        store.BatchSaveCalls.ShouldBe(1, "the store was still tried exactly once and the loss still counted");
+    }
+
+    /// <summary>
+    ///     The loop, not the pass, is what the host watches: the default
+    ///     <c>BackgroundServiceExceptionBehavior</c> stops the host on an exception out of
+    ///     <c>ExecuteAsync</c>, so the second tick has to still arrive after a pass that threw. The
+    ///     first pass fails its save and its stderr write; the second must run and save.
+    /// </summary>
+    [RetryFact]
+    public async Task ThePeriodicLoop_KeepsFlushingAfterAPassThrew()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var time = new FakeTimeProvider(FixedNow);
+        var buffer = BufferWith(1);
+        var store = new ScriptedLogStore { FailSaves = true };
+        var flusher = CreateFlusher(buffer, store, time: time, standardError: new BrokenPipeWriter());
+
+        await flusher.StartAsync(ct);
+        // ADR-0062: wait for the observable, never for the clock. Advancing before the timer is
+        // armed drops the tick, and the test then waits forever for a pass that was never due.
+        await flusher.TimerArmed.WaitAsync(1, ct);
+        time.Advance(TimeSpan.FromSeconds(LogConfigKeys.DefaultFlushIntervalSeconds));
+        (await flusher.Flushes.WaitAsync(1, TimeSpan.FromSeconds(10), ct))
+            .ShouldBeTrue($"the first pass must run; availability={store.AvailabilityCalls} saves={store.BatchSaveCalls}");
+
+        store.FailSaves = false;
+        buffer.TryEnqueue(AnEntry("after the throwing pass")).ShouldBeTrue();
+        time.Advance(TimeSpan.FromSeconds(LogConfigKeys.DefaultFlushIntervalSeconds));
+
+        (await flusher.Flushes.WaitAsync(2, TimeSpan.FromSeconds(10), ct))
+            .ShouldBeTrue("a pass that threw must not end the loop — the next tick has to flush");
+        store.Saved.ShouldContain(e => e.Message == "after the throwing pass",
+            "the loop's second pass wrote the entry queued after the failure");
+
+        await flusher.StopAsync(ct);
+    }
+
     // ── AC a4: NoteWork exactly once on a pass that drained, never on an empty one. ──
 
     [RetryFact]
@@ -249,7 +303,7 @@ public sealed class LogFlusherTests
             init => _unavailableLeft = value;
         }
 
-        public bool FailSaves { get; init; }
+        public bool FailSaves { get; set; }
 
         public bool HangSaves { get; init; }
 
@@ -296,6 +350,17 @@ public sealed class LogFlusherTests
 
             Saved.AddRange(entries);
         }
+    }
+
+    /// <summary>
+    ///     A stderr whose reader is gone: the write throws <see cref="IOException" />, the way a closed
+    ///     or broken pipe does in a real process.
+    /// </summary>
+    private sealed class BrokenPipeWriter : TextWriter
+    {
+        public override Encoding Encoding => Encoding.UTF8;
+
+        public override void Write(string? value) => throw new IOException("broken pipe");
     }
 
     private sealed class ThrowingSettings : ISettingsStore

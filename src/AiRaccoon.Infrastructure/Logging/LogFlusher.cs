@@ -1,6 +1,7 @@
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Metrics;
 using AiRaccoon.Core.Observability;
+using AiRaccoon.Infrastructure.Maintenance;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -46,9 +47,27 @@ public sealed partial class LogFlusher(
         await ApplyBufferCapacitySafeAsync(stoppingToken);
 
         using var timer = new PeriodicTimer(await ReadFlushIntervalSafeAsync(stoppingToken), timeProvider);
+        TimerArmed.Increment();
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            await FlushOnceAsync(stoppingToken);
+            try
+            {
+                await FlushOnceAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // Shutdown, not a failure: the pass is ending because the host is.
+                break;
+            }
+            catch (Exception ex)
+            {
+                // Nothing leaves the loop. BackgroundServiceExceptionBehavior is unconfigured and
+                // therefore StopHost, so an escaping exception ends the MCP server — the exact
+                // opposite of what this sink is for (ADR-0156 (d)). The pass already counted
+                // whatever it lost; the loop keeps its next tick.
+                Log.PassFailed(logger, ex);
+            }
+
             timer.Period = await ReadFlushIntervalSafeAsync(stoppingToken);
         }
     }
@@ -78,6 +97,12 @@ public sealed partial class LogFlusher(
         await base.StopAsync(cancellationToken);
     }
 
+    /// <summary>Completed once the periodic timer is armed; test seam (ADR-0062).</summary>
+    internal TickSignal TimerArmed { get; } = new();
+
+    /// <summary>Completed after each flush pass, whatever its outcome; test seam (ADR-0062).</summary>
+    internal TickSignal Flushes { get; } = new();
+
     /// <summary>One flush pass. Test seam: the periodic loop and shutdown both go through it.</summary>
     internal async Task FlushOnceAsync(CancellationToken cancellationToken)
     {
@@ -93,6 +118,7 @@ public sealed partial class LogFlusher(
             // needs counting. Draining first is the defect this gate exists to prevent.
             Log.StoreUnavailable(logger);
             pass.Succeeded();
+            Flushes.Increment();
             return;
         }
 
@@ -100,6 +126,7 @@ public sealed partial class LogFlusher(
         if (batch.Count == 0)
         {
             pass.Succeeded();
+            Flushes.Increment();
             return;
         }
 
@@ -121,6 +148,8 @@ public sealed partial class LogFlusher(
             CountDropped(batch.Count, ex);
             pass.Failed(ex);
         }
+
+        Flushes.Increment();
     }
 
     private async Task<bool> IsStoreAvailableSafeAsync(CancellationToken cancellationToken)
@@ -137,15 +166,25 @@ public sealed partial class LogFlusher(
 
     /// <summary>
     ///     Reports a loss where the failing store cannot swallow it: stderr and the measurement buffer,
-    ///     which the metrics flusher writes to a different table on its own pass.
+    ///     which the metrics flusher writes to a different table on its own pass. Every write here is
+    ///     guarded — a loss report is the last place allowed to throw, because a closed stderr throws
+    ///     inside the caller's own catch and the exception would then leave the flush loop.
     /// </summary>
     private void CountDropped(int rows, Exception exception)
     {
         // One number for every row the sink lost: this write's failures plus whatever the pump itself
         // refused at its cap, which the pump counted on its own.
         var total = Interlocked.Add(ref _droppedRows, rows) + buffer.DroppedCount;
-        Log.FlushFailed(logger, exception, rows);
-        StandardError.WriteLine(
+        try
+        {
+            Log.FlushFailed(logger, exception, rows);
+        }
+        catch (Exception)
+        {
+            // A logger that throws must not become the failure it was reporting.
+        }
+
+        WriteStandardError(
             $"ai-raccoon: dropped {rows} log {(rows == 1 ? "entry" : "entries")} — the bank log sink write failed ({exception.GetType().Name}: {exception.Message}); {total} lost since start");
         try
         {
@@ -155,8 +194,21 @@ public sealed partial class LogFlusher(
         catch (Exception ex)
         {
             // Recording is best-effort diagnostics: the stderr line above is already the record of the loss.
-            StandardError.WriteLine(
+            WriteStandardError(
                 $"ai-raccoon: the loss count could not be recorded in the measurement buffer ({ex.GetType().Name}: {ex.Message})");
+        }
+    }
+
+    /// <summary>A stderr whose reader has gone away throws on write; that must never fail a pass.</summary>
+    private void WriteStandardError(string message)
+    {
+        try
+        {
+            StandardError.WriteLine(message);
+        }
+        catch (Exception)
+        {
+            // The loss is already counted in logs.dropped; a closed pipe is not a second failure.
         }
     }
 
@@ -238,5 +290,9 @@ public sealed partial class LogFlusher(
 
         [LoggerMessage(EventId = 979, Level = LogLevel.Warning, Message = "Shutdown bank log flush failed")]
         public static partial void ShutdownFlushFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 985, Level = LogLevel.Warning,
+            Message = "Bank log flush pass failed unexpectedly; the sink's loop continues")]
+        public static partial void PassFailed(ILogger logger, Exception exception);
     }
 }
