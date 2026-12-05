@@ -180,6 +180,31 @@ public sealed class LogFlusherTests
     }
 
     /// <summary>
+    ///     ADR-0156 (d): "StopAsync does one bounded final flush and counts what it abandoned". When the
+    ///     store is unavailable that pass returns before draining, so every queued entry died with the
+    ///     process unrecorded. The queue is counted where the store cannot swallow it: stderr and the
+    ///     measurement buffer.
+    /// </summary>
+    [RetryFact]
+    public async Task StopAsync_StoreUnavailable_CountsWhatStayedQueued()
+    {
+        var buffer = BufferWith(4);
+        var store = new ScriptedLogStore { UnavailableTimes = int.MaxValue };
+        var recorder = new RecordingMeasurementRecorder();
+        var stderr = new StringWriter();
+        var flusher = CreateFlusher(buffer, store, recorder: recorder, standardError: stderr);
+
+        await flusher.StopAsync(TestContext.Current.CancellationToken);
+
+        store.BatchSaveCalls.ShouldBe(0, "an unavailable store is never drained into");
+        buffer.QueuedCount.ShouldBe(4, "the final pass left the entries in the pump");
+        recorder.Recorded.ShouldHaveSingleItem("the entries the process died with are a loss, and it is recorded");
+        recorder.Recorded[0].Name.ShouldBe(LogConfigKeys.DroppedMetricName);
+        recorder.Recorded[0].Value.ShouldBe(4);
+        stderr.ToString().ShouldContain("4", customMessage: "the stderr line names how many were abandoned");
+    }
+
+    /// <summary>
     ///     ADR-0156 (d)'s hardest half: the sink cannot take the process down. A store failure is
     ///     already caught, but the loss report itself writes to stderr, and a closed or broken pipe
     ///     throws there — inside the catch, outside every guard. Nothing that escapes a pass may leave

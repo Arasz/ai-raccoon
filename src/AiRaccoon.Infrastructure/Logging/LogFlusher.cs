@@ -94,6 +94,15 @@ public sealed partial class LogFlusher(
             Log.ShutdownFlushFailed(logger, ex);
         }
 
+        // Whatever the final pass could not take is still in the pump — the store was unavailable, or
+        // the pass deadline stopped it before the drain. Those entries die with the process, so they
+        // are counted here; a pass that drained them already counted them itself.
+        var abandoned = (int)buffer.QueuedCount;
+        if (abandoned > 0)
+        {
+            CountAbandonedAtShutdown(abandoned);
+        }
+
         await base.StopAsync(cancellationToken);
     }
 
@@ -186,6 +195,38 @@ public sealed partial class LogFlusher(
 
         WriteStandardError(
             $"ai-raccoon: dropped {rows} log {(rows == 1 ? "entry" : "entries")} — the bank log sink write failed ({exception.GetType().Name}: {exception.Message}); {total} lost since start");
+        try
+        {
+            recorder.Record(new Measurement(LogConfigKeys.DroppedMetricName, MeasurementKind.Counter, total,
+                "count", timeProvider.GetUtcNow(), MetricsConfigKeys.SelfMetricsProjectId));
+        }
+        catch (Exception ex)
+        {
+            // Recording is best-effort diagnostics: the stderr line above is already the record of the loss.
+            WriteStandardError(
+                $"ai-raccoon: the loss count could not be recorded in the measurement buffer ({ex.GetType().Name}: {ex.Message})");
+        }
+    }
+
+    /// <summary>
+    ///     Reports the entries shutdown left in the pump, where the failing store cannot swallow them.
+    ///     Same shape as <see cref="CountDropped" />: the cumulative total already includes the pump's
+    ///     own refusals, and the entries still queued are a new loss.
+    /// </summary>
+    private void CountAbandonedAtShutdown(int rows)
+    {
+        var total = Interlocked.Add(ref _droppedRows, rows) + buffer.DroppedCount;
+        try
+        {
+            Log.ShutdownAbandoned(logger, rows);
+        }
+        catch (Exception)
+        {
+            // A logger that throws must not become the failure it was reporting.
+        }
+
+        WriteStandardError(
+            $"ai-raccoon: dropped {rows} log {(rows == 1 ? "entry" : "entries")} at shutdown — the sink could not write them; {total} lost since start");
         try
         {
             recorder.Record(new Measurement(LogConfigKeys.DroppedMetricName, MeasurementKind.Counter, total,
@@ -294,5 +335,9 @@ public sealed partial class LogFlusher(
         [LoggerMessage(EventId = 990, Level = LogLevel.Warning,
             Message = "Bank log flush pass failed unexpectedly; the sink's loop continues")]
         public static partial void PassFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 991, Level = LogLevel.Warning,
+            Message = "Shutdown abandoned {Rows} queued log entries; they are counted as dropped")]
+        public static partial void ShutdownAbandoned(ILogger logger, int rows);
     }
 }

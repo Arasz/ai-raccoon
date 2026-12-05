@@ -18,6 +18,9 @@ public interface ILogBuffer
 
     long DroppedCount { get; }
 
+    /// <summary>Entries currently queued — the live fill, unlike the cumulative <see cref="DroppedCount" />.</summary>
+    long QueuedCount { get; }
+
     /// <summary>False when the buffer was at capacity; the entry is dropped, not queued.</summary>
     bool TryEnqueue(LogEntry entry);
 
@@ -47,6 +50,8 @@ public sealed class LogBuffer(int capacity) : ILogBuffer
     public long EnqueuedCount => _pump.EnqueuedCount;
 
     public long DroppedCount => _pump.DroppedCount;
+
+    public long QueuedCount => _pump.QueuedCount;
 
     public bool TryEnqueue(LogEntry entry) => _pump.TryEnqueue(entry);
 
