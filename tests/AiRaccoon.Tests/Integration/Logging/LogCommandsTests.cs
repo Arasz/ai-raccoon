@@ -43,6 +43,12 @@ public sealed class LogCommandsTests : IDisposable
 
     private const string OtherTraceId = "0af7651916cd43dd8448eb211c80319c";
 
+    /// <summary>More metrics rows than one trace may print, so the cap and its elision line both show.</summary>
+    private const int DenseTraceMetrics = 237;
+
+    /// <summary>The per-trace metric cap the reader sees, read from the one named constant.</summary>
+    private const int Cap = LogCommands.MaxMetricsPerTrace;
+
     private const string SqliteReadOnly = "8";
 
     private static readonly DateTimeOffset FixedNow = new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
@@ -242,6 +248,32 @@ public sealed class LogCommandsTests : IDisposable
     }
 
     /// <summary>
+    ///     <c>--limit</c> bounds ENTRIES, and the metrics join hangs off every trace the page names: one
+    ///     dense trace can own thousands of <c>metrics</c> rows, so an uncapped join walks most of a
+    ///     151k-row table from a verb an operator runs by hand. The cap prints the rows it kept and one
+    ///     line naming the remainder — silence is worse than a bound, because a reader cannot tell a
+    ///     quiet trace from a truncated one.
+    /// </summary>
+    [RetryFact]
+    public async Task Dump_CapsMetricRowsPerTrace_AndNamesWhatItElided()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedV25BankAsync(ct);
+        await InsertLogRowAsync(ct, FixedNow, TraceId, "dense trace failure");
+        await InsertDenseMetricsAsync(ct, TraceId, DenseTraceMetrics);
+
+        var (exit, outp, err) = await Run("logs", "dump");
+
+        exit.ShouldBe(ErrorCode.Ok.Success, err);
+        var printedMetricLines = outp.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Where(line => line.Contains("(counter)", StringComparison.Ordinal))
+            .ToArray();
+        printedMetricLines.Length.ShouldBe(Cap, "the printed metric rows are bounded by the per-trace cap, not by how many the trace owns");
+        outp.ShouldContain($"{DenseTraceMetrics - Cap} more rows omitted",
+            customMessage: "a truncated trace must say so, or a reader cannot tell it from a quiet one");
+    }
+
+    /// <summary>
     ///     TRAP 4's second half: <c>--clean</c> on a read-only verb is a trap, so pruning is its own
     ///     verb. It calls <see cref="LogRetentionService" />, whose 14-day window is what decides the
     ///     rows — a second implementation would keep its own rule, and the injected clock is how that
@@ -372,6 +404,19 @@ public sealed class LogCommandsTests : IDisposable
             VALUES (@recordedAt, 'Error', 975, 'Test.Category', @message, NULL, NULL, 'p1', @traceId, NULL, '2.10.4', NULL)
             """,
             new { recordedAt = recordedAt.ToUnixTimeSeconds(), message, traceId });
+
+    /// <summary>
+    ///     One trace holding <paramref name="count" /> metric rows, in one statement: a dense trace is the
+    ///     case the cap exists for, and 237 one-row inserts would spend the test's time on the fixture.
+    /// </summary>
+    private Task InsertDenseMetricsAsync(CancellationToken ct, string traceId, int count)
+    {
+        var start = FixedNow.ToUnixTimeSeconds();
+        var values = string.Join(", ", Enumerable.Range(0, count).Select(index =>
+            $"('search.metric{index}', 'counter', {index}, 'rows', 'p1', NULL, {start + index}, '{traceId}')"));
+        return ExecuteAsync(ct,
+            "INSERT INTO metrics (name, kind, value, unit, project_id, tags, recorded_at, trace_id) VALUES " + values);
+    }
 
     private async Task<IReadOnlyList<string>> ReadLogMessagesAsync(CancellationToken ct)
     {

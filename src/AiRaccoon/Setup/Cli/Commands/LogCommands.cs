@@ -41,6 +41,13 @@ public sealed partial class LogCommands(
 
     private const int MaxLimit = 10_000;
 
+    /// <summary>
+    ///     The metric rows one trace may print. <c>--limit</c> bounds entries, not the metrics rows they
+    ///     name: one dense trace owns thousands, so an uncapped join would let a diagnostic verb walk
+    ///     most of the <c>metrics</c> table.
+    /// </summary>
+    internal const int MaxMetricsPerTrace = 200;
+
     /// <summary>SQLITE_NOTADB (26): the file exists but is not a database (or not this key's database).</summary>
     private const int NotADatabaseErrorCode = 26;
 
@@ -59,13 +66,23 @@ public sealed partial class LogCommands(
                                             LIMIT @limit
                                             """;
 
-    /// <summary>One query for every trace the printed entries name: the join, not one read per entry.</summary>
+    /// <summary>
+    ///     One query for every trace the printed entries name: the join, not one read per entry. The cap
+    ///     binds in SQL, so a dense trace costs <see cref="MaxMetricsPerTrace" /> rows rather than all of
+    ///     them, and <c>Total</c> carries the partition's real size on every row the cap kept.
+    /// </summary>
     private const string SelectMetricsSql = """
-                                            SELECT name AS Name, kind AS Kind, value AS Value, unit AS Unit,
-                                                   recorded_at AS RecordedAt, trace_id AS TraceId
-                                            FROM metrics
-                                            WHERE trace_id IN @traceIds
-                                            ORDER BY recorded_at
+                                            SELECT Name, Kind, Value, Unit, RecordedAt, TraceId, Total
+                                            FROM (
+                                                SELECT name AS Name, kind AS Kind, value AS Value, unit AS Unit,
+                                                       recorded_at AS RecordedAt, trace_id AS TraceId,
+                                                       COUNT(*) OVER (PARTITION BY trace_id) AS Total,
+                                                       ROW_NUMBER() OVER (PARTITION BY trace_id ORDER BY recorded_at, id) AS RowNumber
+                                                FROM metrics
+                                                WHERE trace_id IN @traceIds
+                                            )
+                                            WHERE RowNumber <= @perTraceLimit
+                                            ORDER BY RecordedAt, TraceId
                                             """;
 
     private const string SelectSnapshotsSql =
@@ -258,10 +275,11 @@ public sealed partial class LogCommands(
     /// <summary>
     ///     One entry: the header names the level, event, category, app version, snapshot and trace —
     ///     the four facts an operator asks for first — then the message, the stack, and the metrics
-    ///     rows sharing the trace id.
+    ///     rows sharing the trace id, cut at <see cref="MaxMetricsPerTrace" /> with one line naming what
+    ///     the cut left out. A silent cut reads as a quiet trace.
     /// </summary>
     private static async Task WriteEntryAsync(LogRow entry,
-        IReadOnlyDictionary<string, IReadOnlyList<MetricRow>> metricsByTrace, IReadOnlyList<string> secrets,
+        IReadOnlyDictionary<string, TraceMetrics> metricsByTrace, IReadOnlyList<string> secrets,
         StandardStreams streams)
     {
         await streams.WriteOutputLineAsync(
@@ -289,10 +307,16 @@ public sealed partial class LogCommands(
         }
 
         await streams.WriteOutputLineAsync("  metrics with this trace:");
-        foreach (var metric in metrics)
+        foreach (var metric in metrics.Shown)
         {
             await streams.WriteOutputLineAsync(
                 $"    {FormatTimestamp(metric.RecordedAt)} {metric.Name} ({metric.Kind}) {metric.Value.ToString("0.###", CultureInfo.InvariantCulture)} {metric.Unit}");
+        }
+
+        if (metrics.Omitted > 0)
+        {
+            await streams.WriteOutputLineAsync(
+                $"    ... {metrics.Omitted} more rows omitted (cap {MaxMetricsPerTrace} per trace)");
         }
     }
 
@@ -326,22 +350,28 @@ public sealed partial class LogCommands(
 
     /// <summary>
     ///     The metric rows the joined queries share one trace id with, grouped by trace. One query for
-    ///     every trace the page names — not one read per printed entry.
+    ///     every trace the page names — not one read per printed entry — and at most
+    ///     <see cref="MaxMetricsPerTrace" /> rows per trace, with the rest counted rather than read.
     /// </summary>
-    private static async Task<IReadOnlyDictionary<string, IReadOnlyList<MetricRow>>> ReadMetricsAsync(
+    private static async Task<IReadOnlyDictionary<string, TraceMetrics>> ReadMetricsAsync(
         SqliteConnection connection, IReadOnlyList<LogRow> entries, CancellationToken cancellationToken)
     {
         var traceIds = entries.Where(e => e.TraceId is not null).Select(e => e.TraceId!).Distinct().ToList();
         if (traceIds.Count == 0)
         {
-            return new Dictionary<string, IReadOnlyList<MetricRow>>(StringComparer.Ordinal);
+            return new Dictionary<string, TraceMetrics>(StringComparer.Ordinal);
         }
 
         var rows = await connection.QueryAsync<MetricRow>(new CommandDefinition(
-            SelectMetricsSql, new { traceIds }, cancellationToken: cancellationToken));
+            SelectMetricsSql, new { traceIds, perTraceLimit = MaxMetricsPerTrace },
+            cancellationToken: cancellationToken));
 
         return rows.GroupBy(row => row.TraceId ?? "", StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => (IReadOnlyList<MetricRow>)group.ToList(), StringComparer.Ordinal);
+            .ToDictionary(
+                group => group.Key,
+                // Every kept row carries its partition's size, so one row's Total is the true count.
+                group => new TraceMetrics([.. group], group.First().Total - group.Count()),
+                StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -563,6 +593,9 @@ public sealed partial class LogCommands(
         public long? SnapshotId { get; init; }
     }
 
+    /// <summary>The rows kept for one trace, and how many the cap left out.</summary>
+    private sealed record TraceMetrics(IReadOnlyList<MetricRow> Shown, long Omitted);
+
     private sealed record MetricRow
     {
         public string Name { get; init; } = "";
@@ -576,6 +609,9 @@ public sealed partial class LogCommands(
         public long RecordedAt { get; init; }
 
         public string? TraceId { get; init; }
+
+        /// <summary>The trace's row count, as the query's window reports it; equal to <c>Shown</c> count when nothing was cut.</summary>
+        public long Total { get; init; }
     }
 
     private sealed record SnapshotRow
