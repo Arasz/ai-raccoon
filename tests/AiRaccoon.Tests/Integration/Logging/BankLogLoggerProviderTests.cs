@@ -10,6 +10,7 @@ using AiRaccoon.Setup;
 using AiRaccoon.Setup.Logging;
 using AiRaccoon.Tests.Integration.Setup;
 using AiRaccoon.Tests.TestHelpers;
+using AiRaccoon.Tests.Unit.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -173,6 +174,56 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
             "exactly the Warning reached the bank sink; Information is refused and the provider survived ClearProviders()");
         entries[0].Level.ShouldBe("Warning");
         entries[0].Message.ShouldBe("quiet-bank-warning-marker");
+    }
+
+    /// <summary>
+    ///     ADR-0156 (d): the loss report must not travel through the sink it reports on. The bank
+    ///     provider used to be registered for every category, so the Warning a failed pass logs about
+    ///     itself was re-enqueued into the pump that same pass had just drained — the pump never
+    ///     emptied, the store was retried forever, and the dump was seeded with flush-failure rows.
+    ///     The control line at the end proves the provider still works outside the sink's own
+    ///     namespace, so this cannot pass by the sink having stopped taking anything.
+    /// </summary>
+    [RetryFact]
+    public async Task AFailedFlush_AddsNoEntryToThePump()
+    {
+        var root = TestData.CreateTempRoot("ai-raccoon-bank-log-self-category");
+        _dataRoots.Add(root);
+        var options = new InfrastructureOptions { DataRoot = root, Scope = InstallScope.User, Quiet = true };
+        var config = new ServerConfig(DefaultOptions.Port, McpTransport.Http, options);
+
+        using var host = McpServerSetup.CreateServerHost(config);
+        var pump = host.Services.GetRequiredService<ILogBuffer>();
+        var flusher = new LogFlusher(pump, new FailingLogStore(), new InMemorySettings(), new LogLevelFloor(),
+            TimeProvider.System, TestTelemetry.None, NoOpMeasurementRecorder.Instance,
+            host.Services.GetRequiredService<ILoggerFactory>().CreateLogger<LogFlusher>())
+        {
+            StandardError = TextWriter.Null
+        };
+
+        pump.TryEnqueue(new LogEntry(FixedNow, "Error", 900, "Test.Category", "the failure under test"))
+            .ShouldBeTrue();
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+
+        pump.EnqueuedCount.ShouldBe(1,
+            "the failed pass logs EventId 985 through the real logger factory; the sink must not take its own loss report back");
+
+        host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Test.OutsideTheSink")
+            .LogWarning("a line outside the sink's namespace");
+        pump.EnqueuedCount.ShouldBe(2,
+            "the provider must still take every other category: this is a category exclusion, not a dead provider");
+    }
+
+    /// <summary>Available, but every write fails — the pass that logs EventId 985.</summary>
+    private sealed class FailingLogStore : ILogStore
+    {
+        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task<long> GetOrCreateSnapshotAsync(CancellationToken cancellationToken = default) => Task.FromResult(1L);
+
+        public Task SaveBatchAsync(IReadOnlyList<LogEntry> entries, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("writer boom");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

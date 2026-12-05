@@ -2,6 +2,7 @@ using System.Diagnostics;
 using AiRaccoon.Core.Observability;
 using AiRaccoon.Infrastructure.Logging;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using LogEntry = AiRaccoon.Core.Observability.LogEntry;
 
 namespace AiRaccoon.Setup.Logging;
@@ -13,6 +14,13 @@ namespace AiRaccoon.Setup.Logging;
 ///     without a restart. <c>app_version</c> and the trace/span ids are captured at log time: the
 ///     tool activity is disposed when an exception propagates, so a flush-time read would see the
 ///     ambient parent or nothing at all.
+///     <para>
+///         ADR-0156 (d) fixes one exception at this layer: a category inside
+///         <see cref="SelfCategoryPrefix" /> is refused outright. The sink's own failure lines are what
+///         report a failed write, and taking them back into the pump would make the pump drain into
+///         itself — a failed pass would re-queue its own Warning, the store would be retried forever,
+///         and every dump would be seeded with flush-failure rows.
+///     </para>
 /// </summary>
 internal sealed class BankLogLoggerProvider(
     ILogBuffer buffer,
@@ -20,8 +28,13 @@ internal sealed class BankLogLoggerProvider(
     IBuildStamp buildStamp,
     TimeProvider timeProvider) : ILoggerProvider
 {
+    /// <summary>The log sink's own namespace: serving these categories to the bank is a feedback loop.</summary>
+    internal const string SelfCategoryPrefix = "AiRaccoon.Infrastructure.Logging";
+
     public ILogger CreateLogger(string categoryName) =>
-        new BankLogLogger(categoryName, buffer, floor, buildStamp, timeProvider);
+        categoryName.StartsWith(SelfCategoryPrefix, StringComparison.Ordinal)
+            ? NullLogger.Instance
+            : new BankLogLogger(categoryName, buffer, floor, buildStamp, timeProvider);
 
     public void Dispose()
     {
