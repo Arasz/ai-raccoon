@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Memory.Code;
 using AiRaccoon.Infrastructure.Embedding;
+using AiRaccoon.Infrastructure.Observability;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Sqlite.Encryption;

@@ -93,12 +93,22 @@ public sealed class LogCommandsTests : IDisposable
 
         var (exit, _, err) = await Run("logs", "dump");
 
+        // The WAL length is read before anything else opens the file, or the opening itself could
+        // checkpoint it and the measurement would describe the reader, not the verb.
+        var walAfter = WalLength(walPath);
+
+        // Read the post-state on a NEW connection. The held connection keeps its own page cache,
+        // so `PRAGMA user_version` and `sqlite_master` can answer from a stale header even after
+        // another process committed a schema change — the first version of this test proved the
+        // verb did not write while a deliberately migrating verb stayed green through it.
+        await using var after = await OpenReadWriteAsync(bankPath, ct);
+
         versionBefore.ShouldBe(24, "the fixture must be a v24 bank, or the assertion below proves nothing");
-        (await ReadUserVersionAsync(server, ct)).ShouldBe(versionBefore,
+        (await ReadUserVersionAsync(after, ct)).ShouldBe(versionBefore,
             "the read-only verb must not migrate the bank: MemorySchema.EnsureAsync would stamp v25 here");
-        (await ReadInventoryAsync(server, ct)).ShouldBe(inventoryBefore,
+        (await ReadInventoryAsync(after, ct)).ShouldBe(inventoryBefore,
             "no object may be created or dropped by a verb that only reads — the v25 log tables above all");
-        WalLength(walPath).ShouldBe(walBefore, "a verb that writes nothing appends no WAL frames");
+        walAfter.ShouldBe(walBefore, "a verb that writes nothing appends no WAL frames");
 
         exit.ShouldBe(ErrorCode.Bank.SchemaMismatch, err);
         err.ShouldContain("ai-raccoon serve");
