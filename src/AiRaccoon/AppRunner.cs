@@ -158,6 +158,13 @@ public sealed class AppRunner
 
     private static void ConfigureCliLogging(ILoggingBuilder builder, InfrastructureOptions options)
     {
+        // A level the operator named applies to this console path too, so a loud CLI or proxy run
+        // can be quietened without switching destination (ADR-0156 amendment, 2026-12-05).
+        if (options.LogLevel is { } level)
+        {
+            builder.SetMinimumLevel(level);
+        }
+
         if (options.Quiet)
         {
             QuietLogging.Configure(builder, options);

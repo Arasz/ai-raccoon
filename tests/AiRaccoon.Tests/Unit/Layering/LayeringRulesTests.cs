@@ -93,6 +93,54 @@ public sealed class LayeringRulesTests
     ];
 
     /// <summary>
+    ///     Rule 2b — the repository, logging and DI conveniences belong to Infrastructure. Rule 1 sees
+    ///     only our own project assemblies and rule 2 only <c>System.Net</c>, so
+    ///     <c>Microsoft.Extensions.Logging.Abstractions</c>, <c>Dapper</c> or <c>Microsoft.Data.Sqlite</c>
+    ///     could be added to Core and both rules stayed green.
+    /// </summary>
+    [Fact]
+    public void Core_ReferencesNoInfrastructureOrPersistenceLibrary()
+    {
+        var offenders = InfrastructureLibraryDependenciesInCore();
+
+        offenders.ShouldBeEmpty(
+            $"logging, DI and data access are infrastructure concerns; the domain layer must stay framework-free: {string.Join("; ", offenders)}");
+    }
+
+    /// <summary>
+    ///     The guard on the guard, for the rule above: it scans the same non-empty type set rule 2 does,
+    ///     so it cannot pass by scanning nothing.
+    /// </summary>
+    [Fact]
+    public void Core_ReferencesNoInfrastructureOrPersistenceLibrary_ScansANonEmptyTypeSet() =>
+        CoreTypes().Count.ShouldBeGreaterThan(100,
+            "the library rule scans this set; if it empties, the rule stops being able to fail");
+
+    /// <summary>
+    ///     The denylist, stated once: a library whose <em>namespace root</em> these are is infrastructure's
+    ///     dependency and never the domain's. <c>Microsoft.Data.Sqlite*</c> covers the provider and its
+    ///     core package, both of which appear by name in a dependency list.
+    /// </summary>
+    private static readonly string[] ForbiddenCoreLibraryPrefixes =
+    [
+        "Microsoft.Extensions.",
+        "Microsoft.Data.Sqlite",
+        "Dapper"
+    ];
+
+    private static List<string> InfrastructureLibraryDependenciesInCore() =>
+    [
+        .. CoreTypes()
+            .SelectMany(type => type.Dependencies
+                .Select(d => d.Target.FullName)
+                .Where(name => ForbiddenCoreLibraryPrefixes.Any(prefix =>
+                    name.StartsWith(prefix, StringComparison.Ordinal)))
+                .Select(name => $"{type.Name} -> {name}"))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+    ];
+
+    /// <summary>
     ///     Rule 3 — an MCP tool class depends on ports, not on the concrete types behind them.
     ///     Failed when written: 8 of 8 tool classes injected the concrete `ToolGate`, because
     ///     `AddRequiredSingleton` registers every implementation under both its own type and its

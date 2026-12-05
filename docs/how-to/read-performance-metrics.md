@@ -100,17 +100,22 @@ A few things worth knowing before reading a report:
 - **A quiet window is an empty series, never an error.** Asking about a bank with no traffic in
   the requested window is a well-formed answer ("nothing happened"), not a failure.
 - **The report is project-scoped**, with one exception: passing the reserved
-  `__self_metrics__` project id returns the bank-wide series instead — `metrics.dropped`,
-  `metrics.flush.*`, and the bank-wide `job.*`/`drain.*`/`search.query.*` series above. There is
-  still no per-tenant whole-bank view
+  `__self_metrics__` project id returns the bank-wide series instead — the five series
+  `MetricsConfigKeys.SelfMetricNames` names, which `MetricsFlusher` writes directly to the store:
+  `metrics.flush.duration_ms`, `metrics.flush.batch_size`, `metrics.dropped`,
+  `metrics.buffer.fill` and `metrics.abandoned`, plus the bank-wide
+  `job.*`/`drain.*`/`search.query.*` series above. There is still no per-tenant whole-bank view
   (deferred — see [the implementation plan](../plans/2026-08-15-performance-metrics-implementation.md), item D6).
 - **`windowMinutes` / `bucketMinutes`** override the defaults. A `bucketMinutes` wider than
   `windowMinutes` is never rejected — it clamps to the window and the series returns one averaged
   point covering the whole thing.
 - **`search.*` series carry no correlation id of their own in this report** — they are aggregated
-  durations, not individual events. Correlating a specific slow search with `search_quality`'s
-  usefulness data needs the raw `metrics` rows (`query_hash`, `correlation_id` columns), which this
-  tool does not expose directly.
+  durations, not individual events. The raw `metrics` rows do carry one, in two columns with two
+  different jobs: `correlation_id` joins a per-query row back to `search_quality`'s usefulness grade,
+  and `trace_id` (32 lowercase hex, `Activity.Current.TraceId` stamped at record time) joins a row to
+  the `log_entries` rows written by the same call. `get_engine_statistics` exposes neither; the raw
+  rows are read with `ai-raccoon logs dump --trace-id <hex>`, which prints the metrics rows sharing
+  a failing entry's trace id (see [Read back the bank's error log](read-error-logs.md)).
 
 ## Reading `search.*` series
 
@@ -157,14 +162,23 @@ full list and why each is safe to defer:
 
 ## Tuning the writer
 
-The buffer capacity, flush interval and hot-table retention are settings-table rows with defaults
-— see [Configure and run the AiRaccoon server](configure-ai-raccoon-server.md#self-instrumentation-metrics)
-for the keys and how (not yet) to change them.
+The measurement buffer holds **100_000** measurements by default
+(`MetricsConfigKeys.DefaultBufferCapacity`, ceiling 1,000,000), flushes every 30 seconds, and the
+hot table keeps 28 days. At that size the drop counter is structurally zero: the buffer is large
+enough that a burst drains before it overflows, so a drop uptick now means the writer itself is
+stuck rather than that the buffer was small. `metrics.buffer.fill` — the queue's live fill at drain
+time — is the leading pressure signal, and `metrics.abandoned` counts rows drained but never
+written. The buffer capacity, flush interval and hot-table retention are settings-table rows with
+defaults — see
+[Configure and run the AiRaccoon server](configure-ai-raccoon-server.md#self-instrumentation-metrics)
+for the keys and how to change them.
 
 ## Related documentation
 
 - [Monitor and export server telemetry](monitor-and-export-telemetry.md) — the Meter/OTLP path,
   unchanged and complementary
+- [Read back the bank's error log](read-error-logs.md) — what failed and why, joined to these
+  measurements on `trace_id`
 - [Architecture: Performance metrics](../explanation/architecture.md#performance-metrics) — the
   data flow from hot path to table to report
 - [ADR-0074](../adr/0074-a-capped-buffer-satisfies-the-channel-rule-and-reshapes-g4.md) — why the

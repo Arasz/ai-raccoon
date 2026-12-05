@@ -47,6 +47,7 @@ public sealed class MetricsRecorderTests
         public int Capacity => 10;
         public long EnqueuedCount => 0;
         public long DroppedCount => 0;
+        public long QueuedCount => 0;
 
         public bool TryEnqueue(Measurement measurement) => throw new InvalidOperationException("writer boom");
 

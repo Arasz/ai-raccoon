@@ -301,13 +301,105 @@ public sealed class MetricsFlusherTests
         await stopTask.WaitAsync(TestContext.Current.CancellationToken);
     }
 
+    /// <summary>
+    ///     ADR-0156 (a) amendment A2: at a 100,000-point buffer the drop counter is structurally zero,
+    ///     so <c>metrics.buffer.fill</c> is the leading pressure signal — read at drain time, before the
+    ///     drain empties the queue.
+    /// </summary>
+    [Fact]
+    public async Task FlushOnceAsync_BufferFill_IsRecordedPerPass()
+    {
+        var buffer = new MeasurementBuffer(1000);
+        for (var i = 0; i < 3; i++)
+        {
+            buffer.TryEnqueue(AMeasurement());
+        }
+
+        var store = new FakeMetricsStore();
+        var flusher = CreateFlusher(buffer, store);
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+
+        store.Saved.Single(m => m.Name == MetricsConfigKeys.BufferFillMetricName).Value.ShouldBe(3,
+            "the gauge must read the queue before DrainAll empties it, not after");
+    }
+
+    /// <summary>
+    ///     ADR-0156 (d): the pass that abandoned rows is the pass that reports them. Reading the
+    ///     cumulative count before adding this pass's loss reported the previous pass's figure and lost
+    ///     the current one entirely when the buffer stayed empty afterwards.
+    /// </summary>
+    [Fact]
+    public async Task FlushOnceAsync_PassThatAbandons_RecordsItsOwnLossInThatSamePass()
+    {
+        var buffer = new MeasurementBuffer(1000);
+        buffer.TryEnqueue(AMeasurement());
+        buffer.TryEnqueue(AMeasurement());
+        var store = new FailingOnceStore(committed: 1);
+        var flusher = CreateFlusher(buffer, store);
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+
+        store.Saved.Where(m => m.Name == MetricsConfigKeys.AbandonedMetricName).Select(m => m.Value)
+            .ToArray().ShouldBe([1d],
+                "one of the two drained rows was committed, so exactly one was abandoned — reported by this pass");
+    }
+
+    /// <summary>
+    ///     ADR-0156 (a)/(d): rows drained but not written leave the buffer without moving DroppedCount,
+    ///     so the cumulative count keeps riding along with every later pass whose save succeeded.
+    /// </summary>
+    [Fact]
+    public async Task FlushOnceAsync_FailedSave_AbandonedRows_KeepBeingReportedByLaterPasses()
+    {
+        var buffer = new MeasurementBuffer(1000);
+        buffer.TryEnqueue(AMeasurement());
+        buffer.TryEnqueue(AMeasurement());
+        var store = new FailingOnceStore(committed: 1);
+        var flusher = CreateFlusher(buffer, store);
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+        buffer.TryEnqueue(AMeasurement());
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+
+        store.Saved.Where(m => m.Name == MetricsConfigKeys.AbandonedMetricName).Select(m => m.Value)
+            .ToArray().ShouldBe([1d, 1d],
+                "the counter is cumulative: the pass that lost the row reports 1, and so does every pass after it");
+    }
+
+    /// <summary>
+    ///     ADR-0156 (a): a pass has a deadline as well as the buffer's row bound, because 200 chunk
+    ///     transactions each waiting out the 5 s busy timeout would outlive the flush interval many times.
+    /// </summary>
+    [Fact]
+    public async Task FlushOnceAsync_PassExceedsTheDeadline_AbandonsTheRemainderAndCompletes()
+    {
+        var buffer = new MeasurementBuffer(1000);
+        buffer.TryEnqueue(AMeasurement());
+        buffer.TryEnqueue(AMeasurement());
+        var time = new FakeTimeProvider(FixedNow);
+        var store = new HangingBatchStore();
+        var flusher = CreateFlusher(buffer, store, time: time);
+
+        var flush = flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+        await store.Entered.Task.WaitAsync(TestContext.Current.CancellationToken);
+        time.Advance(MetricsFlusher.PassDeadline + TimeSpan.FromSeconds(1));
+        await flush.WaitAsync(TestContext.Current.CancellationToken);
+
+        buffer.TryEnqueue(AMeasurement());
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+
+        store.Saved.Where(m => m.Name == MetricsConfigKeys.AbandonedMetricName).Select(m => m.Value)
+            .Last().ShouldBe(2d, "a pass stopped by the deadline must count the rows it never wrote");
+    }
+
     private sealed class FakeMetricsStore : IMetricsStore
     {
         public List<Measurement> Saved { get; } = [];
         public int CallCount { get; private set; }
         public bool ThrowOnSave { get; init; }
 
-        public Task SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default)
+        public Task<MetricsSaveResult> SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default)
         {
             CallCount++;
             if (ThrowOnSave)
@@ -316,14 +408,73 @@ public sealed class MetricsFlusherTests
             }
 
             Saved.AddRange(measurements);
-            return Task.CompletedTask;
+            return Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
         }
     }
 
     /// <summary>Never completes on its own — only cancellation (the shutdown-flush timeout) ends the wait.</summary>
     private sealed class HangingMetricsStore : IMetricsStore
     {
-        public Task SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default) =>
-            Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        public Task<MetricsSaveResult> SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default) =>
+            HangAsync(cancellationToken);
+
+        private static async Task<MetricsSaveResult> HangAsync(CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return new MetricsSaveResult(0, 0, null);
+        }
+    }
+
+    /// <summary>Commits <paramref name="committed" /> rows and fails the first measurement batch; self-metrics always succeed.</summary>
+    private sealed class FailingOnceStore(int committed) : IMetricsStore
+    {
+        private int _failuresLeft = 1;
+
+        public List<Measurement> Saved { get; } = [];
+
+        public Task<MetricsSaveResult> SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default)
+        {
+            if (measurements.All(m => m.ProjectId == MetricsConfigKeys.SelfMetricsProjectId))
+            {
+                Saved.AddRange(measurements);
+                return Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
+            }
+
+            if (_failuresLeft-- > 0)
+            {
+                return Task.FromResult(new MetricsSaveResult(committed, committed, new InvalidOperationException("writer boom")));
+            }
+
+            Saved.AddRange(measurements);
+            return Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
+        }
+    }
+
+    /// <summary>Hangs on the first measurement batch only, so the deadline is observable and later passes can finish.</summary>
+    private sealed class HangingBatchStore : IMetricsStore
+    {
+        private int _hangsLeft = 1;
+
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public List<Measurement> Saved { get; } = [];
+
+        public async Task<MetricsSaveResult> SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default)
+        {
+            if (measurements.All(m => m.ProjectId == MetricsConfigKeys.SelfMetricsProjectId))
+            {
+                Saved.AddRange(measurements);
+                return new MetricsSaveResult(measurements.Count, measurements.Count, null);
+            }
+
+            if (_hangsLeft-- > 0)
+            {
+                Entered.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+
+            Saved.AddRange(measurements);
+            return new MetricsSaveResult(measurements.Count, measurements.Count, null);
+        }
     }
 }

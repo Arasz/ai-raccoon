@@ -15,8 +15,11 @@ public sealed class ToolCallMetrics : IToolCallMetrics
     private readonly Histogram<double> _invocationDuration;
     private readonly Histogram<double> _requestDuration;
 
-    public ToolCallMetrics()
+    public ToolCallMetrics(ITraceContext traceContext)
     {
+        // ADR-0156 (e): the source produces spans only where a listener samples it, so the listener
+        // is installed here rather than in host startup — every host that creates this holds it.
+        traceContext.EnsureRegistered();
         Meter = new Meter(OtlpNames.MemoryToolsScope, ServerInfo.BinaryVersion);
         ActivitySource = new ActivitySource(OtlpNames.MemoryToolsScope, ServerInfo.BinaryVersion);
 

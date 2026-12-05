@@ -4,6 +4,7 @@ using AiRaccoon.Core.Memory;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Embedding.Manifest;
 using AiRaccoon.Infrastructure.Embedding.NeuralEngine;
+using AiRaccoon.Infrastructure.Observability;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Sqlite.Encryption;
@@ -276,19 +277,22 @@ public sealed partial class DoctorCommands(
         try
         {
             var settingsExist = await TableExistsAsync(connection, "settings", cancellationToken);
-            var provider = probe.ProviderKey is null || !settingsExist
+            var provider = probe.ProviderKey is null || !settingsExist || IsSecret(probe.ProviderKey)
                 ? null
                 : await connection.ReadSettingAsync(probe.ProviderKey, cancellationToken);
-            var model = !settingsExist
+            var model = !settingsExist || IsSecret(probe.ModelKey)
                 ? null
                 : await connection.ReadSettingAsync(probe.ModelKey, cancellationToken);
-            var baseUrl = probe.BaseUrlKey is null || !settingsExist
+            var baseUrl = probe.BaseUrlKey is null || !settingsExist || IsSecret(probe.BaseUrlKey)
                 ? null
                 : await connection.ReadSettingAsync(probe.BaseUrlKey, cancellationToken);
-            // Presence only, never the value: embedding.apiKey is a persisted secret (R1 S5).
+            // Presence only for a key on the one secret list (ADR-0156 (h)): adding a key there stops
+            // doctor reading it, rather than relying on this call site to remember.
             var apiKeySet = probe.ApiKeyKey is null || !settingsExist
                 ? true
-                : await SettingExistsAsync(connection, probe.ApiKeyKey, cancellationToken);
+                : IsSecret(probe.ApiKeyKey)
+                    ? await SettingExistsAsync(connection, probe.ApiKeyKey, cancellationToken)
+                    : await connection.ReadSettingAsync(probe.ApiKeyKey, cancellationToken) is not null;
 
             var pending = await CountPendingRowsAsync(connection, probe, cancellationToken);
 
@@ -431,6 +435,8 @@ public sealed partial class DoctorCommands(
         await connection.ExecuteScalarAsync<long>(new CommandDefinition(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @table",
             new { table }, cancellationToken: cancellationToken)) > 0;
+
+    private static bool IsSecret(string? key) => key is not null && SecretSettingsKeys.IsSecret(key);
 
     private static async Task<bool> SettingExistsAsync(SqliteConnection connection, string key,
         CancellationToken cancellationToken) =>

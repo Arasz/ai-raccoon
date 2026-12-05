@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Memory.Code;
 using AiRaccoon.Infrastructure.Embedding;
+using AiRaccoon.Infrastructure.Observability;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Sqlite.Encryption;
@@ -360,6 +361,27 @@ public sealed class DoctorCommandsTests : IDisposable
 
         exit.ShouldBe(0);
         (outp + err).ShouldNotContain(apiKey);
+    }
+
+    /// <summary>
+    ///     ADR-0156 (h): one secret list, and `doctor` reads it. Every probe key doctor reports by
+    ///     presence only must be on <see cref="SecretSettingsKeys" /> — the code path is a ternary, so
+    ///     a probe whose key is missing from the list would start being read (and printed) with
+    ///     nothing else noticing.
+    /// </summary>
+    [RetryFact]
+    public void EveryApiKeyDoctorWithholds_IsOnTheOneSecretList()
+    {
+        var apiKeys = CorpusEngineProbe.All.Where(probe => probe.ApiKeyKey is not null)
+            .Select(probe => (Probe: probe.ProviderKey, Key: probe.ApiKeyKey!))
+            .ToList();
+
+        apiKeys.ShouldNotBeEmpty("the probes doctor reports must name the api-key row they withhold");
+        foreach (var (probe, key) in apiKeys)
+        {
+            SecretSettingsKeys.IsSecret(key).ShouldBeTrue(
+                $"doctor withholds '{key}' ({probe}) by presence only, so it must be on the one secret list");
+        }
     }
 
     /// <summary>

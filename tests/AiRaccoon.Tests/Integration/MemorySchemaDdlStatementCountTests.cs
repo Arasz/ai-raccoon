@@ -79,7 +79,10 @@ public sealed class MemorySchemaDdlStatementCountTests
         // twice), because the typed vec trigger bodies name the kind column, so it has to exist
         // before the Ddl installs them.
         // Native decision tables, indexes, and search triggers add 34 measured statements.
-        CountDdl(statements).ShouldBe(108, Report(statements));
+        // +7 the ADR-0156 log sink: log_entries, log_aggregates and log_settings_snapshots,
+        // plus idx_log_entries_recorded_at, idx_log_entries_trace_id,
+        // idx_log_entries_level_time and idx_log_aggregates_bucket.
+        CountDdl(statements).ShouldBe(115, Report(statements));
     }
 
     private static async Task<List<string>> TraceAsync(SqliteConnection connection)

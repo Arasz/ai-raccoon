@@ -162,6 +162,45 @@ public sealed class SchemaDoctorTests
         report.Findings.ShouldContain(f => f.ObjectName == "code_entries" && f.Detail.Contains("missing table"));
     }
 
+    /// <summary>
+    ///     ADR-0156: a bank migrated into v25 by the ladder rung must be indistinguishable from the
+    ///     reference the doctor builds out of the <c>Ddl</c> — no missing log table or index, and no
+    ///     <c>metrics.trace_id</c> the doctor reports as unexpected.
+    /// </summary>
+    [RetryFact]
+    public async Task DiagnoseAsync_OnABankMigratedIntoV25_ReportsNoFindings()
+    {
+        await using var connection = await OpenAsync();
+        await MemorySchema.EnsureAsync(connection, TestContext.Current.CancellationToken);
+        // The shape a 2.10.x binary leaves behind: the log sink absent, metrics without its trace
+        // column, stamped v24, and a digest that predates this Ddl.
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DROP TABLE IF EXISTS log_entries; DROP TABLE IF EXISTS log_aggregates; DROP TABLE IF EXISTS log_settings_snapshots;",
+            cancellationToken: TestContext.Current.CancellationToken));
+        if (await connection.ExecuteScalarAsync<long?>(new CommandDefinition(
+                "SELECT 1 FROM pragma_table_info('metrics') WHERE name = 'trace_id'",
+                cancellationToken: TestContext.Current.CancellationToken)) is not null)
+        {
+            // A pre-v25 bank carries neither the column nor its join index; SQLite will not drop a
+            // column an index still names.
+            await connection.ExecuteAsync(new CommandDefinition(
+                "DROP INDEX IF EXISTS idx_metrics_trace_id", cancellationToken: TestContext.Current.CancellationToken));
+            await connection.ExecuteAsync(new CommandDefinition(
+                "ALTER TABLE metrics DROP COLUMN trace_id", cancellationToken: TestContext.Current.CancellationToken));
+        }
+
+        await connection.ExecuteAsync(new CommandDefinition(
+            "PRAGMA user_version = 24; PRAGMA application_id = 0", cancellationToken: TestContext.Current.CancellationToken));
+
+        await MemorySchema.EnsureAsync(connection, TestContext.Current.CancellationToken);
+
+        var report = await SchemaDoctor.DiagnoseAsync(connection, TestContext.Current.CancellationToken);
+
+        report.Status.ShouldBe(SchemaDoctorStatus.Healthy);
+        report.Findings.ShouldBeEmpty();
+        report.StoredVersion.ShouldBe(MemorySchema.CurrentVersion);
+    }
+
     [RetryFact]
     public async Task DiagnoseAsync_OnABankStampedNewerThanThisBinary_ReportsVersionAheadNotAShapeMismatch()
     {

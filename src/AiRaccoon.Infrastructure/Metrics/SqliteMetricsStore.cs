@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AiRaccoon.Core.Memory;
@@ -9,20 +10,29 @@ using Microsoft.Extensions.Logging;
 namespace AiRaccoon.Infrastructure.Metrics;
 
 /// <summary>
-///     Batch-writes measurements into the bank's `metrics` table (WP0 schema). Enforces the
-///     save-time query-identity allowlist: a measurement's query identity is exactly
-///     {query_hash, correlation_id} — both must match their real shape, every Tags key must be on
-///     a known-good list and its value must match that key's known-good shape too, and the check
-///     fails closed on anything it cannot verify as safe
+///     Batch-writes measurements into the bank's `metrics` table (WP0 schema), one multi-row INSERT
+///     per 500-row chunk and one transaction per chunk (ADR-0156 (a)). Enforces the save-time
+///     query-identity allowlist: a measurement's query identity is exactly
+///     {query_hash, correlation_id, trace_id} — each must match its real shape, every Tags key must
+///     be on a known-good list and its value must match that key's known-good shape too, and the
+///     check fails closed on anything it cannot verify as safe
 ///     (docs/plans/2026-08-15-performance-metrics-implementation.md, WP3 AC6).
 /// </summary>
 public sealed partial class SqliteMetricsStore(ISqliteConnectionFactory factory, ILogger<SqliteMetricsStore> logger)
     : IMetricsStore
 {
-    private const string InsertSql = """
-                                     INSERT INTO metrics (name, kind, value, unit, project_id, query_hash, correlation_id, tags, recorded_at)
-                                     VALUES (@Name, @Kind, @Value, @Unit, @ProjectId, @QueryHash, @CorrelationId, @Tags, @RecordedAt)
-                                     """;
+    /// <summary>
+    ///     ADR-0156 (a): rows per multi-row INSERT. 100,000 rows therefore issue 200 statements,
+    ///     and one statement binds <see cref="RowsPerChunk" /> × <see cref="ParametersPerRow" />
+    ///     parameters — asserted against the pinned build's SQLITE_MAX_VARIABLE_NUMBER, not assumed.
+    /// </summary>
+    internal const int RowsPerChunk = 500;
+
+    /// <summary>Every bound column on one row: name, kind, value, unit, project_id, query_hash, correlation_id, tags, recorded_at, trace_id.</summary>
+    internal const int ParametersPerRow = 10;
+
+    private const string InsertSql =
+        "INSERT INTO metrics (name, kind, value, unit, project_id, query_hash, correlation_id, tags, recorded_at, trace_id) VALUES ";
 
     /// <summary>
     ///     Tags keys allowed at save time — a positive allowlist, not a list of known-bad keys to
@@ -44,14 +54,32 @@ public sealed partial class SqliteMetricsStore(ISqliteConnectionFactory factory,
     /// <summary>CorrelationId's real shape: Guid.CreateVersion7().ToString("N") — 32 lowercase hex digits.</summary>
     private static readonly Regex CorrelationIdShape = new("^[0-9a-f]{32}$", RegexOptions.Compiled);
 
-    public async Task SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default)
+    /// <summary>TraceId's real shape: Activity.Current.TraceId.ToHexString() — 32 lowercase hex digits (ADR-0156 (e)).</summary>
+    private static readonly Regex TraceIdShape = new("^[0-9a-f]{32}$", RegexOptions.Compiled);
+
+    private long _statementsIssued;
+
+    /// <summary>Test seam: how many INSERT statements this instance has issued, one per chunk.</summary>
+    internal long StatementsIssued => Interlocked.Read(ref _statementsIssued);
+
+    public async Task<MetricsSaveResult> SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default)
     {
         if (measurements.Count == 0)
         {
-            return;
+            return new MetricsSaveResult(0, 0, null);
         }
 
-        var allowed = measurements.Where(m => !CarriesQueryText(m)).ToList();
+        // The rejected rows keep their place, so a chunk can name the offered-batch index past its last
+        // row: the caller resumes the batch there, never inside a run it has already finished with.
+        var allowed = new List<int>(measurements.Count);
+        for (var index = 0; index < measurements.Count; index++)
+        {
+            if (!CarriesQueryText(measurements[index]))
+            {
+                allowed.Add(index);
+            }
+        }
+
         var rejected = measurements.Count - allowed.Count;
         if (rejected > 0)
         {
@@ -60,37 +88,89 @@ public sealed partial class SqliteMetricsStore(ISqliteConnectionFactory factory,
 
         if (allowed.Count == 0)
         {
-            return;
+            return new MetricsSaveResult(0, measurements.Count, null);
         }
 
         await using var connection = await factory.OpenBankAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        foreach (var measurement in allowed)
+        var committed = 0;
+        var consumed = 0;
+        for (var offset = 0; offset < allowed.Count; offset += RowsPerChunk)
         {
-            await connection.ExecuteAsync(new CommandDefinition(InsertSql, ToParameters(measurement), transaction,
-                cancellationToken: cancellationToken));
+            var rows = Math.Min(RowsPerChunk, allowed.Count - offset);
+            var chunk = new List<Measurement>(rows);
+            for (var i = 0; i < rows; i++)
+            {
+                chunk.Add(measurements[allowed[offset + i]]);
+            }
+
+            try
+            {
+                var (sql, parameters) = BuildChunkStatement(chunk);
+                await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+                Interlocked.Increment(ref _statementsIssued);
+                await connection.ExecuteAsync(new CommandDefinition(sql, parameters, transaction,
+                    cancellationToken: cancellationToken));
+                await transaction.CommitAsync(cancellationToken);
+                committed += chunk.Count;
+                consumed = allowed[offset + rows - 1] + 1;
+            }
+            catch (Exception ex)
+            {
+                // The committed chunks before this one stay committed: the caller retries the
+                // remainder, never the whole batch (ADR-0156 (a)).
+                return new MetricsSaveResult(committed, consumed, ex);
+            }
         }
 
-        await transaction.CommitAsync(cancellationToken);
+        return new MetricsSaveResult(committed, measurements.Count, null);
     }
 
-    private static object ToParameters(Measurement measurement) =>
-        new
+    /// <summary>
+    ///     Builds one multi-row INSERT for <paramref name="chunk" />. Dapper needs one flat parameter
+    ///     set, so every row gets a numbered suffix (Name0, Kind0, … NameN) rather than a collection.
+    /// </summary>
+    private static (string Sql, Dictionary<string, object?> Parameters) BuildChunkStatement(IReadOnlyList<Measurement> chunk)
+    {
+        var parameters = new Dictionary<string, object?>(chunk.Count * ParametersPerRow, StringComparer.Ordinal);
+        var sql = new StringBuilder(InsertSql, InsertSql.Length + chunk.Count * 32);
+        for (var i = 0; i < chunk.Count; i++)
         {
-            measurement.Name,
-            Kind = measurement.Kind.ToString(),
-            measurement.Value,
-            measurement.Unit,
-            measurement.ProjectId,
-            measurement.QueryHash,
-            measurement.CorrelationId,
-            measurement.Tags,
-            RecordedAt = measurement.RecordedAt.ToUnixTimeSeconds()
-        };
+            if (i > 0)
+            {
+                sql.Append(',');
+            }
+
+            sql.Append("(@Name").Append(i)
+                .Append(",@Kind").Append(i)
+                .Append(",@Value").Append(i)
+                .Append(",@Unit").Append(i)
+                .Append(",@ProjectId").Append(i)
+                .Append(",@QueryHash").Append(i)
+                .Append(",@CorrelationId").Append(i)
+                .Append(",@Tags").Append(i)
+                .Append(",@RecordedAt").Append(i)
+                .Append(",@TraceId").Append(i)
+                .Append(')');
+
+            var measurement = chunk[i];
+            parameters[$"Name{i}"] = measurement.Name;
+            parameters[$"Kind{i}"] = measurement.Kind.ToString();
+            parameters[$"Value{i}"] = measurement.Value;
+            parameters[$"Unit{i}"] = measurement.Unit;
+            parameters[$"ProjectId{i}"] = measurement.ProjectId;
+            parameters[$"QueryHash{i}"] = measurement.QueryHash;
+            parameters[$"CorrelationId{i}"] = measurement.CorrelationId;
+            parameters[$"Tags{i}"] = measurement.Tags;
+            parameters[$"RecordedAt{i}"] = measurement.RecordedAt.ToUnixTimeSeconds();
+            parameters[$"TraceId{i}"] = measurement.TraceId;
+        }
+
+        return (sql.ToString(), parameters);
+    }
 
     /// <summary>
-    ///     Fails closed: QueryHash/CorrelationId that do not match their real shape, and Tags that
-    ///     are not a verifiably safe JSON object with only allowlisted keys and values, are all
+    ///     Fails closed: QueryHash/CorrelationId/TraceId that do not match their real shape, and Tags
+    ///     that are not a verifiably safe JSON object with only allowlisted keys and values, are all
     ///     treated as carrying query text.
     /// </summary>
     private static bool CarriesQueryText(Measurement measurement)
@@ -101,6 +181,11 @@ public sealed partial class SqliteMetricsStore(ISqliteConnectionFactory factory,
         }
 
         if (measurement.CorrelationId is not null && !CorrelationIdShape.IsMatch(measurement.CorrelationId))
+        {
+            return true;
+        }
+
+        if (measurement.TraceId is not null && !TraceIdShape.IsMatch(measurement.TraceId))
         {
             return true;
         }
@@ -134,7 +219,7 @@ public sealed partial class SqliteMetricsStore(ISqliteConnectionFactory factory,
     private static partial class Log
     {
         [LoggerMessage(EventId = 961, Level = LogLevel.Warning,
-            Message = "Rejected {Count} measurement(s) on save: failed the query-identity allowlist (Tags key/value, or QueryHash/CorrelationId shape)")]
+            Message = "Rejected {Count} measurement(s) on save: failed the query-identity allowlist (Tags key/value, or QueryHash/CorrelationId/TraceId shape)")]
         public static partial void RowsRejected(ILogger logger, int count);
     }
 }

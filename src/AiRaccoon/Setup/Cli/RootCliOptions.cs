@@ -1,4 +1,5 @@
 using AiRaccoon.Infrastructure.Options;
+using Microsoft.Extensions.Logging;
 
 namespace AiRaccoon.Setup.Cli;
 
@@ -22,4 +23,7 @@ public sealed record RootCliOptions
     public required bool IsPortExplicit { get; init; }
     public required bool IsTransportExplicit { get; init; }
     public bool Quiet { get; init; }
+
+    /// <summary>The level <c>--log-level</c> or <c>AIRACCOON_LOG_LEVEL</c> named; null when neither did.</summary>
+    public LogLevel? LogLevel { get; init; }
 }

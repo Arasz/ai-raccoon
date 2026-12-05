@@ -504,3 +504,36 @@ the way this ADR requires: **through the server's watch service, never the bank.
   `InvalidValue` (10) for the watch refusals, `MigrationRefused` (59) for an open migration.
 - The `encryption` graph (`CliWriteOptOuts`) never binds the server store, so `CommandsRegistration`
   registers `DirectGraphWatchControl`, which refuses; the watch verbs are never dispatched there.
+
+## Amendment 2026-12-05 — `logs prune` is the second CLI writer, and the exception table grows a column
+
+ADR-0156 gives the bank an error-log sink with an on-demand verb: `ai-raccoon logs prune`. It
+writes. The rule "only the server writes to the bank" therefore has a second sanctioned exception,
+and this amendment records it in the one table that exists for that purpose rather than leaving it
+to be discovered by the gate.
+
+| Exception | Command path | Why it cannot go through the server |
+|---|---|---|
+| Bootstrap | `encryption …` (§5.1) | It creates and keys the bank **before** a server can resolve a key and decrypt it. |
+| On-demand retention | `logs prune` | The server's reaper (`LogRetentionJob`) runs on a clock. An operator asking for a pass *now* must not wait for the maintenance poll, and the pass must run even where no server is up — which is exactly the machine whose log sink needs shedding. |
+
+`logs dump` is **not** on this list. It reads: it opens the bank read-only, never runs
+`MemorySchema.EnsureAsync`, and `CliWriteOptOuts.WritesDirectly(["logs", "dump"])` stays false, so a
+dump pays for no server acquire.
+
+The reuse rule is what keeps the second writer honest. `logs prune` calls
+`LogRetentionService.PruneAsync` — the same method `LogRetentionJob` calls — so the 14-day live
+window, the 365-day aggregate window, the `logs.max-rows` ceiling and the roll-up-then-delete order
+have exactly one definition. A second implementation would have been a second definition of the
+retention rule, and the two would drift the first time either moved.
+
+`LogCommands` joins `BankCapableCliCommandAllowlist` for the same reason `DoctorCommands` is there:
+it holds a live `ISqliteConnectionFactory` and opens the bank itself.
+`CliCommandsDoNotOpenTheBankTests` said so on its first red run, naming `LogCommands` before the
+allowlist was amended — the derivation keeps working.
+
+**Evidence**: `CliWriteOptOutsTests` (the `logs prune` row is true and the `logs dump` row is false),
+`CliCommandsDoNotOpenTheBankTests` (red naming `LogCommands`, then green after the allowlist row,
+then red again when the row is removed), `LogCommandsTests.Prune_IsASeparateVerb_AndRollsUpWhatItDeletes`
+(the same row survives an early pass and is shed after the injected clock passes the service's own
+window, which only the shared service can explain).

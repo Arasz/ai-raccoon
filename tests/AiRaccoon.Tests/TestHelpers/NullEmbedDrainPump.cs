@@ -15,6 +15,8 @@ public sealed class NullEmbedDrainPump : IEventPump<EmbedDrainRequest>
 
     public long DroppedCount => 0;
 
+    public long QueuedCount => 0;
+
     public long CoalescedCount => 0;
 
     public bool TryEnqueue(EmbedDrainRequest item) => false;

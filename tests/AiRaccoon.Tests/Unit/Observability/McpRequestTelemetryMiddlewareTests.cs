@@ -20,7 +20,7 @@ public sealed class McpRequestTelemetryMiddlewareTests
     public async Task PostMcp_RecordsDispatchDelayAndRequestDurationThroughTheResponse()
     {
         var timeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var recorder = new RecordingRecorder();
         using var dispatchCollector = new MetricCollector<double>(metrics.Meter, "ai_raccoon.mcp.dispatch.delay");
         using var requestCollector = new MetricCollector<double>(metrics.Meter, "ai_raccoon.mcp.request.duration");
@@ -58,7 +58,7 @@ public sealed class McpRequestTelemetryMiddlewareTests
     public async Task PostMcp_RecordsDurationWhenTheRequestIsAborted()
     {
         var timeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var recorder = new RecordingRecorder();
         using var requestCollector = new MetricCollector<double>(metrics.Meter, "ai_raccoon.mcp.request.duration");
         using var aborted = new CancellationTokenSource();
@@ -85,7 +85,7 @@ public sealed class McpRequestTelemetryMiddlewareTests
     public async Task PostMcp_AbortedAndCompleted_RecordsDurationOnce()
     {
         var timeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var recorder = new RecordingRecorder();
         using var requestCollector = new MetricCollector<double>(metrics.Meter, "ai_raccoon.mcp.request.duration");
         using var aborted = new CancellationTokenSource();
@@ -114,7 +114,7 @@ public sealed class McpRequestTelemetryMiddlewareTests
     public async Task PostMcp_LeavesTheCallersActivityRunning()
     {
         var timeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var responseFeature = new RecordingResponseFeature();
         var middleware = new McpRequestTelemetryMiddleware(_ => Task.CompletedTask);
         var context = new DefaultHttpContext();

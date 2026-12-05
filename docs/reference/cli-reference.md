@@ -21,6 +21,7 @@ proxy; full servers come only from `serve`).
 | `--data-root <path>` | any path (`~` expanded); must precede the verb | `~/.ai-raccoon` |
 | `--install-scope` | `user`, `project`; must precede the verb | `user` |
 | `--quiet` | flag | off |
+| `--log-level <level>` | `trace`, `debug`, `information`, `warning`, `error`, `critical`; the file log's floor under `--quiet`, the console's floor otherwise | `warning` under `--quiet`; `AIRACCOON_LOG_LEVEL` when the flag is absent |
 | `--port <n>` | `1`-`65535` | `7721` |
 | `--environment`, `--contentRoot`, `--applicationName` | hidden generic host flags, accepted and ignored | n/a |
 
@@ -60,6 +61,8 @@ proxy; full servers come only from `serve`).
 | `decisions import-semantica --project-id <id> --input <path> --mapping <path> [--apply --request-id <id> [--session-id <id>] --source-digest <hex> --mapping-digest <hex> --expected-project-revision <n>]` | Imports a Semantica 0.7.0 `export_graph` file: a dry run by default, a write with `--apply` |
 | `serve [options]` | Runs the HTTP MCP endpoint in the foreground; see [serve](#serve) below. `serve observability` prints a ready-to-run monitoring command for the running server |
 | `doctor` | Shows bank schema/version, code engine state and embedding settings, without changing the bank |
+| `logs dump [--since <span\|instant>] [--until <span\|instant>] [--level <level>] [--project-id <id>] [--trace-id <hex>] [--limit <n>]` | Prints the bank's error log read-only: each entry with its message, stack, app version, settings snapshot and the metrics rows sharing its `trace_id`, at most 200 metric rows per trace — a trace that owns more prints the rows it kept and one line naming the remainder. `--limit` bounds entries, not those metric rows. Never changes the bank, and on a bank below v25 it names the remedy (exit 34) instead of a raw `no such table`. `--since`/`--until` take a span (`30m`, `24h`, `7d`) or an instant (`2026-12-05T12:00:00Z`) |
+| `logs prune` | Rolls the log rows past the retention window into `log_aggregates` and deletes them, through the same `LogRetentionService` the server's reaper calls. The second CLI command that writes the bank directly (ADR-0075 amendment) |
 
 The three `project id` verbs are built for scripts. They never read stdin or prompt, and on
 success they write exactly one stdout line. Under `--quiet` their stderr stays empty on success;
@@ -209,7 +212,7 @@ retired id exits 18 and writes nothing. An alias writes its winner's settings, a
 | `settings maintenance vacuum-interval {days}` | VACUUM + ANALYZE interval, default `7` |
 | `settings maintenance embed-rows-per-run {n}` | Embed drain rows per signal, both corpora, default `128`, range `64`–`4096`. Writes `maintenance.embed-rows-per-run.global`; [how-to](how-to/change-the-embed-rows-per-run.md) |
 | `settings maintenance list` (alias `show`) | Bank maintenance configuration |
-| `settings performance buffer-capacity {n}` | Measurement buffer capacity; takes effect on next restart |
+| `settings performance buffer-capacity {n}` | Measurement buffer capacity, default `100000`, max `1000000`; takes effect on next restart |
 | `settings performance flush-interval {seconds}` | Metrics flush interval; takes effect on next flush tick |
 | `settings performance retention {days}` | Hot metrics-table retention; takes effect on next maintenance pass |
 | `settings performance list` (alias `show`) | Metrics subsystem configuration |
@@ -260,7 +263,7 @@ non-retryable code needs the config, argv, environment or product fixed first.
 |---|---|---|---|
 | 0 | `Ok.Success` | The command did what was asked | n/a |
 | 130 | `Ok.SIGC` | Cancelled by Ctrl-C/SIGTERM before it finished; nothing changed | yes |
-| 10 | `Usage.InvalidValue` | A value fits its slot in the grammar but is invalid | no |
+| 10 | `Usage.InvalidValue` | A value fits its slot in the grammar but is invalid: bad enum (including `--log-level` / `AIRACCOON_LOG_LEVEL` naming no level), non-number, out of range | no |
 | 11 | `Usage.Unparseable` | The argv does not fit the grammar | no |
 | 12 | `Usage.MissingValue` | A required value is absent | no |
 | 13 | `Usage.UndialablePort` | `--port` is `0` or outside 1-65535 on a path that must dial a fixed port | no |

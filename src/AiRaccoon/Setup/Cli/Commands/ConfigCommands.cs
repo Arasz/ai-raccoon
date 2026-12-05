@@ -29,7 +29,8 @@ internal sealed class ConfigCommands(
     ModelDownloadCommands modelDownload,
     ProjectIdCommands projectIds,
     WatchRegistrationCommands watchRegistrations,
-    DecisionCommands decisions)
+    DecisionCommands decisions,
+    LogCommands logs)
 {
     public async Task<int> RunAsync(CliInput cliInput,
         StandardStreams streams,
@@ -142,6 +143,8 @@ internal sealed class ConfigCommands(
                 ["serve", "observability"] => await serve.Observability(cliInput, streams, ctx),
                 ["serve"] => await serve.StartNode(cliInput, streams, ctx),
                 ["doctor"] => await doctor.RunAsync(streams, ctx),
+                ["logs", "dump"] => await logs.DumpAsync(parsedCliArgs, streams, ctx),
+                ["logs", "prune"] => await logs.PruneAsync(streams, ctx),
                 ["project", "id", "register"] => await projectIds.RegisterAsync(parsedCliArgs, streams, ctx),
                 ["project", "id", "get"] => await projectIds.GetAsync(parsedCliArgs, streams, ctx),
                 ["project", "id", "check"] => await projectIds.CheckAsync(parsedCliArgs, streams, ctx),

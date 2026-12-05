@@ -38,7 +38,7 @@ public sealed class RefusedQueryRedactionTests
     [Fact]
     public async Task RefusedQuery_IsAbsentFromTheSpan_WhileTheDiagnosticNamesPolicyLengthAndHash()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         var stopped = new List<Activity>();
         using var listener = new ActivityListener
         {

@@ -25,7 +25,8 @@ public static class CliOptionsExtensions
             {
                 DataRoot = options.ExpandedDataRoot(),
                 Scope = options.InstallScope,
-                Quiet = options.Quiet
+                Quiet = options.Quiet,
+                LogLevel = options.LogLevel
             };
 
             return new ServerConfig(options.Port, options.Transport, infrastructureOptions);

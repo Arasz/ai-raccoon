@@ -340,6 +340,26 @@ public sealed class MetricsReportServiceTests : IDisposable
     }
 
     /// <summary>
+    ///     ADR-0156 (d): the log sink records its own loss as `logs.dropped` under the self-metrics id,
+    ///     which is the only surface that can show it. Without the sink's prefix in
+    ///     <see cref="MetricsConfigKeys.InternalSeriesPrefixes" /> the series is written and never
+    ///     discoverable — a drop count no report can read.
+    /// </summary>
+    [RetryFact]
+    public async Task GetReportAsync_TheSelfMetricsProjectId_SurfacesTheLogSinkDropCount()
+    {
+        await SeedAsync(LogConfigKeys.DroppedMetricName, 5, FixedNow - TimeSpan.FromMinutes(1),
+            MetricsConfigKeys.SelfMetricsProjectId);
+
+        var report = await _service.GetReportAsync(MetricsConfigKeys.SelfMetricsProjectId, [],
+            TimeSpan.FromHours(1), TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+
+        var dropped = report.Series.Single(s => s.Tool == LogConfigKeys.DroppedMetricName);
+        dropped.Count.ShouldBe(1);
+        dropped.Max.ShouldBe(5.0);
+    }
+
+    /// <summary>
     ///     WP10: the report carries the search-phase series alongside the tool series, reading them
     ///     back from the same `metrics` table WP3's writer fills — the phase names must not be
     ///     filtered out of the SQL query the same way a hand-written tool-only list would drop them.

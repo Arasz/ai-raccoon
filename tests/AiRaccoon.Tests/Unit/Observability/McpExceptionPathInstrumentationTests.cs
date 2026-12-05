@@ -26,7 +26,7 @@ public class McpExceptionPathInstrumentationTests
     [Fact]
     public async Task WatchAdd_MissingProjectId_RecordsErrorMetric()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
         var tools = new WatchTools(new NoOpWatchService(), new ToolGate(new AllowAllGuard(), new FakePromotionQueue(), new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck));
 
@@ -42,7 +42,7 @@ public class McpExceptionPathInstrumentationTests
     [Fact]
     public async Task WatchStatus_MissingProjectId_RecordsErrorMetric()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
         var tools = new WatchTools(new NoOpWatchService(), new ToolGate(new AllowAllGuard(), new FakePromotionQueue(), new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck));
 
@@ -58,7 +58,7 @@ public class McpExceptionPathInstrumentationTests
     [Fact]
     public async Task WatchRemove_MissingProjectId_RecordsErrorMetric()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
         var tools = new WatchTools(new NoOpWatchService(), new ToolGate(new AllowAllGuard(), new FakePromotionQueue(), new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck));
 
@@ -74,7 +74,7 @@ public class McpExceptionPathInstrumentationTests
     [Fact]
     public async Task WatchAdd_AccessDenied_RecordsErrorMetric()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
         var tools = new WatchTools(new NoOpWatchService(), new ToolGate(new DenyWriteGuard(), new FakePromotionQueue(), new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck));
 
@@ -90,7 +90,7 @@ public class McpExceptionPathInstrumentationTests
     [Fact]
     public async Task Sync_AccessDenied_RecordsErrorMetric()
     {
-        var metrics = new ToolCallMetrics();
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
         var store = new SimpleFakeStore();
         var tools = new SyncTools(new SimpleFakeSyncService(),

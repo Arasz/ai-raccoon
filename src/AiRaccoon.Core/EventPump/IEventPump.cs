@@ -19,6 +19,9 @@ public interface IEventPump<T>
     /// <summary>Items not queued because an identical item was already queued (coalescing topics only).</summary>
     long CoalescedCount { get; }
 
+    /// <summary>Items currently queued — the live fill, unlike the cumulative <see cref="DroppedCount" />.</summary>
+    long QueuedCount { get; }
+
     /// <summary>False when at capacity (dropped) or already queued on a coalescing topic (coalesced). Never blocks, never throws.</summary>
     bool TryEnqueue(T item);
 

@@ -70,7 +70,9 @@ public sealed class EntryGuardTriggerTests
 
         await MemorySchema.EnsureAsync(connection, TestContext.Current.CancellationToken);
 
-        (await connection.ExecuteScalarAsync<long>("PRAGMA user_version")).ShouldBe(24);
+        // The ladder completed, not "it stopped at v24": the v24 rung's own behaviour below is
+        // what proves that step ran, and the ladder keeps growing past it.
+        (await connection.ExecuteScalarAsync<long>("PRAGMA user_version")).ShouldBe(MemorySchema.CurrentVersion);
         (await ReadTtlAsync(connection, "h-file")).ShouldBeNull("a non-memory row holds no TTL after v24");
         (await ReadTtlAsync(connection, "h-memory")).ShouldBe(30);
         var act = () => InsertAsync(connection, "h-file-2", "file", ttlDays: 5);

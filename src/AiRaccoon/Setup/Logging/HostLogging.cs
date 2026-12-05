@@ -12,6 +12,13 @@ internal static class HostLogging
 {
     internal static void Configure(ILoggingBuilder loggingBuilder, InfrastructureOptions options)
     {
+        // A level the operator named applies to the console too, so a loud run can be quietened
+        // without switching destination; an unnamed level leaves the host's own console default alone.
+        if (options.LogLevel is { } level)
+        {
+            loggingBuilder.SetMinimumLevel(level);
+        }
+
         // Sole surviving host is the web host: the floors always apply.
         loggingBuilder.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
         loggingBuilder.AddFilter("ModelContextProtocol", LogLevel.Warning);

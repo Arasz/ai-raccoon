@@ -6,8 +6,9 @@ namespace AiRaccoon.Tests.Unit.Setup;
 
 /// <summary>
 ///     WP7-T1 (ADR-0075 §5.3), reduced by ADR-0076: the CLI-composition-root opt-out list, asserted
-///     rather than implied. Exactly one family writes the bank directly instead of through the
-///     server — <c>encryption</c> (the bootstrap path, §5.1). <c>model set</c> used to be here too;
+///     rather than implied. Two write the bank directly instead of through the server —
+///     <c>encryption</c> (the bootstrap path, §5.1) and <c>logs prune</c> (the log sink's retention
+///     pass, ADR-0156). <c>model set</c> used to be here too;
 ///     §10.3 is now ruled and it routes through <see cref="ServerSettingsStore" /> like every other
 ///     settings command.
 /// </summary>
@@ -21,6 +22,8 @@ public sealed class CliWriteOptOutsTests
     [InlineData("encryption", "show")]
     [InlineData("encryption", "unset")]
     [InlineData("encryption", "migrate")]
+    // ADR-0075 amendment (ADR-0156): the log sink's on-demand retention pass, the second CLI writer.
+    [InlineData("logs", "prune")]
     public void WritesDirectly_IsTrue_ForTheDeclaredOptOuts(params string[] commandPath) =>
         CliWriteOptOuts.WritesDirectly(commandPath).ShouldBeTrue();
 
@@ -42,6 +45,8 @@ public sealed class CliWriteOptOutsTests
     [InlineData("repair", "reingest")]
     [InlineData("repair", "chunk-index")]
     [InlineData("repair", "project-ids")] // Ledger — project-ids-writes-directly : --filter CliWriteOptOutsTests : command tree, no fixture.
+    // `logs dump` only reads: it opens the bank read-only and must never be on the writer list.
+    [InlineData("logs", "dump")]
     public void WritesDirectly_IsFalse_ForEverythingElse(params string[] commandPath) =>
         CliWriteOptOuts.WritesDirectly(commandPath).ShouldBeFalse();
 }

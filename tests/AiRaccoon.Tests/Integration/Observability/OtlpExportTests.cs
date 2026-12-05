@@ -177,7 +177,7 @@ public sealed class OtlpExportTests : IDisposable
         provider.GetRequiredService<TracerProvider>();
         provider.GetRequiredService<MeterProvider>();
 
-        using var toolMetrics = new ToolCallMetrics();
+        using var toolMetrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var queueMetrics = new PromotionQueueMetrics();
         using var runtimeMeter = new Meter("System.Runtime");
 
@@ -201,7 +201,7 @@ public sealed class OtlpExportTests : IDisposable
         await using var provider = services.BuildServiceProvider();
         var tracerProvider = provider.GetRequiredService<TracerProvider>();
 
-        using var metrics = new ToolCallMetrics();
+        using var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using (var toolActivity = new ToolExecutionActivity(metrics, "probe_tool", "probe-project"))
         {
             toolActivity.RecordInvocation();
@@ -228,7 +228,7 @@ public sealed class OtlpExportTests : IDisposable
         await using var provider = services.BuildServiceProvider();
         var meterProvider = provider.GetRequiredService<MeterProvider>();
 
-        using var metrics = new ToolCallMetrics();
+        using var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using (var toolActivity = new ToolExecutionActivity(metrics, "probe_tool", "probe-project"))
         {
             toolActivity.RecordInvocation();
@@ -309,7 +309,7 @@ public sealed class OtlpExportTests : IDisposable
         // (Enabled/HasListeners() reflect process-wide state, not per-test).
         await using var env = await AcquireCleanEnvAsync(TestContext.Current.CancellationToken);
         Environment.SetEnvironmentVariable(EndpointVar, "http://127.0.0.1:4317");
-        using var toolMetrics = new ToolCallMetrics();
+        using var toolMetrics = new ToolCallMetrics(SharedTraceContext.Current);
         var enabledBefore = toolMetrics.Meter.CreateCounter<long>("probe_cli_never_wires").Enabled;
         var hasListenersBefore = toolMetrics.ActivitySource.HasListeners();
 
@@ -553,7 +553,7 @@ public sealed class OtlpExportTests : IDisposable
     [RetryFact]
     public void ToolCallMetrics_AndPromotionQueueMetrics_ReportANonEmptyScopeVersion()
     {
-        using var toolMetrics = new ToolCallMetrics();
+        using var toolMetrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var queueMetrics = new PromotionQueueMetrics();
 
         toolMetrics.Meter.Version.ShouldNotBeNullOrEmpty();

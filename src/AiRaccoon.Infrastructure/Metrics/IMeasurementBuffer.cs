@@ -16,6 +16,9 @@ public interface IMeasurementBuffer
 
     long DroppedCount { get; }
 
+    /// <summary>Measurements currently queued — the live fill the flusher records as `metrics.buffer.fill`.</summary>
+    long QueuedCount { get; }
+
     /// <summary>False when the buffer was at capacity; the measurement is dropped, not queued.</summary>
     bool TryEnqueue(Measurement measurement);
 

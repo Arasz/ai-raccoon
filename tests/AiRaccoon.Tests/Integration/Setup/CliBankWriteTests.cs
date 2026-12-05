@@ -61,6 +61,7 @@ public sealed class CliBankWriteTests : IAsyncLifetime
         Vec0ReclaimJob.JobName,
         VacuumJob.JobName,
         MetricsRetentionJob.JobName,
+        LogRetentionJob.JobName,
         ModelMigrationJob.JobName,
         ChunkIndexRepairJob.JobName,
         ReingestRepairJob.JobName,
