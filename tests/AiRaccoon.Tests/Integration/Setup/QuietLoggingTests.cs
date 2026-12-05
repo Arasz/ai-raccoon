@@ -2,9 +2,11 @@ using AiRaccoon.Core.Projects;
 using System.Net;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Proxy;
+using AiRaccoon.Infrastructure.Logging;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Settings;
 using AiRaccoon.Setup;
+using AiRaccoon.Setup.Cli;
 using AiRaccoon.Setup.Logging;
 using AiRaccoon.Tools;
 using AiRaccoon.Tests.TestHelpers;
@@ -17,10 +19,11 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Setup;
 
 /// <summary>
-///     Pins the owner's quiet-mode ruling (2026-08-09): every level reaches a file, nothing
-///     reaches stdout/stderr, on the sole surviving host; an unwritable log path degrades to silence
-///     rather than crashing; non-quiet console behaviour is unchanged. Console.Out/Error are
-///     process-global, so this class disables parallelization with itself
+///     Pins the owner's quiet-mode ruling as ADR-0156's 2026-12-05 amendment left it: Warning and
+///     above reach the file by default, <c>--log-level</c> / <c>AIRACCOON_LOG_LEVEL</c> lower it on
+///     request, nothing reaches stdout/stderr, on the sole surviving host; an unwritable log path
+///     degrades to silence rather than crashing; non-quiet console behaviour is unchanged.
+///     Console.Out/Error are process-global, so this class disables parallelization with itself
 ///     (QuietLoggingCollection) — it cannot rule out interference from unrelated tests that
 ///     write to Console concurrently in a different collection.
 /// </summary>
@@ -89,8 +92,14 @@ public sealed class QuietLoggingTests : IAsyncLifetime
     ///     Renamed off the deleted stdio host (P2 red-first rename): quiet routing is a property
     ///     of the sole host now, not of a transport shape.
     /// </summary>
+    /// <remarks>
+    ///     ADR-0156 amendment 2026-12-05: this test pinned the 2026-08-09 ruling "every level goes to
+    ///     one file", which let an Information line reach the file. The owner amended that ruling to
+    ///     "Warning by default, lowered on request", so the assertion moves with it — an amended pin
+    ///     with its authority named, not a deleted one.
+    /// </remarks>
     [RetryFact]
-    public void Quiet_Http_NothingReachesStdoutOrStderr_ButInformationReachesTheFile()
+    public void Quiet_Http_NothingReachesStdoutOrStderr_ButWarningReachesTheFile()
     {
         var options = QuietOptions(InstallScope.User);
         var config = new ServerConfig(DefaultOptions.Port, McpTransport.Http, options);
@@ -105,7 +114,116 @@ public sealed class QuietLoggingTests : IAsyncLifetime
 
         stderr.ShouldBeEmpty();
         stdout.ShouldBeEmpty();
-        File.ReadAllText(LogFilePath(options)).ShouldContain("quiet-http-info-marker");
+        var fileContent = File.ReadAllText(LogFilePath(options));
+        fileContent.ShouldContain("quiet-http-warn-marker");
+        // ADR-0156 amendment 2026-12-05: the file's floor is Warning, so Information no longer
+        // reaches it.
+        fileContent.ShouldNotContain("quiet-http-info-marker");
+    }
+
+    /// <summary>
+    ///     The amendment's own gate: a run that names no level keeps the file at Warning and above,
+    ///     so a Debug and an Information line are absent while a Warning is present.
+    /// </summary>
+    [RetryFact]
+    public void InformationDoesNotReachTheQuietFile_ByDefault()
+    {
+        var options = QuietOptions(InstallScope.Project);
+        var config = new ServerConfig(DefaultOptions.Port, McpTransport.Http, options);
+
+        var (stdout, stderr) = ConsoleCapture.Run(() =>
+        {
+            using var host = McpServerSetup.CreateServerHost(config);
+            var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("quiet-default-level-test");
+            logger.LogDebug("quiet-default-debug-marker");
+            logger.LogInformation("quiet-default-info-marker");
+            logger.LogWarning("quiet-default-warn-marker");
+        });
+
+        stdout.ShouldBeEmpty();
+        stderr.ShouldBeEmpty();
+        var fileContent = File.ReadAllText(LogFilePath(options));
+        fileContent.ShouldContain("quiet-default-warn-marker");
+        fileContent.ShouldNotContain("quiet-default-info-marker");
+        fileContent.ShouldNotContain("quiet-default-debug-marker");
+    }
+
+    /// <summary>
+    ///     ADR-0156 amendment: <c>--log-level</c> lowers the file's floor on request, end to end from
+    ///     argv through <see cref="RootCliOptions" /> and <see cref="InfrastructureOptions" />.
+    /// </summary>
+    [RetryFact]
+    public void LogLevel_ComesFromTheFlag()
+    {
+        var root = TestData.CreateTempRoot("ai-raccoon-quiet-logging");
+        _dataRoots.Add(root);
+
+        CliArgs.TryParse(
+            ["--quiet", "--data-root", root, "--install-scope", "project", "--log-level", "Debug"],
+            out var parsed).ShouldBeTrue();
+        var options = parsed!.ServerConfig.Options;
+        options.LogLevel.ShouldBe(LogLevel.Debug);
+
+        using (var host = McpServerSetup.CreateServerHost(new ServerConfig(DefaultOptions.Port, McpTransport.Http, options)))
+        {
+            host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("quiet-flag-level-test")
+                .LogDebug("quiet-flag-debug-marker");
+        }
+
+        File.ReadAllText(LogFilePath(options)).ShouldContain("quiet-flag-debug-marker");
+    }
+
+    /// <summary>
+    ///     An argv that names no usable level is refused before anything is built: exit 11, one stderr
+    ///     line, and no log file — the run never reaches a logger.
+    /// </summary>
+    [RetryFact]
+    public async Task AnUnparseableLevel_IsAParseError()
+    {
+        var root = TestData.CreateTempRoot("ai-raccoon-quiet-logging");
+        _dataRoots.Add(root);
+        var options = new InfrastructureOptions { DataRoot = root, Scope = InstallScope.Project, Quiet = true };
+
+        var (stdout, stderr) = await ConsoleCapture.RunAsync(async () =>
+        {
+            var exit = await new AppRunner(CliSettingsBackend.AcquireAsync, AppHost).Run(
+                ["--quiet", "--data-root", root, "--install-scope", "project", "--log-level", "Loud"]);
+            exit.ShouldBe(ErrorCode.Usage.Unparseable);
+        });
+
+        stdout.ShouldBeEmpty();
+        var lines = stderr.Split(['\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        lines.ShouldHaveSingleItem();
+        lines[0].ShouldContain("--log-level");
+        File.Exists(LogFilePath(options)).ShouldBeFalse("nothing is written when the argv names no usable level");
+    }
+
+    /// <summary>
+    ///     Two levels, and they stay apart: the file's level is the flag/env/default resolved at the
+    ///     pre-host boundary, the bank sink's is <c>logs.minimum-level.global</c> read per pass. A Debug
+    ///     file level must not raise (nor lower) the sink above its own setting.
+    /// </summary>
+    [RetryFact]
+    public void TheBankSinkKeepsItsOwnLevel_WhenTheFileLevelIsLower()
+    {
+        var options = QuietOptions(InstallScope.Project, LogLevel.Debug);
+        var config = new ServerConfig(DefaultOptions.Port, McpTransport.Http, options);
+        using var host = McpServerSetup.CreateServerHost(config);
+        // What LogFlusher writes into the floor from logs.minimum-level.global on each pass.
+        host.Services.GetRequiredService<LogLevelFloor>().Level = LogLevel.Error;
+        var buffer = host.Services.GetRequiredService<ILogBuffer>();
+        var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("AiRaccoon.QuietLevelProbe");
+
+        logger.LogInformation("independence-info-marker");
+        logger.LogWarning("independence-warn-marker");
+        logger.LogError("independence-error-marker");
+
+        var fileContent = File.ReadAllText(LogFilePath(options));
+        fileContent.ShouldContain("independence-info-marker");
+        fileContent.ShouldContain("independence-warn-marker");
+        var stored = buffer.DrainUpTo(10);
+        stored.ShouldHaveSingleItem("the bank sink's floor is Error: the file's Debug level does not reach it");
+        stored[0].Message.ShouldBe("independence-error-marker");
     }
 
     // Deleted with the combined host shape (P2): D6's combined mode shared CreateWebHost with
@@ -181,11 +299,13 @@ public sealed class QuietLoggingTests : IAsyncLifetime
 
     /// <summary>J1: HostLogging.Configure's quiet branch returned before the transport floors were
     /// applied, so a quiet HTTP serve wrote every ASP.NET Core/MCP-server INFO line to the file —
-    /// destination is chosen by quiet, level policy by transport, and both must hold together.</summary>
+    /// destination is chosen by quiet, level policy by transport, and both must hold together.
+    /// Run at Debug, because at the amended Warning default the ASP.NET assertion would pass for the
+    /// level's reason rather than the category floor's, which is the defect this pins.</summary>
     [RetryFact]
     public void QuietHttp_QuietsAspNetCoreCategory_ButKeepsAppInfo_InTheFile()
     {
-        var options = QuietOptions(InstallScope.Project);
+        var options = QuietOptions(InstallScope.Project, LogLevel.Debug);
         var config = new ServerConfig(0, McpTransport.Http, options);
 
         var (stdout, stderr) = ConsoleCapture.Run(() =>
@@ -335,15 +455,15 @@ public sealed class QuietLoggingTests : IAsyncLifetime
             proof: new FakeRaccoonProof { Signer = signer, RootFp = IdentityProof.RootFingerprint(keyFile.StateDirectory) });
     }
 
-    private InfrastructureOptions QuietOptions(InstallScope scope) => Options(scope, quiet: true);
+    private InfrastructureOptions QuietOptions(InstallScope scope, LogLevel? logLevel = null) => Options(scope, quiet: true, logLevel);
 
     private InfrastructureOptions LoudOptions(InstallScope scope) => Options(scope, quiet: false);
 
-    private InfrastructureOptions Options(InstallScope scope, bool quiet)
+    private InfrastructureOptions Options(InstallScope scope, bool quiet, LogLevel? logLevel = null)
     {
         var root = TestData.CreateTempRoot("ai-raccoon-quiet-logging");
         _dataRoots.Add(root);
-        return new InfrastructureOptions { DataRoot = root, Scope = scope, Quiet = quiet };
+        return new InfrastructureOptions { DataRoot = root, Scope = scope, Quiet = quiet, LogLevel = logLevel };
     }
 
     private static string LogFilePath(InfrastructureOptions options) => QuietLogging.LogFilePath(options);

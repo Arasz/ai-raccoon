@@ -8,6 +8,13 @@ namespace AiRaccoon.Setup.Logging;
 ///     destination decision as HostLogging.Configure, wrapped in a throwaway factory the caller
 ///     disposes.
 /// </summary>
+/// <remarks>
+///     This runs before any bank is read, so the level is the one the CLI already resolved from
+///     <c>--log-level</c>, then <c>AIRACCOON_LOG_LEVEL</c>, then Warning. A settings row can never
+///     set it here — reading <c>logs.minimum-level.global</c> needs an open bank — and the bank
+///     sink's own floor is read per flush pass instead. Do not "fix" this by reading the settings
+///     table: the two levels are independent by design (ADR-0156).
+/// </remarks>
 internal static class PreHostLogging
 {
     internal static Handle CreateLogger(string category, InfrastructureOptions options)

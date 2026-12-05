@@ -3,6 +3,7 @@ using AiRaccoon.Core.Memory;
 using AiRaccoon.Hosting.Node;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Options;
+using AiRaccoon.Setup.Logging;
 
 namespace AiRaccoon.Setup.Cli;
 
@@ -125,7 +126,12 @@ internal static class CliCommandTree
         });
         root.Add(new Option<string>("--data-root") { Description = "Bank data root (must precede the verb)", HelpName = "path" });
         root.Add(new Option<InstallScope>("--install-scope") { Description = "Install scope (must precede the verb)", HelpName = "user|project" });
-        root.Add(new Option<bool>("--quiet") { Description = "Quiet mode: every log level goes to a file beside the bank, nothing reaches stdout/stderr" });
+        root.Add(new Option<bool>("--quiet") { Description = "Quiet mode: Warning and above go to a file beside the bank, nothing reaches stdout/stderr" });
+        root.Add(new Option<string>(LogLevelSetting.OptionName)
+        {
+            Description = $"Log level for the quiet-mode file log (warning unless {LogLevelSetting.EnvironmentVariable} says otherwise)",
+            HelpName = "trace|debug|information|warning|error|critical"
+        });
         root.Add(LaunchPortOption);
         root.Add(new Option<string>("--environment") { Hidden = true });
         root.Add(new Option<string>("--contentRoot") { Hidden = true });

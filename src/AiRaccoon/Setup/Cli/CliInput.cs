@@ -28,9 +28,15 @@ public sealed record CliInput(
     /// <summary>True when --transport names a removed value (stdio, https).</summary>
     public bool NamesRemovedTransport { get; init; }
 
+    /// <summary>
+    ///     <c>--log-level</c> or <c>AIRACCOON_LOG_LEVEL</c> named a value that is not a defined level
+    ///     (ADR-0156's 2026-12-05 amendment): refused like any other argv the grammar will not take.
+    /// </summary>
+    public bool NamesUnusableLogLevel { get; init; }
+
     /// <summary>The Usage code a failed parse exits with: the most specific case its errors name.</summary>
     public int FailureCode =>
-        IsUnparseable
+        IsUnparseable || NamesUnusableLogLevel
             ? ErrorCode.Usage.Unparseable
             : NamesRemovedTransport
                 ? ErrorCode.Usage.RemovedTransport

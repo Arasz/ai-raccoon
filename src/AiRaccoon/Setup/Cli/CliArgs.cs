@@ -2,6 +2,8 @@ using System.CommandLine;
 using System.CommandLine.Help;
 using System.CommandLine.Parsing;
 using AiRaccoon.Setup.Cli.Options;
+using AiRaccoon.Setup.Logging;
+using Microsoft.Extensions.Logging;
 
 namespace AiRaccoon.Setup.Cli;
 
@@ -35,7 +37,8 @@ internal static class CliArgs
         }
 
         var commandPath = CommandPathOf(parseResult);
-        var optionReadResult = ReadRootOptions(parseResult);
+        var logLevel = ResolveLogLevel(parseResult, errors);
+        var optionReadResult = ReadRootOptions(parseResult, logLevel.Level);
         if (!showHelp && !showVersion)
         {
             AppendTransportRemovalHint(args, errors);
@@ -50,13 +53,36 @@ internal static class CliArgs
 
             result = new CliInput(optionReadResult.Options, commandPath, showHelp, showVersion, errors, parseResult)
             {
-                NamesRemovedTransport = !showHelp && !showVersion && NamesRemovedTransport(optionReadResult.Options)
+                NamesRemovedTransport = !showHelp && !showVersion && NamesRemovedTransport(optionReadResult.Options),
+                NamesUnusableLogLevel = logLevel.UnusableValue is not null
             };
             return true;
         }
 
-        result = new CliInput(RootCliOptions.Null, commandPath, showHelp, showVersion, [.. errors.Union(optionReadResult.Errors)], parseResult);
+        result = new CliInput(RootCliOptions.Null, commandPath, showHelp, showVersion, [.. errors.Union(optionReadResult.Errors)], parseResult)
+        {
+            NamesUnusableLogLevel = logLevel.UnusableValue is not null
+        };
         return false;
+    }
+
+    /// <summary>
+    ///     ADR-0156's 2026-12-05 amendment: the quiet-mode file log's level is one resolution for the
+    ///     whole run — <c>--log-level</c>, else <c>AIRACCOON_LOG_LEVEL</c>, else nothing (Warning is the
+    ///     file's own floor). A source that names a value which is not a defined level is one usage line
+    ///     and the run stops before it builds a host, so nothing is written.
+    /// </summary>
+    private static LogLevelResolution ResolveLogLevel(ParseResult parseResult, List<string> errors)
+    {
+        var resolution = LogLevelSetting.Resolve(
+            parseResult.ReadOption<string?>(LogLevelSetting.OptionName, null, errors, requireTokens: false),
+            Environment.GetEnvironmentVariable(LogLevelSetting.EnvironmentVariable));
+        if (resolution.UnusableValue is { } unusable)
+        {
+            errors.Add($"Cannot parse '{unusable}' as {LogLevelSetting.OptionName}: expected trace|debug|information|warning|error|critical.");
+        }
+
+        return resolution;
     }
 
     /// <summary>
@@ -192,7 +218,7 @@ internal static class CliArgs
         return path.Count <= 1 ? [] : [.. path.Skip(1)];
     }
 
-    private static OptionReadResult<RootCliOptions> ReadRootOptions(ParseResult result) =>
+    private static OptionReadResult<RootCliOptions> ReadRootOptions(ParseResult result, LogLevel? logLevel) =>
         result.ReadOptions((parseResult, collectedErrors) => new RootCliOptions
         {
             Transport = parseResult.ReadOption("--transport", DefaultOptions.Transport, collectedErrors),
@@ -201,6 +227,7 @@ internal static class CliArgs
             Port = parseResult.ReadOption("--port", DefaultOptions.Port, collectedErrors),
             IsPortExplicit = parseResult.GetResult("--port") is OptionResult { Tokens.Count: > 0 },
             IsTransportExplicit = parseResult.GetResult("--transport") is OptionResult { Tokens.Count: > 0 },
-            Quiet = parseResult.ReadOption("--quiet", false, collectedErrors, false)
+            Quiet = parseResult.ReadOption("--quiet", false, collectedErrors, false),
+            LogLevel = logLevel
         });
 }
