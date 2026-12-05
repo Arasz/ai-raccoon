@@ -643,7 +643,9 @@ enforced at admission and again by the reaper.
 the same predicate, inside one transaction: a crash between them rolls both back, so a row is never
 deleted before it is summarised and a retry never double-counts. `log_aggregates` keeps one row per
 hour bucket × level × category × event id × exception type for 365 days and deliberately holds no
-stack text — it must stay bounded after the live row it summarises is gone. `event_id` and
+stack text — it must stay bounded after the live row it summarises is gone. Its bound is that window
+alone: unlike `log_entries` it has no row cap, so distinct categories inside the window are what
+grows it. `event_id` and
 `exception_type` carry `0`/`''` sentinels so uniqueness is a plain table constraint and the
 `ON CONFLICT` can name the five columns directly.
 

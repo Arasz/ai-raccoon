@@ -23,7 +23,7 @@ decisions behind the design are in
 | Table | Holds | Bounded by |
 |---|---|---|
 | `log_entries` | One row per Warning/Error/Critical line: `level`, `event_id`, `category`, `message`, the full `exception_text` (message, inner exceptions, every stack frame), `project_id`, `trace_id`, `span_id`, the `app_version` that emitted it and `snapshot_id` | A **14-day** live window and a hard row ceiling, `logs.max-rows.global` (default **50,000**), enforced at admission and again by the reaper |
-| `log_aggregates` | The roll-up: one row per hour bucket × level × category × event id × exception type, with `count`, `first_seen_at`, `last_seen_at`, `app_version` and a sample trace id. **No stack text** — the aggregate has to stay bounded after the live row it summarises is gone | A **365-day** aggregate window |
+| `log_aggregates` | The roll-up: one row per hour bucket × level × category × event id × exception type, with `count`, `first_seen_at`, `last_seen_at`, `app_version` and a sample trace id. **No stack text** — the aggregate has to stay bounded after the live row it summarises is gone | A **365-day** aggregate window, and **no row cap**: unlike `log_entries`, this table has no row ceiling at all — its only bound is the window, so a storm of distinct categories inside 365 days grows it |
 | `log_settings_snapshots` | The settings in force when those rows were written, written once per distinct configuration: `hash`, `captured_at`, `body` | Nothing: no retention pass deletes a snapshot, so the `snapshot_id` a log row names always resolves |
 
 All three tables are machine-local: they join `SyncService.MachineLocalTables`, the one list the
@@ -143,6 +143,29 @@ longest first, so a short secret cannot cut a longer one in half.
 The bank already holds those secrets in `settings`, so storing the snapshot adds no new exposure to
 the file — but printing them to a terminal would, which is why the print path scrubs independently
 of the write path.
+
+### The guarantee, said precisely
+
+It is a **value match against the settings table as it stands** — on the write path at save time, on
+the print path at print time. Precisely: *the string that is a secret setting's value at that moment
+does not appear in `message`, `exception_text` or a snapshot body.* That is the whole guarantee, and
+it is weaker than "a secret is never printed":
+
+- **Rotation is not retroactive.** A value rotated out of `settings` is no longer a settings row, so
+  a row that still holds the old value is not matched — the old secret prints.
+- **A key that did not exist is not matched.** A row written before a secret key was configured can
+  carry the value only if it arrived some other way (a message, an exception text); it is scrubbed
+  only if the same string is a settings row at write or print time. A value that never was a
+  settings row is never matched.
+- **There is no minimum-length guard.** Every non-blank secret value is matched verbatim and in
+  full, longest first. A one-character value therefore rewrites every occurrence of that character
+  in the text it is matched against: the dump becomes unreadable rather than secret-free. The real
+  values are API keys and connection strings, but the guard is a known gap — the guarantee above
+  says nothing about values too short to match safely.
+
+So redaction is a defence against the accident the sink exists for — a connection string inside a
+`SqliteException`, an API key echoed by an endpoint — not a claim that no historical secret can ever
+print. Read `logs dump` output before sharing it.
 
 ## Correlating a log line with a measurement
 

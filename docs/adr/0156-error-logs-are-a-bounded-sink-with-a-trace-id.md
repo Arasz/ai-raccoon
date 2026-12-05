@@ -108,7 +108,9 @@ The reaper runs `INSERT ... SELECT ... ON CONFLICT DO UPDATE SET count = count +
 followed by `DELETE` on the same predicate, both inside one transaction. A crash between them rolls
 both back, so a row is never deleted before it is rolled up and a retry never double-counts. Because a
 transaction makes "both untouched" true for any statement order, the test asserts the order as well.
-Live window 14 days, aggregate window 365.
+Live window 14 days, aggregate window 365. The live table carries both a window and a row ceiling;
+the aggregate table carries **only the window** — no row cap — because a roll-up row is small and
+bounded by the distinct (level, category, event id, exception type) combinations the window holds.
 
 The roll-up must satisfy `app_version NOT NULL`, so the `SELECT` carries `MAX(app_version)` under its
 `GROUP BY` and the conflict clause sets `app_version = excluded.app_version`. A `SELECT` that omits it
