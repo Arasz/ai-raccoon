@@ -59,7 +59,12 @@ public sealed partial class ServerRestart : IServerRestart
         Guard.IsGreaterThan(_portFreeWithin, TimeSpan.Zero);
     }
 
-    /// <summary>Stops whatever ai-raccoon server owns <paramref name="port" /> and waits for it to let go.</summary>
+    /// <summary>
+    ///     Stops whatever ai-raccoon server owns <paramref name="port" /> and waits for it to let go, unless
+    ///     that server is newer than this binary (<see cref="RestartOutcome.Newer" />). A running version that is
+    ///     unreported or unparsable is not treated as newer: the server is stopped, as before the guard.
+    /// </summary>
+
     public async Task<RestartResult> CycleAsync(int port, McpTokenFile tokenFile, CancellationToken ctx)
     {
         Guard.IsNotNull(tokenFile);
@@ -88,6 +93,14 @@ public sealed partial class ServerRestart : IServerRestart
         {
             Log.Foreign(_logger, port);
             return new RestartResult(RestartOutcome.Foreign);
+        }
+
+        // ADR-0159 §6: this binary cannot open a newer server's bank, so stopping that server would
+        // leave nothing serving. A version it cannot read is not evidence of "newer": it stops as before.
+        if (RestartTransition.IsNewer(info.Version, _binaryVersion))
+        {
+            Log.Newer(_logger, port, info.Version!, _binaryVersion);
+            return new RestartResult(RestartOutcome.Newer, info.Pid, info.Version);
         }
 
         return await StopAsync(proven, port, tokenFile, info, ctx);
@@ -235,5 +248,9 @@ public sealed partial class ServerRestart : IServerRestart
         [LoggerMessage(EventId = 657, Level = LogLevel.Warning,
             Message = "ai-raccoon: the listener on port {Port} did not prove it holds this data root's identity key ({Reason}); nothing is asked to stop")]
         public static partial void Unproven(ILogger logger, int port, IdentityProofFailure? reason);
+
+        [LoggerMessage(EventId = 658, Level = LogLevel.Error,
+            Message = "ai-raccoon: the server on port {Port} runs {ServerVersion}, newer than this binary ({BinaryVersion}); nothing is asked to stop")]
+        public static partial void Newer(ILogger logger, int port, string serverVersion, string binaryVersion);
     }
 }
