@@ -74,7 +74,7 @@
   },
   {
    "item": "read-path-query-guard",
-   "expected-result": "the refuse and annotate tiers behave as ADR-0040 describes",
+   "expected-result": "the refuse and annotate tiers behave as ADR-0040 describes; `settings queryguard structural` no longer parses (removed in 3.0.0) and the regex guard's warn, refuse and shadow behaviour is unchanged (3.0.0 changelog)",
    "anchor": "docs/adr/0040-read-path-query-guard.md"
   },
   {
@@ -165,7 +165,7 @@
   },
   {
    "item": "typed-get-public-fields",
-   "expected-result": "For each tested Memory, File and Code row, get_entry includes corpus matching the owning corpus (memory for Memory/File, code for Code); entryType remains corpus memory/code and entryKind states memory/file/code. (2.1.0 changelog)"
+   "expected-result": "For each tested Memory, File and Code row, get_entry includes corpus matching the owning corpus (memory for Memory/File, code for Code) and entryKind stating memory/file/code; the output has no entryType field (removed in 3.0.0), while the entryType input parameter still selects the corpus. (2.1.0 and 3.0.0 changelogs)"
   },
   {
    "item": "typed-file-and-note-declarations",

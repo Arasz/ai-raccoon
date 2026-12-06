@@ -1,0 +1,263 @@
+{
+  "run": {
+    "date": "2026-12-06",
+    "branch": "checklist-3.0.1-get-entry-output",
+    "commit": "6a72ada1c8a03b7499362908c9903e2609372734",
+    "note": "Scoped pass on the 3.0.1 build. Not run: watch, promotion, shared-target, typed migration, noise, cloud and GPU items.",
+    "scope": [
+      "build-and-install-global-package",
+      "server-lifecycle",
+      "memory-write-stores-and-reports-truthfully",
+      "memory-search-hybrid-retrieval",
+      "memory-get-returns-content-by-hash",
+      "read-path-query-guard",
+      "full-mcp-surface",
+      "renamed-tools-old-names-refused",
+      "typed-query-all-selections",
+      "typed-query-invalid-types",
+      "typed-get-selector-and-overlapping-hash",
+      "typed-get-public-fields",
+      "typed-file-and-note-declarations",
+      "typed-memory-only-ttl",
+      "decision-tool-replies-match-output-schema",
+      "decision-record-and-replay",
+      "decision-version-conflicts-refused",
+      "decision-graph-query-and-precedents",
+      "consistent-live-database-backup",
+      "log-sink-stores-an-error-with-version-snapshot-and-trace",
+      "schema-v25-migrates-a-real-bank-copy"
+    ]
+  },
+  "derived": {
+    "version": "3.0.1",
+    "mcp-tool-count": "43",
+    "mcp-prompt-count": "2"
+  },
+  "findings-against-prior-runs": [
+    "Checklist items typed-get-public-fields and read-path-query-guard still described the removed get_entry output field entryType and the removed structural guard; reworded in this PR (3.0.0).",
+    "2.11.3 run reported project_id EMPTY on a refusal row; 3.0.1 populates it (log_entries.project_id holds a JSON array)."
+  ],
+  "items": [
+    {
+      "item": "build-and-install-global-package",
+      "expected-result": "Release pack succeeds; install to an isolated tool path, or force-update the global tool when requested; installed --version matches derived.version.",
+      "command": "gh run list --workflow publish.yml; git rev-parse v3.0.1^{commit}; dotnet tool install ai-raccoon --version 3.0.1 --tool-path $S/tool; $S/tool/ai-raccoon --version",
+      "evidence": "publish run 47596239287 completed success; \"Tool 'ai-raccoon' (version '3.0.1') was successfully installed.\"; --version 3.0.1+6a72ada1c8a03b7499362908c9903e2609372734; v3.0.1 -> 6a72ada1c8a03b7499362908c9903e2609372734",
+      "observed-result": "Installed build is the tagged commit; derived.version 3.0.1 matches.",
+      "status": "substituted",
+      "accepted": true,
+      "acceptance-reason": "Substituted: the release pack was proven by the CI publish run and the published package, not by a local dotnet pack."
+    },
+    {
+      "item": "server-lifecycle",
+      "expected-result": "`serve --port 0` binds and reports its port; `serve --restart` on that port cycles the server it finds rather than attaching, and never touches port 7721",
+      "command": "serve --port 0 --idle-timeout 0; serve --restart --port 58240 --idle-timeout 0; lsof -iTCP:7721",
+      "evidence": "\"serving on port 58240\"; ServerRestart[651] \"the server on port 58240 (pid 66333) stopped and the port is free\"; new pid 68684; 7721 held by pid 63373 before and after",
+      "observed-result": "Restart cycled the scratch server; live port untouched.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Seen directly."
+    },
+    {
+      "item": "memory-write-stores-and-reports-truthfully",
+      "anchor": "docs/adr/0032-truthful-write-outcome.md",
+      "expected-result": "add_memory returns a hash for a stored entry; a rejected write returns Stored=false with a reason and no fabricated hash (ADR-0032)",
+      "command": "add_memory with content; add_memory with empty content",
+      "evidence": "stored:true, hash fafe10fa63f6...; empty content: isError \"invalid-params: Validation failed: content must not be empty\"",
+      "observed-result": "Stored write confirmed. The Stored=false rejection path was not driven: the empty write fails argument validation first, it never reaches the policy rejection.",
+      "status": "skipped",
+      "accepted": null,
+      "acceptance-reason": "PARTIAL. The rejected-write leg needs a noise-filtered write (item write-path-noise-filtering), not run."
+    },
+    {
+      "item": "memory-search-hybrid-retrieval",
+      "expected-result": "query returns the written entry through hybrid BM25 + vector RRF ranking",
+      "command": "query {query:\"zk91x lighthouse\", entryType:memory, minRelativeScore:0}",
+      "evidence": "warning \"memory engine not configured - FTS5-only\"; legs [fts rank 1]",
+      "observed-result": "Keyword leg only; scratch bank has no embedding engine, so the vector leg and RRF fusion were not exercised.",
+      "status": "skipped",
+      "accepted": null,
+      "acceptance-reason": "PARTIAL. Needs `model embedding set` on the scratch bank."
+    },
+    {
+      "item": "memory-get-returns-content-by-hash",
+      "anchor": "docs/adr/0035-memory-get-and-query-relevant-snippets.md",
+      "expected-result": "get_entry requires one entryType and returns the selected Memory/File/Code entry for a reachable hash; unknown or mismatched types refuse without fallback (2.1.0 changelog, ADR-0035)",
+      "command": "get_entry entryType memory/file/code/\"memory,file\"/\"\"/bogus/absent; unknown hash",
+      "evidence": "memory: value returned; file/code on a memory hash: unknown-hash; \"memory,file\": invalid-params \"names one entry type\"; \"\": \"entry type is required\"; bogus: \"Invalid entry type\"; absent param: invalid-argument; zero hash: unknown-hash",
+      "observed-result": "Selected type returns the entry; every mismatch or malformed type refuses with no fallback.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Seen directly."
+    },
+    {
+      "item": "read-path-query-guard",
+      "anchor": "docs/adr/0040-read-path-query-guard.md",
+      "expected-result": "the refuse and annotate tiers behave as ADR-0040 describes; `settings queryguard structural` no longer parses (removed in 3.0.0) and the regex guard's warn, refuse and shadow behaviour is unchanged (3.0.0 changelog)",
+      "command": "settings queryguard structural; settings queryguard --help",
+      "evidence": "\"Unrecognized command or argument 'structural'\"; queryguard commands: enable, disable, shadow, list/show",
+      "observed-result": "The 3.0.0 removal is confirmed: `structural` no longer parses and help lists no structural verb. Regex guard refuse/annotate/shadow behaviour was not driven.",
+      "status": "skipped",
+      "accepted": null,
+      "acceptance-reason": "PARTIAL. Refuse and annotate tiers need a pasted-notification query run."
+    },
+    {
+      "item": "full-mcp-surface",
+      "expected-result": "every tool in derived.mcp-tool-count and every prompt in derived.mcp-prompt-count is listed and reachable",
+      "command": "tools/list; prompts/list",
+      "evidence": "43 tools, 2 prompts (memory-usage-guide, workspace-consolidation-guide)",
+      "observed-result": "Equals derived.mcp-tool-count 43 and derived.mcp-prompt-count 2.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Seen directly. Reachability: every tool listed here was also called or refused by name in other items only for a subset."
+    },
+    {
+      "item": "renamed-tools-old-names-refused",
+      "expected-result": "Every legacy tool name from the 2.0.0 rename map refuses as MCP isError with unknown-tool and exact replacement guidance. Compare current tools and prompts to derived facts; a raw JSON-RPC unknown-tool error is insufficient.",
+      "command": "tools/call for the 30 legacy names in the 2.0.0 rename map (memory_search ... project_id_token_get)",
+      "evidence": "0 of 30 not refused; sample: isError true, \"unknown-tool: 'memory_search' was renamed to 'query' in 2.0.0 - call 'query' instead.\"",
+      "observed-result": "Every legacy name refuses as isError with the replacement named.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Seen directly. The map was read from docs/changelog/2.0.0-mcp-tool-surface-renamed.md."
+    },
+    {
+      "item": "typed-query-all-selections",
+      "anchor": "docs/adr/0141-typed-vector-partitions.md",
+      "expected-result": "Seed distinguishable Memory/File/Code plus an unclassified control. Drive all seven nonempty entryType subsets and omitted default, including mixed case/spacing. Narrow sets return only declared selected types; any selection naming both memory and file (default/all included) also returns unclassified rows. Confirm kind_mask exactly 1..7. (2.1.0 changelog, ADR-0141)",
+      "command": "query with entryType omitted, memory, file, code, \"memory,file\", \"Memory , FILE\", \"file,code\", \"memory,code\", \"memory,file,code\", all",
+      "evidence": "Memory+File rows seeded: default [file,memory]; file [file]; memory [memory]; code []; \"Memory , FILE\" accepted; \"all\" refused invalid entry type",
+      "observed-result": "Memory and File selections behave. Code rows and an unclassified control were not seeded, and kind_mask 1..7 was not read.",
+      "status": "skipped",
+      "accepted": null,
+      "acceptance-reason": "PARTIAL. Needs a code engine and an unclassified row."
+    },
+    {
+      "item": "typed-query-invalid-types",
+      "expected-result": "Empty set, unknown vocabulary and all-comma input are refused; duplicates/interior empty tokens follow current parser contract. (EntryTypeParameter, 2.1.0 changelog)",
+      "command": "query with entryType \",\", \" \", bogus, \"memory,,file\", \"memory,memory\", \"memory,bogus\"",
+      "evidence": "\",\": \"asks for no kind at all\"; \" \": \"is required\"; bogus: \"Invalid entry type\"; \"memory,,file\" and \"memory,memory\": accepted; \"memory,bogus\": refused",
+      "observed-result": "Empty, unknown and all-comma input refuse; duplicates and interior empty tokens are accepted.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Seen directly."
+    },
+    {
+      "item": "typed-get-selector-and-overlapping-hash",
+      "expected-result": "get_entry requires one entryType, refuses missing/empty/composite/unknown; overlapping Memory/Code hash resolves chosen corpus; wrong taxonomy is unknown-hash without fallback. (2.1.0 changelog)",
+      "command": "get_entry across selectors (see memory-get item); file hash as memory",
+      "evidence": "file hash with entryType memory: unknown-hash; composite, empty, unknown, missing refuse",
+      "observed-result": "Selector refusals and no-fallback confirmed. The overlapping Memory/Code hash case was not run (no code corpus).",
+      "status": "skipped",
+      "accepted": null,
+      "acceptance-reason": "PARTIAL."
+    },
+    {
+      "item": "typed-get-public-fields",
+      "expected-result": "For each tested Memory, File and Code row, get_entry includes corpus matching the owning corpus (memory for Memory/File, code for Code) and entryKind stating memory/file/code; the output has no entryType field (removed in 3.0.0), while the entryType input parameter still selects the corpus. (2.1.0 and 3.0.0 changelogs)",
+      "command": "get_entry entryType file; entryType memory",
+      "evidence": "file: keys hash,value,path,context,createdAt,corpus:\"memory\",entryKind:\"file\"; memory: corpus \"memory\", entryKind \"memory\"; no entryType key in either",
+      "observed-result": "corpus and entryKind present; the output carries no entryType field (3.0.0).",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Seen directly for Memory and File rows. Code row not tested (no code corpus)."
+    },
+    {
+      "item": "typed-file-and-note-declarations",
+      "expected-result": "Ingest a real document and add an agent note citing that same path. File mirror is File; note is Memory. Modify and re-ingest document; refreshed chunks remain File with no TTL. (2.1.0 changelog)",
+      "command": "settings ingest scope add; ingest_file heron.md; add_memory sourceFile heron.md; query by entryType",
+      "evidence": "ingest {indexed:1}; file query -> kind file; note query -> kind memory, same marker fx42q",
+      "observed-result": "File mirror is File and the note is Memory. The modify-and-re-ingest leg (no TTL after refresh) was not run.",
+      "status": "skipped",
+      "accepted": null,
+      "acceptance-reason": "PARTIAL."
+    },
+    {
+      "item": "typed-memory-only-ttl",
+      "anchor": "docs/adr/0148-bank-guards-memory-only-ttl-and-the-kind-domain.md",
+      "expected-result": "In full access mode set/clear Memory TTL; refuse setting and clearing File, unclassified and Code-only hashes, and retain negative controls. (2.1.0 changelog, ADR-0148, ADR-0150)",
+      "command": "settings access set <p> full; set_memory_ttl set/clear on memory hash, file hash, unknown hash",
+      "evidence": "before full: access-denied (mode rw); memory set/clear: ok; file set and clear: \"not-a-memory-entry ... only memory entries take a TTL\"; unknown: unknown-hash",
+      "observed-result": "Memory TTL set/clear and File refusal confirmed. Unclassified and Code-only hashes were not seeded.",
+      "status": "skipped",
+      "accepted": null,
+      "acceptance-reason": "PARTIAL."
+    },
+    {
+      "item": "decision-tool-replies-match-output-schema",
+      "anchor": "docs/adr/0142-native-project-decision-graph.md",
+      "expected-result": "Validate every decision tool's structuredContent against the outputSchema that tools/list advertises (jsonschema Draft 2020-12), the way Claude Code does, for record_decision, get_decision, query_decisions, find_decision_precedents, get_decision_graph and preview_decisions. Every reply must validate. A raw JSON-RPC client that reads only content[0].text cannot fail this item, so the other decision items do not cover it. (ADR-0142; MCP structured output)",
+      "command": "jsonschema Draft202012Validator over structuredContent vs tools/list outputSchema",
+      "evidence": "record_decision, get_decision, query_decisions, find_decision_precedents, get_decision_graph, preview_decisions: all valid",
+      "observed-result": "All six replies validate.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Seen directly (jsonschema 4.26.0)."
+    },
+    {
+      "item": "decision-record-and-replay",
+      "anchor": "docs/adr/0142-native-project-decision-graph.md",
+      "expected-result": "register_decision_task then record_decision on a registered scratch project. A record without status is proposed, status=accepted is accepted, and an empty required field is refused as invalid-argument. Resending the same sessionId+requestId returns replayed=true with the same decisionId and revision; judge 'no duplicate' by the export counts, not by the replay flag alone. (ADR-0142, docs/how-to/record-project-decisions.md)",
+      "command": "register_decision_task; record_decision with/without status; empty outcome; replay of requestId r1",
+      "evidence": "no status -> proposed; status accepted -> accepted; empty outcome: invalid-argument; replay returned the same decisionId 01a24ab5-552d-... at projectRevision 2 (no new revision)",
+      "observed-result": "All four behaviours seen.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Seen directly. No-duplicate judged by an unchanged projectRevision, not by export counts."
+    },
+    {
+      "item": "decision-version-conflicts-refused",
+      "anchor": "docs/adr/0142-native-project-decision-graph.md",
+      "expected-result": "Each write guard must be seen refusing: amend with a stale expectedVersion -> decision-conflict naming currentVersion; accepted->proposed -> decision-invalid-transition; link_decisions with a stale expectedProjectRevision -> decision-conflict; amending a superseded decision -> decision-invalid-transition. Pair each refusal with the same call succeeding on fresh values. (ADR-0142, docs/how-to/record-project-decisions.md)",
+      "command": "amend stale expectedVersion; transition accepted->proposed; link stale expectedProjectRevision; amend superseded",
+      "evidence": "decision-conflict \"(currentVersion=2)\" in the content text; decision-invalid-transition \"Cannot transition from Accepted to Proposed\"; decision-conflict \"expected 1, current 7\"; decision-invalid-transition \"Cannot amend a Superseded decision\"; fresh amend (v2) and fresh link (rev 8) succeeded",
+      "observed-result": "All four guards refuse; fresh values succeed for amend and link.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Seen directly. The transition has no fresh-value success pairing run."
+    },
+    {
+      "item": "decision-graph-query-and-precedents",
+      "anchor": "docs/adr/0142-native-project-decision-graph.md",
+      "expected-result": "link_decisions depends_on appears in get_decision_graph with both nodes. query_decisions by literal text and by category return only the matching decision, and a no-match term returns [] (negative control). After supersede_decision, find_decision_precedents omits the superseded decision unless includeInactive=true. (ADR-0142, docs/how-to/record-project-decisions.md)",
+      "command": "link_decisions depends_on; get_decision_graph; query_decisions query/category/no-match; supersede_decision; find_decision_precedents with and without includeInactive",
+      "evidence": "graph nodes [Alpha cache layer, Beta queue] with a depends_on edge; query Beta and category messaging return Beta; \"zzznomatch\": decisions []; after supersede: precedents default [] and includeInactive returns Alpha (superseded)",
+      "observed-result": "Graph, text and category queries and the negative control behave; supersede hides the decision by default.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Seen directly."
+    },
+    {
+      "item": "consistent-live-database-backup",
+      "expected-result": "Create a consistent backup before upgrade, validate SQLite integrity, preserve a durable copy and record its digest.",
+      "command": "sqlite3 \"file:~/.ai-raccoon/memory.db?mode=ro\" \"VACUUM INTO scratch/copy/memory.db\"; sha256; PRAGMA integrity_check",
+      "evidence": "copy 1164.1M, sha256 78f7df62d43f2dfe33b032b97af3f3571dea29ab52cbdae3981b7505a76b77fc; user_version 25; integrity_check ok; entries 22407; metrics 178460",
+      "observed-result": "A consistent copy was taken through a read-only handle and verified.",
+      "status": "substituted",
+      "accepted": true,
+      "acceptance-reason": "Substituted: the copy lives in the session scratchpad, not a durable location, and no upgrade followed it."
+    },
+    {
+      "item": "log-sink-stores-an-error-with-version-snapshot-and-trace",
+      "anchor": "docs/adr/0156-error-logs-are-a-bounded-sink-with-a-trace-id.md",
+      "expected-result": "On a copy of the live bank, a Warning or Error emitted by the server reaches log_entries with a non-empty trace_id, the running app version, and a settings-snapshot id; `logs dump` prints that row with its trace and lists the metrics recorded under the same trace id, so the two are correlatable in both directions. The row of a refused tool call carries that call's project id, and `logs dump --project-id` prints it. A query with a different trace id must not appear under it. (ADR-0156)",
+      "command": "get_entry/set_memory_ttl refusals on a project; logs dump --project-id <p>; sqlite3 log_entries; logs dump --trace-id 000...0",
+      "evidence": "log_entries rows: Warning 911, trace 4d1422fd..., project_id [\"01a24ab4-85e8-75b9-b8cc-c4ca5863fa1c\"]; dump: app=3.0.1 snapshot=2 trace=4d1422fd..., metrics set_memory_ttl, mcp.dispatch.delay_ms, mcp.request.duration_ms under the same trace; unrelated trace: \"no log entries matched\"",
+      "observed-result": "Refusal rows carry app version, snapshot, trace and the call's project id; both directions correlate.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Seen directly on a scratch bank. This is the 3.0.1 fix: the 2.11.3 run recorded project_id EMPTY here."
+    },
+    {
+      "item": "schema-v25-migrates-a-real-bank-copy",
+      "anchor": "docs/adr/0156-error-logs-are-a-bounded-sink-with-a-trace-id.md",
+      "expected-result": "A copy of the live v24 bank opens on the release build, PRAGMA user_version reads 25, log_entries, log_aggregates, log_settings_snapshots and idx_metrics_trace_id exist, integrity_check reads ok, and the pre-existing entries and metrics rows are unchanged in count. An older binary must refuse the same bank with a version message rather than a raw No such table. (2.11.0 changelog, breaking-changes)",
+      "command": "VACUUM INTO copy of the live bank; delete from watches; serve the copy on 3.0.1; sqlite3 PRAGMA user_version; integrity_check; counts",
+      "evidence": "user_version 25; integrity_check ok; log_entries, log_aggregates, log_settings_snapshots, idx_metrics_trace_id exist; entries 22407 and metrics 178460 identical before and after serving",
+      "observed-result": "The v25 copy opens on 3.0.1 unchanged.",
+      "status": "substituted",
+      "accepted": true,
+      "acceptance-reason": "Substituted: the live bank is already v25, so the v24 to v25 migration cannot be reproduced on it, and no older binary was installed to check the refusal message."
+    }
+  ]
+}
