@@ -3,6 +3,7 @@
   "notesRef": ".ai-badger/status-notes.json",
   "historyRef": ".ai-badger/status-history.json",
   "completedTasks": [
+    {"id":"air-integrations-claude-pi-ready","title":"Arasz/ai-raccoon-integrations: Claude and pi parts ready. PRs #3-#17 merged, incl. #11 (six deferred findings fixed), #16 (Haiku planner mod, plan handoff, used count, raccoon-rag 0.2.0), #17 (planner measure: 14/14 both, ceiling effect). Open: pi removal PR in pi-badger-integration, ai-badger PR 689, stats status line never seen live, Stop-hook used count never above 0 live","pr":16,"finished":"2026-12-06"},
     {
       "id": "air-fix-log-sink-review-findings",
       "title": "Review fixes for the 2.11.0 error log (2.11.3): shed rows are counted at admission; entries carry canonical project ids as a JSON array and the dump filter matches aliases; --log-level no longer starves the sink; refusals and shutdown drain are reported honestly; ISecretValuesReader and ILogRetentionService",
