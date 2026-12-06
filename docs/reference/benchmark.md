@@ -54,7 +54,7 @@ repository.
 
 ## Run it
 
-Prerequisites: the tool on `PATH` (`racmem`, else `ai-raccoon`), its bundled embedding model
+Prerequisites: the tool on `PATH` (`racmem`; the script also finds the pre-4.0.0 command), its bundled embedding model
 (see [Run the Python scripts](../how-to/run-the-python-scripts.md) for fetching model
 weights), and `httpx` (`uv sync` installs it).
 
