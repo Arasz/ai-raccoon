@@ -247,6 +247,7 @@ def _fake_pack(monkeypatch, tmp_path, package_id, rid="osx-arm64"):
     monkeypatch.setattr(package_verify, "read_version", lambda csproj: "9.9.9")
     monkeypatch.setattr(package_verify, "verify_nupkg", lambda nupkg, version, package_id: 0)
     monkeypatch.setattr(package_verify, "verify_no_bundled_weights", lambda nupkg: 0)
+    monkeypatch.setattr(package_verify, "verify_command_stamp", lambda nupkg, command: 0)
     return calls
 
 
@@ -267,3 +268,34 @@ def test_pack_and_verify_packs_and_finds_nupkgs_under_the_given_id(tmp_path, mon
 def test_pack_and_verify_fails_when_the_other_ids_nupkg_was_produced(tmp_path, monkeypatch):
     _fake_pack(monkeypatch, tmp_path, "ai-raccoon")
     assert package_verify.pack_and_verify("x.csproj", "osx-arm64", tmp_path / "out", "racmem") == 1
+
+
+def _stamped_nupkg(path, commands):
+    """A nupkg whose Core assembly carries one ToolCommandName attribute blob per given command."""
+    blob = b"MZ" + b"".join(
+        b"\x01\x00\x0fToolCommandName" + bytes([len(c)]) + c.encode() + b"\x00\x00" for c in commands)
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("tools/net11.0/osx-arm64/AiRaccoon.Core.dll", blob)
+    return path
+
+
+@pytest.mark.parametrize("commands, expected", [
+    (["ai-raccoon"], 0),
+    (["racmem"], 1),
+    ([], 1),
+])
+def test_verify_command_stamp_accepts_only_the_packages_own_command(tmp_path, commands, expected):
+    nupkg = _stamped_nupkg(tmp_path / "p.nupkg", commands)
+    assert package_verify.verify_command_stamp(nupkg, "ai-raccoon") == expected
+
+
+def test_verify_command_stamp_fails_without_the_core_assembly(tmp_path):
+    with zipfile.ZipFile(tmp_path / "p.nupkg", "w") as zf:
+        zf.writestr("README.md", "x")
+    assert package_verify.verify_command_stamp(tmp_path / "p.nupkg", "racmem") == 1
+
+
+def test_pack_and_verify_fails_on_a_wrong_command_stamp(tmp_path, monkeypatch):
+    _fake_pack(monkeypatch, tmp_path, "ai-raccoon")
+    monkeypatch.setattr(package_verify, "verify_command_stamp", lambda nupkg, command: 1)
+    assert package_verify.pack_and_verify("x.csproj", "osx-arm64", tmp_path / "out", "ai-raccoon") == 1

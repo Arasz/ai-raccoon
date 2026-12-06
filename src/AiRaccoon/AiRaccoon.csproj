@@ -26,9 +26,6 @@
         <AssemblyMetadata Include="ToolCommandName" Value="$(ToolCommandName)"/>
     </ItemGroup>
 
-    <ItemGroup>
-    </ItemGroup>
-
     <!-- CopyToOutputDirectory alone puts these under tools/net11.0/<rid>/Models/ — where the packed
          RID tool actually runs from and where BundledModel.ResolveDirectory finds them first. Adding
          Pack="true" PackagePath="Models/…" here also copies them to the package root and into the
