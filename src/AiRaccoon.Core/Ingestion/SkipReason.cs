@@ -15,7 +15,10 @@ public enum SkipReason
 
     /// <summary>A memory handler claimed the file but produced no chunks from non-blank content.</summary>
     [JsonStringEnumMemberName("unparseable")]
-    Unparseable
+    Unparseable,
+
+    /// <summary>The watcher's digest of the file kept failing.</summary>
+    [JsonStringEnumMemberName("failed")] Failed
 }
 
 /// <summary>Renders a <see cref="SkipReason" /> the way JSON does.</summary>
@@ -27,6 +30,7 @@ public static class SkipReasonExtensions
             SkipReason.UnsupportedType => "unsupported-type",
             SkipReason.Binary => "binary",
             SkipReason.Unparseable => "unparseable",
+            SkipReason.Failed => "failed",
             _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, null)
         };
 }

@@ -35,27 +35,27 @@ public sealed partial class TokenizerJsonEmbeddingTokenizer : IEmbeddingTokenize
     public int CountTokens(string text) => EncodeToIds(text, false).Count;
 
     /// <summary>
-    ///     Replaces each unpaired surrogate with U+FFFD, as UTF-8 encoding does: <c>string.Normalize</c>
-    ///     throws on one, and a decoded JSON escape such as <c>\uD83D</c> produces one (ADR-0154).
+    ///     Replaces each unpaired surrogate and U+FFFE with U+FFFD: <c>string.Normalize</c> throws on
+    ///     both (ADR-0154, ADR-0160).
     /// </summary>
-    internal static string ReplaceLoneSurrogates(string text)
+    internal static string ReplaceInvalidCharacters(string text)
     {
-        var start = text.AsSpan().IndexOfAnyInRange('\uD800', '\uDFFF');
-        if (start < 0)
+        var span = text.AsSpan();
+        if (span.IndexOfAnyInRange('\uD800', '\uDFFF') < 0 && !span.Contains('\uFFFE'))
         {
             return text;
         }
 
         var chars = text.ToCharArray();
-        for (var i = start; i < chars.Length; i++)
+        for (var i = 0; i < chars.Length; i++)
         {
             if (char.IsHighSurrogate(chars[i]) && i + 1 < chars.Length && char.IsLowSurrogate(chars[i + 1]))
             {
                 i++;
             }
-            else if (char.IsSurrogate(chars[i]))
+            else if (char.IsSurrogate(chars[i]) || chars[i] == '\uFFFE')
             {
-                chars[i] = '�';
+                chars[i] = '\uFFFD';
             }
         }
 
@@ -66,7 +66,7 @@ public sealed partial class TokenizerJsonEmbeddingTokenizer : IEmbeddingTokenize
     {
         ArgumentNullException.ThrowIfNull(text);
         var contentIds = new List<int>();
-        foreach (var span in _addedTokens.Split(ReplaceLoneSurrogates(text)))
+        foreach (var span in _addedTokens.Split(ReplaceInvalidCharacters(text)))
         {
             if (span.Id is { } id)
             {

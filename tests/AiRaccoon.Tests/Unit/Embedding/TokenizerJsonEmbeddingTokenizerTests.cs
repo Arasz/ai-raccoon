@@ -45,12 +45,22 @@ public class TokenizerJsonEmbeddingTokenizerTests
     // A [Fact], not a theory: xUnit serializes theory arguments as UTF-8, which would replace the
     // lone surrogates before the test runs.
     [Fact]
-    public void ReplaceLoneSurrogates_KeepsPairs_AndReplacesOnlyUnpairedHalves()
+    public void ReplaceInvalidCharacters_KeepsPairs_AndReplacesOnlyUnpairedHalves()
     {
-        TokenizerJsonEmbeddingTokenizer.ReplaceLoneSurrogates("a😀b").ShouldBe("a😀b");
-        TokenizerJsonEmbeddingTokenizer.ReplaceLoneSurrogates("\uDE00\uD83D").ShouldBe("��");
-        TokenizerJsonEmbeddingTokenizer.ReplaceLoneSurrogates("a\uD83D").ShouldBe("a�");
-        TokenizerJsonEmbeddingTokenizer.ReplaceLoneSurrogates("plain").ShouldBe("plain");
+        TokenizerJsonEmbeddingTokenizer.ReplaceInvalidCharacters("a😀b").ShouldBe("a😀b");
+        TokenizerJsonEmbeddingTokenizer.ReplaceInvalidCharacters("\uDE00\uD83D").ShouldBe("��");
+        TokenizerJsonEmbeddingTokenizer.ReplaceInvalidCharacters("a\uD83D").ShouldBe("a�");
+        TokenizerJsonEmbeddingTokenizer.ReplaceInvalidCharacters("plain").ShouldBe("plain");
+    }
+
+    /// <summary>ADR-0160: <c>string.Normalize</c> rejects U+FFFE too.</summary>
+    [Fact]
+    public void Noncharacter_Fffe_UnderNfc_IsTokenizedAsTheReplacementCharacter()
+    {
+        var tokenizer = TokenizerJsonEmbeddingTokenizer.Create(Path.Combine(BundledModel.ResolveDirectory(), "tokenizer.json"));
+
+        tokenizer.EncodeToIds("a\uFFFEb", addSpecialTokens: false)
+            .ShouldBe(tokenizer.EncodeToIds("a\uFFFDb", addSpecialTokens: false));
     }
 
     [Fact]
