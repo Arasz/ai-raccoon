@@ -254,8 +254,14 @@ def _fake_pack(monkeypatch, tmp_path, package_id, rid="osx-arm64"):
 def test_pack_and_verify_packs_and_finds_nupkgs_under_the_given_id(tmp_path, monkeypatch, package_id):
     calls = _fake_pack(monkeypatch, tmp_path, package_id)
     assert package_verify.pack_and_verify("x.csproj", "osx-arm64", tmp_path / "out", package_id) == 0
-    assert "-p:PackageId=%s" % package_id in calls[0]
-    assert "-p:ToolCommandName=%s" % package_id in calls[0]
+    restore, pack = calls
+    assert restore[1] == "restore"
+    # A global PackageId reaches every referenced project and makes restore fail with
+    # "Ambiguous project name", so restore runs without it and pack reuses the assets.
+    assert not any(a.startswith("-p:PackageId") for a in restore)
+    assert "--no-restore" in pack
+    assert "-p:PackageId=%s" % package_id in pack
+    assert "-p:ToolCommandName=%s" % package_id in pack
 
 
 def test_pack_and_verify_fails_when_the_other_ids_nupkg_was_produced(tmp_path, monkeypatch):

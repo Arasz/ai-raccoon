@@ -90,10 +90,17 @@ jobs:
         # does not emit the RID-scoped publish outputs that pack --no-build expects
         # (MSB3030). Packing without --no-build builds for the RID itself and emits
         # the tool shell + RID payload in one step (measured on a clean tree).
-        run: mkdir -p .nupkg-local && dotnet pack src/AiRaccoon/AiRaccoon.csproj -c Release -p:RuntimeIdentifiers=${{ matrix.rid }} "-p:PackageId=$PACKAGE_ID" "-p:ToolCommandName=$PACKAGE_ID" -o artifacts --nologo
+        #
+        # Restore runs without PackageId: a global PackageId reaches every referenced
+        # project and restore then fails with "Ambiguous project name". Pack reuses the
+        # restore (--no-restore) and sets the id; the same restore serves the legacy pack.
+        run: |
+          mkdir -p .nupkg-local
+          dotnet restore src/AiRaccoon/AiRaccoon.csproj -p:RuntimeIdentifiers=${{ matrix.rid }}
+          dotnet pack src/AiRaccoon/AiRaccoon.csproj -c Release --no-restore -p:RuntimeIdentifiers=${{ matrix.rid }} "-p:PackageId=$PACKAGE_ID" "-p:ToolCommandName=$PACKAGE_ID" -o artifacts --nologo
       - name: Pack the legacy id (${{ matrix.rid }})
         if: inputs.legacy
-        run: dotnet pack src/AiRaccoon/AiRaccoon.csproj -c Release -p:RuntimeIdentifiers=${{ matrix.rid }} "-p:PackageId=$LEGACY_PACKAGE_ID" "-p:ToolCommandName=$LEGACY_PACKAGE_ID" -o artifacts --nologo
+        run: dotnet pack src/AiRaccoon/AiRaccoon.csproj -c Release --no-restore -p:RuntimeIdentifiers=${{ matrix.rid }} "-p:PackageId=$LEGACY_PACKAGE_ID" "-p:ToolCommandName=$LEGACY_PACKAGE_ID" -o artifacts --nologo
       - name: Patch the tool shell to reference every RID
         # The SDK writes only the packed RID into the shell's DotnetToolSettings.xml;
         # a multi-RID tool shell must list every payload package or `dotnet tool

@@ -141,6 +141,9 @@ def pack_and_verify(csproj, rid, out_dir, package_id=DEFAULT_PACKAGE_ID):
         print("FAIL: no VERSION file above %s" % csproj, file=sys.stderr)
         return 1
     try:
+        # Restore without PackageId: a global PackageId reaches every referenced project and
+        # NuGet fails with "Ambiguous project name". Pack then reuses that restore.
+        subprocess.run(["dotnet", "restore", str(csproj), "-p:RuntimeIdentifiers=%s" % rid], check=True)
         subprocess.run(
             [
                 "dotnet",
@@ -148,6 +151,7 @@ def pack_and_verify(csproj, rid, out_dir, package_id=DEFAULT_PACKAGE_ID):
                 str(csproj),
                 "-c",
                 "Release",
+                "--no-restore",
                 "-p:RuntimeIdentifiers=%s" % rid,
                 "-p:PackageId=%s" % package_id,
                 "-p:ToolCommandName=%s" % package_id,
