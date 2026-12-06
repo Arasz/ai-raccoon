@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Net;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Infrastructure.Sqlite.Encryption.Providers;
@@ -249,7 +250,7 @@ public sealed class ServeRestartTests : IDisposable
         var exit = await run.Exit.WaitAsync(TestContext.Current.CancellationToken);
 
         // Nothing took the port: the same listener held it throughout.
-        run.Stderr.ShouldContain("does not identify as an ai-raccoon");
+        run.Stderr.ShouldContain($"does not identify as the {ToolName.Command} server");
         run.Stderr.ShouldNotContain("took the port");
         exit.ShouldBe(ErrorCode.Port.ForeignListener);
         fake.ShutdownRequests.ShouldBe(0);

@@ -296,7 +296,7 @@ internal partial class NodeRunner(
         result.Outcome switch
         {
             RestartOutcome.Foreign => new Refusal(
-                $"ai-raccoon: port {descriptor.Port} is held by a listener that does not identify as an {ToolName.Command} server — stop it yourself, or serve on another port",
+                $"ai-raccoon: port {descriptor.Port} is held by a listener that does not identify as the {ToolName.Command} server — stop it yourself, or serve on another port",
                 ErrorCode.Port.ForeignListener),
             // ADR-0107 PC.3: names the actual cause on stderr, the same way RefuseExistingServerAsync
             // does for the attach path — never the log line (EventId 657 stays unchanged).
