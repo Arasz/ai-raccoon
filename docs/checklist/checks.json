@@ -260,7 +260,7 @@
   },
   {
    "item": "log-sink-stores-an-error-with-version-snapshot-and-trace",
-   "expected-result": "On a copy of the live bank, a Warning or Error emitted by the server reaches log_entries with a non-empty trace_id, the running app version, and a settings-snapshot id; `logs dump` prints that row with its trace and lists the metrics recorded under the same trace id, so the two are correlatable in both directions. A query with a different trace id must not appear under it. (ADR-0156)",
+   "expected-result": "On a copy of the live bank, a Warning or Error emitted by the server reaches log_entries with a non-empty trace_id, the running app version, and a settings-snapshot id; `logs dump` prints that row with its trace and lists the metrics recorded under the same trace id, so the two are correlatable in both directions. The row of a refused tool call carries that call's project id, and `logs dump --project-id` prints it. A query with a different trace id must not appear under it. (ADR-0156)",
    "anchor": "docs/adr/0156-error-logs-are-a-bounded-sink-with-a-trace-id.md"
   },
   {

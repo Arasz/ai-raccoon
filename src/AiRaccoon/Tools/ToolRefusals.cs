@@ -1,3 +1,5 @@
+using AiRaccoon.Observability;
+using AiRaccoon.Setup.Logging;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -160,6 +162,7 @@ internal static partial class ToolRefusals
         async (request, cancellationToken) =>
         {
             var started = Stopwatch.GetTimestamp();
+            using var projectScope = BeginProjectScope(request);
             try
             {
                 return await next(request, cancellationToken);
@@ -230,6 +233,16 @@ internal static partial class ToolRefusals
             }
         };
 
+    /// <summary>The logger every line of this filter is written through; null when the request carries no services.</summary>
+    private static ILogger? CreateLogger(RequestContext<CallToolRequestParams> request) =>
+        request.Services?.GetService<ILoggerFactory>()?.CreateLogger("AiRaccoon.Tools.ToolRefusals");
+
+    /// <summary>Names the call's projects to log lines written here, outside the tool's own activity.</summary>
+    private static IDisposable? BeginProjectScope(RequestContext<CallToolRequestParams> request) =>
+        CreateLogger(request)
+            ?.BeginScope(new LogProjectScope(
+                ToolTelemetry.BankProjectIds(request.Params?.Name ?? "", request.Params?.Arguments)));
+
     /// <summary>
     ///     What the caller is told about an exception nothing maps: the type, and nothing else. The
     ///     message stays server-side — a refusal's text is chosen for the caller, an unexpected
@@ -244,7 +257,7 @@ internal static partial class ToolRefusals
     /// </summary>
     private static CallToolResult Unexpected(RequestContext<CallToolRequestParams> request, Exception exception)
     {
-        var logger = request.Services?.GetService<ILoggerFactory>()?.CreateLogger("AiRaccoon.Tools.ToolRefusals");
+        var logger = CreateLogger(request);
         if (logger is not null)
         {
             Log.ToolFailed(logger, request.Params?.Name ?? "", exception.GetType().Name, exception);
@@ -267,7 +280,7 @@ internal static partial class ToolRefusals
     {
         var toolName = request.Params?.Name ?? "";
         const string reason = "request was cancelled";
-        var logger = request.Services?.GetService<ILoggerFactory>()?.CreateLogger("AiRaccoon.Tools.ToolRefusals");
+        var logger = CreateLogger(request);
         if (logger is not null)
         {
             Log.ToolCancelled(logger, toolName, reason);
@@ -289,7 +302,7 @@ internal static partial class ToolRefusals
     /// </summary>
     private static void LogTimedOut(RequestContext<CallToolRequestParams> request, TimeSpan elapsed)
     {
-        var logger = request.Services?.GetService<ILoggerFactory>()?.CreateLogger("AiRaccoon.Tools.ToolRefusals");
+        var logger = CreateLogger(request);
         if (logger is null)
         {
             return;
@@ -331,7 +344,7 @@ internal static partial class ToolRefusals
     private static CallToolResult Refused(RequestContext<CallToolRequestParams> request, string message,
         string reason, LogLevel level)
     {
-        var logger = request.Services?.GetService<ILoggerFactory>()?.CreateLogger("AiRaccoon.Tools.ToolRefusals");
+        var logger = CreateLogger(request);
         if (logger is not null)
         {
             if (level == LogLevel.Warning)
