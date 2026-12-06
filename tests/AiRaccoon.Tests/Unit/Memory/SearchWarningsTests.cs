@@ -98,13 +98,18 @@ public class SearchWarningsTests
     ///     The bundled engine ships inside the tool (ADR-0108): the remedy each engine warning names
     ///     activates it and fetches nothing, so the advice must not promise a download.
     /// </summary>
-    [Theory]
-    [InlineData(SearchWarnings.EngineNotConfigured)]
-    [InlineData(CodeSearchWarnings.EngineNotConfigured)]
-    [InlineData(AiRaccoon.Setup.McpServerInstructions.Text)]
-    public void EngineAdvice_NamesActivation_NotADownload(string advice)
+    [Fact]
+    public void EngineAdvice_NamesActivation_NotADownload()
     {
-        advice.ShouldNotContain("download");
-        advice.ShouldContain("bundled");
+        foreach (var advice in new[]
+                 {
+                     SearchWarnings.EngineNotConfigured,
+                     CodeSearchWarnings.EngineNotConfigured,
+                     AiRaccoon.Setup.McpServerInstructions.Text
+                 })
+        {
+            advice.ShouldNotContain("download");
+            advice.ShouldContain("bundled");
+        }
     }
 }

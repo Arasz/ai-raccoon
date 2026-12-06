@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.ClientModel;
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -496,7 +497,7 @@ public sealed partial class EmbeddingService(
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             throw new InvalidOperationException(
-                "OpenAI-compatible embeddings require an API key: run 'ai-raccoon model embedding set openai <model> --api-key <key>'.");
+                $"OpenAI-compatible embeddings require an API key: run '{ToolName.Command} model embedding set openai <model> --api-key <key>'.");
         }
 
         var baseUrl = string.IsNullOrWhiteSpace(settings.BaseUrl) ? DefaultOpenAiEndpoint : settings.BaseUrl;

@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Security.Cryptography;
 using System.Text.Json;
 using AiRaccoon.Infrastructure.Assets;
@@ -82,7 +83,7 @@ public sealed partial class BundledModel(ILogger<BundledModel> logger, IHttpClie
     internal static string ResolveDirectory(string baseDirectory) =>
         ResolveDirectoryOrNull(baseDirectory)
         ?? throw BundledAssetUnavailable("embedding model", DirectoryName, baseDirectory,
-            $"Bundled embedding model directory '{DirectoryName}' not found next to the tool. Reinstall the tool to restore it, or 'ai-raccoon model embedding set local <model-dir>' for a downloaded model.");
+            $"Bundled embedding model directory '{DirectoryName}' not found next to the tool. Reinstall the tool to restore it, or '{ToolName.Command} model embedding set local <model-dir>' for a downloaded model.");
 
     private static string? ResolveDirectoryOrNull(string baseDirectory)
     {
@@ -132,7 +133,7 @@ public sealed partial class BundledModel(ILogger<BundledModel> logger, IHttpClie
         ResolveBundled(VocabFileName, baseDirectory)
         ?? throw BundledAssetUnavailable("BERT vocab", VocabFileName, baseDirectory, MissingBundledVocabMessage(VocabFileName));
 
-    internal static string MissingBundledVocabMessage(string fileName) => $"Bundled BERT vocab '{fileName}' not found next to the tool. Run 'ai-raccoon model embedding set local' to restore it.";
+    internal static string MissingBundledVocabMessage(string fileName) => $"Bundled BERT vocab '{fileName}' not found next to the tool. Run '{ToolName.Command} model embedding set local' to restore it.";
 
     private static InvalidOperationException BundledAssetUnavailable(string assetLabel, string fileName, string baseDirectory, string missingAssetMessage) =>
         Directory.Exists(baseDirectory)

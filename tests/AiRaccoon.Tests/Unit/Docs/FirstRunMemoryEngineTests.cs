@@ -23,7 +23,7 @@ public sealed class FirstRunMemoryEngineTests
     [Fact]
     public void ReadmeQuickStart_ActivatesTheMemoryEngine()
     {
-        var quickStart = Section(File.ReadAllText(TestData.RepoFile("README.md")), "## Quick Start");
+        var quickStart = Section(TestData.ReadDocWithCurrentCommand("README.md"), "## Quick Start");
 
         quickStart.ShouldContain(EmbeddingEngineSetup.DefaultModelCommand,
             customMessage: "a fresh bank is keyword-only until this runs; Quick Start is where a reader acts");
@@ -32,7 +32,7 @@ public sealed class FirstRunMemoryEngineTests
     [Fact]
     public void Tutorial_ActivatesTheMemoryEngine()
     {
-        var tutorial = File.ReadAllText(TestData.RepoFile("docs/tutorials/get-started-with-ai-raccoon.md"));
+        var tutorial = TestData.ReadDocWithCurrentCommand("docs/tutorials/get-started-with-ai-raccoon.md");
 
         tutorial.ShouldContain(EmbeddingEngineSetup.DefaultModelCommand,
             customMessage: "the first-run walkthrough must activate the memory engine it later verifies");
@@ -42,7 +42,7 @@ public sealed class FirstRunMemoryEngineTests
     [Fact]
     public void TutorialStep4_NamesTheRequiredSessionId()
     {
-        var step4 = Section(File.ReadAllText(TestData.RepoFile("docs/tutorials/get-started-with-ai-raccoon.md")), "## Step 4");
+        var step4 = Section(TestData.ReadDocWithCurrentCommand("docs/tutorials/get-started-with-ai-raccoon.md"), "## Step 4");
 
         step4.ShouldContain("sessionId",
             customMessage: "sessionId became required in 1.38.0; the tutorial's verification call fails without it");
@@ -51,7 +51,7 @@ public sealed class FirstRunMemoryEngineTests
     [Fact]
     public void HowTo_OpensWithTheFreshBankState()
     {
-        var howTo = File.ReadAllText(TestData.RepoFile("docs/how-to/configure-embedding-engines.md"));
+        var howTo = TestData.ReadDocWithCurrentCommand("docs/how-to/configure-embedding-engines.md");
 
         howTo.ShouldContain("A fresh bank has no memory engine",
             customMessage: "the how-to must not let 'Local (Default)' read as already active");

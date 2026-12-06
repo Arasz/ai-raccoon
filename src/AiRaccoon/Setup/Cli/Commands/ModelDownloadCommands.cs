@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.CommandLine;
 using System.Net;
 using AiRaccoon.Infrastructure.Assets;
@@ -68,7 +69,7 @@ internal sealed class ModelDownloadCommands(
             }
 
             await streams.WriteOutputLineAsync(
-                $"downloaded {repoId}@{revision} to {targetDir} ({result.DownloadedFiles.Count} file(s)); {EmbeddingManifest.FileName} written. {(activationHint ? $"Activate with 'ai-raccoon model embedding set local {targetDir}' (or 'ai-raccoon model code set local {targetDir}'). " : "")}Trust note: the SHA-256 pins were captured from Hugging Face's LFS oids before download — the first pin trusts the channel once; registry pins are the reviewed tier (plan D8).");
+                $"downloaded {repoId}@{revision} to {targetDir} ({result.DownloadedFiles.Count} file(s)); {EmbeddingManifest.FileName} written. {(activationHint ? $"Activate with '{ToolName.Command} model embedding set local {targetDir}' (or '{ToolName.Command} model code set local {targetDir}'). " : "")}Trust note: the SHA-256 pins were captured from Hugging Face's LFS oids before download — the first pin trusts the channel once; registry pins are the reviewed tier (plan D8).");
             return ErrorCode.Ok.Success;
         }
         catch (Exception ex) when (ex is ModelDownloadRejectedException or ModelDownloadPlanException or ModelDownloadException

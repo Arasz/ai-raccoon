@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Globalization;
 
 namespace AiRaccoon.Hosting.Common;
@@ -16,7 +17,7 @@ internal static partial class BackendLaunchArguments
     private const string DotnetMuxerFileName = "dotnet";
 
     /// <summary>This binary's own filename on the dotnet global-tool shim and on PATH (".exe" on Windows).</summary>
-    internal static string ExecutableFileName => OperatingSystem.IsWindows() ? "ai-raccoon.exe" : "ai-raccoon";
+    internal static string ExecutableFileName => OperatingSystem.IsWindows() ? $"{ToolName.Command}.exe" : ToolName.Command;
 
     /// <summary>
     ///     This very binary: the backend is another ai-raccoon, started as `serve`. Null when the
@@ -45,7 +46,7 @@ internal static partial class BackendLaunchArguments
 
     internal static string UnavailableExecutableMessage(string? processPath, ServerConfig config) =>
         IsUnpackagedInvocation(processPath)
-            ? $"this process was started through the dotnet host, which cannot auto-start a backend; start the server manually first: ai-raccoon {string.Join(' ', ServeArguments(config))}, then retry"
+            ? $"this process was started through the dotnet host, which cannot auto-start a backend; start the server manually first: {ToolName.Command} {string.Join(' ', ServeArguments(config))}, then retry"
             : "the running executable path is unknown";
 
     public static string[] ServeArguments(ServerConfig config) => Arguments(config, config.Port);

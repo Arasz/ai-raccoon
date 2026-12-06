@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.CommandLine;
 using System.Globalization;
 using AiRaccoon.Core.Projects;
@@ -70,7 +71,7 @@ public sealed partial class LogCommands(
     private const string SelectSnapshotsSql =
         "SELECT id AS Id, captured_at AS CapturedAt, body AS Body FROM log_settings_snapshots WHERE id IN @ids ORDER BY id";
 
-    private const string AppName = "ai-raccoon";
+    private static readonly string AppName = ToolName.Command;
     private const string CommandName = "logs dump";
 
     public async Task<int> DumpAsync(ParseResult parseResult, StandardStreams streams, CancellationToken cancellationToken)
@@ -243,7 +244,7 @@ public sealed partial class LogCommands(
             entrySql, entryParameters, cancellationToken: cancellationToken))).ToList();
 
         var secrets = await secretValuesReader.ReadAsync(connection, cancellationToken);
-        await streams.WriteOutputLineAsync($"ai-raccoon {CommandName}: {bankPath}");
+        await streams.WriteOutputLineAsync($"{ToolName.Command} {CommandName}: {bankPath}");
         if (entries.Count == 0)
         {
             await streams.WriteOutputLineAsync("no log entries matched");
@@ -450,7 +451,7 @@ public sealed partial class LogCommands(
         var stored = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
             "PRAGMA user_version", cancellationToken: cancellationToken));
         await streams.WriteErrorLineAsync(
-            $"{AppName}:  {verb}: the bank at {bankPath} is schema v{stored} and has no log tables — they arrive with v{LogTablesVersion}. Start the server (ai-raccoon serve) and it creates them on open, or upgrade ai-raccoon to a build that writes v{LogTablesVersion}. Back up memory.db first: the upgrade is a one-way door.");
+            $"{AppName}:  {verb}: the bank at {bankPath} is schema v{stored} and has no log tables — they arrive with v{LogTablesVersion}. Start the server ({ToolName.Command} serve) and it creates them on open, or upgrade {ToolName.Command} to a build that writes v{LogTablesVersion}. Back up memory.db first: the upgrade is a one-way door.");
         return ErrorCode.Bank.SchemaMismatch;
     }
 

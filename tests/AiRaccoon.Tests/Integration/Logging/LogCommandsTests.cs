@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.CommandLine;
 using System.Text.Json;
 using AiRaccoon.Core.Observability;
@@ -117,7 +118,7 @@ public sealed class LogCommandsTests : IDisposable
         walAfter.ShouldBe(walBefore, "a verb that writes nothing appends no WAL frames");
 
         exit.ShouldBe(ErrorCode.Bank.SchemaMismatch, err);
-        err.ShouldContain("ai-raccoon serve");
+        err.ShouldContain($"{ToolName.Command} serve");
         err.ShouldNotContain("no such table");
 
         // The connection the command itself opens refuses the write, which is the property the
@@ -342,7 +343,7 @@ public sealed class LogCommandsTests : IDisposable
             return;
         }
 
-        outp.ShouldContain("ai-raccoon logs dump:", customMessage: "the dump ran, so it printed its page");
+        outp.ShouldContain($"{ToolName.Command} logs dump:", customMessage: "the dump ran, so it printed its page");
         foreach (var message in mustShow.Split('|', StringSplitOptions.RemoveEmptyEntries))
         {
             outp.ShouldContain(message, customMessage: $"{argv} must keep '{message}'");
@@ -438,9 +439,9 @@ public sealed class LogCommandsTests : IDisposable
         // A raw SQLite message is not a remedy.
         err.ShouldNotContain("no such table");
         err.ShouldNotContain("SqliteException");
-        err.ShouldContain("ai-raccoon:  logs dump:");
+        err.ShouldContain($"{ToolName.Command}:  logs dump:");
         err.ShouldNotContain("{CommandName}");
-        err.ShouldContain("ai-raccoon serve");
+        err.ShouldContain($"{ToolName.Command} serve");
         err.ShouldContain("upgrade");
         err.ShouldContain("v25");
     }

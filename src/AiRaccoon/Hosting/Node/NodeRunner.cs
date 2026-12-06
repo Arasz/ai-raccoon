@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Net.Sockets;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Proxy;
@@ -244,7 +245,7 @@ internal partial class NodeRunner(
             case BindRefusal.LostThePort:
                 Log.RestartLostThePort(logger, port);
                 await streams.WriteErrorLineAsync(
-                    $"ai-raccoon: restart on port {port} did not take — another server took the port while this one was starting; check it with 'ai-raccoon serve observability pid --port {port}'");
+                    $"ai-raccoon: restart on port {port} did not take — another server took the port while this one was starting; check it with '{ToolName.Command} serve observability pid --port {port}'");
                 return ErrorCode.Port.LostDuringRestart;
             case BindRefusal.HeldUnidentified:
                 Log.RestartProbeUnanswered(logger, port);
@@ -295,7 +296,7 @@ internal partial class NodeRunner(
         result.Outcome switch
         {
             RestartOutcome.Foreign => new Refusal(
-                $"ai-raccoon: port {descriptor.Port} is held by a listener that does not identify as an ai-raccoon server — stop it yourself, or serve on another port",
+                $"ai-raccoon: port {descriptor.Port} is held by a listener that does not identify as an {ToolName.Command} server — stop it yourself, or serve on another port",
                 ErrorCode.Port.ForeignListener),
             // ADR-0107 PC.3: names the actual cause on stderr, the same way RefuseExistingServerAsync
             // does for the attach path — never the log line (EventId 657 stays unchanged).
@@ -315,7 +316,7 @@ internal partial class NodeRunner(
                 $"ai-raccoon: cannot restart the server on port {descriptor.Port}: it refused the token in {descriptor.TokenFile.Path} — it serves another data root; stop it yourself, or serve on another port",
                 ErrorCode.Server.RestartTokenRefused),
             RestartOutcome.Unsupported => new Refusal(
-                $"ai-raccoon: cannot restart the server on port {descriptor.Port}: the ai-raccoon {result.Version ?? ServerRestart.UnknownVersion} serving it (pid {result.Pid}) is too old to be asked to stop — stop it yourself, then run serve again",
+                $"ai-raccoon: cannot restart the server on port {descriptor.Port}: the {ToolName.Command} {result.Version ?? ServerRestart.UnknownVersion} serving it (pid {result.Pid}) is too old to be asked to stop — stop it yourself, then run serve again",
                 ErrorCode.Server.TooOldToRestart),
             RestartOutcome.Newer => new Refusal(
                 $"ai-raccoon: cannot restart the server on port {descriptor.Port}: it runs {result.Version}, newer than this binary ({ServerInfo.BinaryVersion}), which could not open its bank — nothing was stopped; run the newer command's serve --restart, or uninstall this older tool",

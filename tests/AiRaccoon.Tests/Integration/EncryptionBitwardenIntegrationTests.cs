@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Tests.TestHelpers;
 using System.Data;
 using System.Diagnostics;
@@ -328,7 +329,7 @@ public sealed class EncryptionBitwardenIntegrationTests : IDisposable
                 await using var conn = await factory.OpenBankAsync(TestContext.Current.CancellationToken);
             });
 
-            ex.Message.ShouldContain("ai-raccoon encryption migrate");
+            ex.Message.ShouldContain($"{ToolName.Command} encryption migrate");
             ex.InnerException.ShouldBeOfType<SqliteException>().SqliteErrorCode.ShouldBe(26);
 
             // The bank was not touched: the legacy key still opens it.
