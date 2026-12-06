@@ -18,6 +18,7 @@ public sealed class SqliteLogStore(
     ISqliteConnectionFactory factory,
     IBuildStamp buildStamp,
     ISecretValuesReader secretValuesReader,
+    ILogRetentionService retention,
     TimeProvider timeProvider) : ILogStore
 {
     /// <summary>Rows per multi-row INSERT; 12 bound parameters per row keeps a statement far below SQLITE_MAX_VARIABLE_NUMBER.</summary>
@@ -122,7 +123,7 @@ public sealed class SqliteLogStore(
     }
 
     /// <summary>Sheds the oldest rows that <paramref name="incoming" /> new rows would push past the ceiling.</summary>
-    private static async Task ShedOverflowAsync(SqliteConnection connection, DbTransaction transaction, int incoming,
+    private async Task ShedOverflowAsync(SqliteConnection connection, DbTransaction transaction, int incoming,
         int maxRows, CancellationToken cancellationToken)
     {
         var liveRows = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
@@ -131,7 +132,7 @@ public sealed class SqliteLogStore(
         if (overflow > 0)
         {
             // No age cutoff: admission sheds only what the ceiling requires.
-            await LogRetentionService.RollUpAndDeleteAsync(
+            await retention.RollUpAndDeleteAsync(
                 connection, transaction, long.MinValue, overflow, cancellationToken);
         }
     }

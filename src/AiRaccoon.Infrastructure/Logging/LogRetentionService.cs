@@ -15,13 +15,10 @@ public sealed record LogRetentionReport(
     int AggregatesPruned);
 
 /// <summary>What one shed did: the aggregate rows it wrote and the live rows it deleted.</summary>
-internal readonly record struct ShedResult(int AggregateRows, int DeletedRows);
+public readonly record struct ShedResult(int AggregateRows, int DeletedRows);
 
-/// <summary>
-///     Rolls up and deletes expired or excess log rows in one transaction. The CLI prune command uses
-///     this service.
-/// </summary>
-public sealed class LogRetentionService(TimeProvider timeProvider)
+/// <inheritdoc />
+public sealed class LogRetentionService(TimeProvider timeProvider) : ILogRetentionService
 {
     /// <summary>The hour a row's bucket starts at: the floor its roll-up groups on.</summary>
     private const string BucketStart = "recorded_at - (recorded_at % 3600)";
@@ -82,14 +79,10 @@ public sealed class LogRetentionService(TimeProvider timeProvider)
     /// </summary>
     private const int MaxAttempts = 2;
 
-    /// <summary>
-    ///     One retention pass, and the entry point <c>logs prune</c> calls. Reads the ceiling from
-    ///     <c>logs.max-rows</c>; the two windows are <see cref="LogConfigKeys.LiveRetentionDays" /> and
-    ///     <see cref="LogConfigKeys.AggregateRetentionDays" />.
-    /// </summary>
     /// <summary>Passes this instance has run, so a test can tell which instance a caller used.</summary>
     internal int PruneCalls { get; private set; }
 
+    /// <inheritdoc />
     public async Task<LogRetentionReport> PruneAsync(SqliteConnection connection,
         CancellationToken cancellationToken = default)
     {
@@ -140,12 +133,8 @@ public sealed class LogRetentionService(TimeProvider timeProvider)
         return new LogRetentionReport(shed.DeletedRows, shed.AggregateRows, overflow, maxRows, prunedAggregates);
     }
 
-    /// <summary>
-    ///     The one way a live row is shed: counted into <c>log_aggregates</c>, then deleted, inside the
-    ///     caller's transaction. Sheds rows older than <paramref name="liveCutoff" /> plus the
-    ///     <paramref name="overflow" /> oldest rows.
-    /// </summary>
-    internal static async Task<ShedResult> RollUpAndDeleteAsync(SqliteConnection connection,
+    /// <inheritdoc />
+    public async Task<ShedResult> RollUpAndDeleteAsync(SqliteConnection connection,
         DbTransaction transaction, long liveCutoff, int overflow, CancellationToken cancellationToken)
     {
         var parameters = new { liveCutoff, overflow };

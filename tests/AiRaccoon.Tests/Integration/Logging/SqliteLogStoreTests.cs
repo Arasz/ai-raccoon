@@ -39,7 +39,7 @@ public sealed class SqliteLogStoreTests : IDisposable
 
     private SqliteLogStore NewStore() =>
         new(_factory, new AssemblyBuildStamp(typeof(SqliteLogStore).Assembly), new SecretValuesReader(),
-            new FakeTimeProvider(FixedNow));
+            new LogRetentionService(new FakeTimeProvider(FixedNow)), new FakeTimeProvider(FixedNow));
 
     private async Task SetSettingAsync(string key, string value, CancellationToken cancellationToken)
     {

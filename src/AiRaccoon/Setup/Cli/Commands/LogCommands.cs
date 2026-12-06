@@ -16,7 +16,7 @@ namespace AiRaccoon.Setup.Cli.Commands;
 public sealed partial class LogCommands(
     ISqliteConnectionFactory bankConnectionFactory,
     IEncryptionKeyResolver keyResolver,
-    LogRetentionService retention,
+    ILogRetentionService retention,
     ISecretValuesReader secretValuesReader,
     ILogger<LogCommands> logger)
 {

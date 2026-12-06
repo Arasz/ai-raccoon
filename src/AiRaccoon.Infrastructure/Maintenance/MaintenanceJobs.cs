@@ -177,12 +177,12 @@ public sealed class MetricsRetentionJob(TimeProvider timeProvider) : IMaintenanc
 /// <summary>
 ///     Runs the log retention service on a schedule. It rolls up expired or excess rows before deletion.
 /// </summary>
-public sealed partial class LogRetentionJob(LogRetentionService retention, ILogger<LogRetentionJob> logger) : IMaintenanceJob
+public sealed partial class LogRetentionJob(ILogRetentionService retention, ILogger<LogRetentionJob> logger) : IMaintenanceJob
 {
     public const string JobName = "log-retention";
 
     /// <summary>The retention pass this job runs: the container's, the same one `logs prune` calls.</summary>
-    internal LogRetentionService Retention => retention;
+    internal ILogRetentionService Retention => retention;
 
     public string Name => JobName;
 
