@@ -87,7 +87,6 @@ jobs:
           plugin_marketplaces: |
             https://github.com/anthropics/claude-plugins-official.git
             https://github.com/Arasz/ai-badger.git
-            https://github.com/codewithmukesh/dotnet-claude-kit.git
             https://github.com/dotnet/skills.git
           plugins: |
             pr-review-toolkit@claude-plugins-official
