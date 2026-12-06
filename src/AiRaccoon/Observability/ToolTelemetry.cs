@@ -68,7 +68,10 @@ internal static class ToolTelemetry
         IMeasurementRecorder? recorder = null, TimeProvider? timeProvider = null, HttpContext? requestContext = null)
     {
         var project = ProjectFor(toolName, arguments);
-        var bankProjectId = FoldEach(project.SpanId);
+        var aliasMap = ProjectIdAliasMap.Default;
+        var bankProjectId = project.MetricId == MultiProjectId
+            ? FoldEach(arguments, ProjectIdsArgument, aliasMap)
+            : aliasMap.Fold(project.SpanId);
         using var activity = new ToolExecutionActivity(metrics, toolName, project.SpanId, project.MetricId, recorder,
             timeProvider, bankProjectId, requestContext);
         try
@@ -103,12 +106,13 @@ internal static class ToolTelemetry
             ? value.GetString()
             : null;
 
-    /// <summary>Folds each id of a comma-joined multi-project value on its own.</summary>
-    private static string FoldEach(string projectIds)
-    {
-        var map = ProjectIdAliasMap.Default;
-        return string.Join(',', projectIds.Split(',').Select(map.Fold));
-    }
+    /// <summary>Folds each original project id before the multi-project bank value is joined.</summary>
+    private static string FoldEach(IDictionary<string, JsonElement>? arguments, string name, ProjectIdAliasMap map) =>
+        arguments?.TryGetValue(name, out var value) == true && value.ValueKind == JsonValueKind.Array
+            ? string.Join(',', value.EnumerateArray()
+                .Where(static element => element.ValueKind == JsonValueKind.String)
+                .Select(element => map.Fold(element.GetString()!)))
+            : "";
 
     private static string JoinedText(IDictionary<string, JsonElement>? arguments, string name) =>
         arguments?.TryGetValue(name, out var value) == true && value.ValueKind == JsonValueKind.Array
