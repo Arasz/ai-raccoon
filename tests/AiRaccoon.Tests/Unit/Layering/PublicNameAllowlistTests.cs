@@ -35,6 +35,7 @@ public sealed class PublicNameAllowlistTests
         new("src/AiRaccoon.Infrastructure/Embedding/OnnxEmbeddingGenerator.cs", "GetTempPath(), \"ai-raccoon\"", "temp directory name"),
         new("src/AiRaccoon.Infrastructure/Embedding/OrtSessionLog.cs", "EnvironmentLogId = \"ai-raccoon\"", "ONNX runtime log id"),
         new("src/AiRaccoon.Infrastructure/Embedding/EntryEmbedder.cs", "ai-raccoon embedding engine probe", "engine probe text; changing it changes probe vectors"),
+        new("src/AiRaccoon/Setup/LegacyNameNotice.cs", "LegacyCommand = \"ai-raccoon\"", "the legacy command name the move notice recognises"),
         new("src/AiRaccoon/Setup/Cli/Render/McpEntryRenderer.cs", "\"ai-raccoon\":{", "MCP server entry key; renaming changes users' tool permission ids"),
     ];
 

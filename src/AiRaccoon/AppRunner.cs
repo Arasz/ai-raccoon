@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using AiRaccoon.Core.Memory;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Proxy;
 using AiRaccoon.Infrastructure.Options;
@@ -17,7 +18,8 @@ public sealed class AppRunner
     private readonly Func<ServerConfig, ILoggerFactory, CancellationToken, Task<ISettingsStore>> _acquireServerSettingsStore;
     private readonly CancellationTokenSource _cts = new();
     private readonly string? _processPath;
-    private readonly StandardStreams _streams = new(Console.In, Console.Out, Console.Error);
+    private readonly string _command;
+    private readonly StandardStreams _streams;
 
     public AppRunner() : this(CliSettingsBackend.AcquireAsync)
     {
@@ -37,9 +39,21 @@ public sealed class AppRunner
     ///     depend on how the test host itself was launched (the dotnet muxer cannot be a backend).
     /// </summary>
     internal AppRunner(Func<ServerConfig, ILoggerFactory, CancellationToken, Task<ISettingsStore>> acquireServerSettingsStore, string? processPath)
+        : this(acquireServerSettingsStore, processPath, new StandardStreams(Console.In, Console.Out, Console.Error), ToolName.Command)
+    {
+    }
+
+    /// <summary>Test seam: also fixes the standard streams and the command name this build claims to be.</summary>
+    internal AppRunner(
+        Func<ServerConfig, ILoggerFactory, CancellationToken, Task<ISettingsStore>> acquireServerSettingsStore,
+        string? processPath,
+        StandardStreams streams,
+        string command)
     {
         _acquireServerSettingsStore = acquireServerSettingsStore;
         _processPath = processPath;
+        _streams = streams;
+        _command = command;
     }
 
     internal CancellationToken Token => _cts.Token;
@@ -53,6 +67,11 @@ public sealed class AppRunner
 
     public async Task<int> Run(string[] args)
     {
+        if (LegacyNameNotice.For(_command) is { } notice)
+        {
+            _streams.WriteErrorLine(notice);
+        }
+
         CliArgs.TryParse(args, out var parsed);
         var cliInput = parsed!;
         cliInput.RenderTo(_streams);
