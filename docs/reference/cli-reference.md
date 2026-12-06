@@ -296,6 +296,7 @@ non-retryable code needs the config, argv, environment or product fixed first.
 | 42 | `Port.LostDuringRestart` | `serve --restart`: another server took the port while this one was starting | yes |
 | 43 | `Port.HeldUnanswered` | `serve --restart`: the port gave the probe no answer | no |
 | 44 | `Port.RestartTimedOut` | `serve --restart`: the server accepted shutdown but still held the port at the bound | no |
+| 45 | `Port.NewerServer` | `serve --restart`: the running server is a newer version than this binary; nothing was stopped | no |
 | 50 | `Server.Unproven` | The configured listener could not prove it serves this data root; proxy/settings acquisition starts no additional backend (the message names why proof failed) | no |
 | 51 | `Server.NoToken` | This data root holds no token, so the server on the port cannot be asked anything | no |
 | 52 | `Server.RestartTokenRefused` | `serve --restart`: the server refused this root's token | no |

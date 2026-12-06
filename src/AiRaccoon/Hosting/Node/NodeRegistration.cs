@@ -1,5 +1,6 @@
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Proxy;
+using AiRaccoon.Observability;
 using AiRaccoon.Setup;
 
 namespace AiRaccoon.Hosting.Node;
@@ -23,6 +24,7 @@ public static class NodeRegistration
                 ServerRestart.PortFreeWithin,
                 sp.GetRequiredService<TimeProvider>(),
                 sp.GetRequiredService<IIdentityProver>(),
+                ServerInfo.BinaryVersion,
                 sp.GetRequiredService<ILogger<ServerRestart>>()));
             serviceCollection.AddRequiredSingleton<INodeRunner, NodeRunner>();
         }

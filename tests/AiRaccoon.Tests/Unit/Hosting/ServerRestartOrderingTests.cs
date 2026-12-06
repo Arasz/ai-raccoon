@@ -19,7 +19,7 @@ public sealed class ServerRestartOrderingTests
 {
     private static ServerRestart Subject(IIdentityProver prover) =>
         new(new FakeServerProbe(ProbeVerdict.Answered), TimeSpan.FromMilliseconds(50),
-            TimeProvider.System, prover, NullLogger<ServerRestart>.Instance);
+            TimeProvider.System, prover, "1.0.0", NullLogger<ServerRestart>.Instance);
 
     [Fact]
     public async Task CycleAsync_UnprovenListener_WithNoTokenEither_ReportsUnproven_NotNoToken()

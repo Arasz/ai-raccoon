@@ -50,6 +50,7 @@ public class RestartTransitionTests
     [InlineData(RestartOutcome.Refused)]
     [InlineData(RestartOutcome.Unsupported)]
     [InlineData(RestartOutcome.TimedOut)]
+    [InlineData(RestartOutcome.Newer)]
     public void ARestartThatCouldNotGoAhead_NeverBinds(RestartOutcome outcome)
     {
         RestartTransition.MayBind(outcome).ShouldBeFalse();
