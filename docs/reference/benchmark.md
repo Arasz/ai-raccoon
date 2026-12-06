@@ -82,20 +82,23 @@ server declined to store (it should be 0).
 
 ## Measured
 
-A smoke run, not the benchmark. The first 20 scored questions of the file (in file order), on an
-Apple M4 (10 cores, 24 GB), binary `3.0.1+6a72ada1`, dataset sha256 `d6f21ea9...a442`, bundled
-`granite-embedding-small-english-r2`. It took 313 seconds (about 16 seconds a question) and stored
-every session (`sessions_not_stored` 0).
+One full run: all 470 scored questions, on an Apple M4 (10 cores, 24 GB, macOS), binary
+`3.0.1+6a72ada1` (the last release before the rename; 4.0.0 changes the command name and no search
+code, see [ADR-0159](../adr/0159-public-name-becomes-racmem.md)), dataset sha256
+`d6f21ea9...a442`, bundled `granite-embedding-small-english-r2`. It took 7,094 seconds (about 15
+seconds a question) and stored every session (`sessions_not_stored` 0). The raw result is [committed](../work/2026-12-06-longmemeval-full-run.json). The run has no repeats,
+so it carries no spread.
 
 | mode       | recall_any@5 | recall_any@10 | recall_all@5 | recall_all@10 |
 |------------|-------------:|--------------:|-------------:|--------------:|
-| `keyword`  | 1.00         | 1.00          | 1.00         | 1.00          |
-| `semantic` | 0.80         | 0.85          | 0.80         | 0.85          |
-| `hybrid`   | 0.90         | 1.00          | 0.90         | 1.00          |
+| `keyword`  | 0.974        | 0.987         | 0.847        | 0.915         |
+| `semantic` | 0.964        | 0.979         | 0.834        | 0.930         |
+| `hybrid`   | 0.977        | 0.996         | 0.883        | 0.943         |
 
-Twenty questions is too few to rank the modes: one question moves a number by 5 points, and the
-first 20 are all of one type (`single-session-user`, one answer session each), so `recall_all` equals `recall_any` here and keyword search has an easy time. The full-run numbers are not
-published yet.
+`hybrid` is best in all four columns. Its lead over `keyword` is small: 0.2 points on
+`recall_any@5`, and 0.9 on `recall_any@10` (4 questions of 470). It is larger on
+`recall_all@5`, 3.6 points. On `recall_all@10`, `semantic` (0.930) beats `keyword` (0.915).
+Differences under about 1 point are within what a single run can show.
 
 ## Caveats
 

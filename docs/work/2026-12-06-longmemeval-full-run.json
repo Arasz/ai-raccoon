@@ -1,0 +1,39 @@
+{
+  "dataset": {
+    "name": "LongMemEval-S (cleaned)",
+    "sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+    "revision": "98d7416c24c778c2fee6e6f3006e7a073259d48f",
+    "file": "longmemeval_s_cleaned.json"
+  },
+  "binary_version": "3.0.1+6a72ada1c8a03b7499362908c9903e2609372734",
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "os": "Darwin 27.2.0 (arm64)",
+    "ram_gb": 24.0
+  },
+  "metric": "session-level recall_any/recall_all at k; abstention questions skipped (LongMemEval rule)",
+  "modes": {
+    "keyword": {
+      "recall_any@5": 0.9744680851063829,
+      "recall_any@10": 0.9872340425531915,
+      "recall_all@5": 0.8468085106382979,
+      "recall_all@10": 0.9148936170212766
+    },
+    "semantic": {
+      "recall_any@5": 0.9638297872340426,
+      "recall_any@10": 0.9787234042553191,
+      "recall_all@5": 0.8340425531914893,
+      "recall_all@10": 0.9297872340425531
+    },
+    "hybrid": {
+      "recall_any@5": 0.9765957446808511,
+      "recall_any@10": 0.9957446808510638,
+      "recall_all@5": 0.8829787234042553,
+      "recall_all@10": 0.9425531914893617
+    }
+  },
+  "n_questions": 470,
+  "sessions_not_stored": 0,
+  "seconds": 7094.456249125011
+}
