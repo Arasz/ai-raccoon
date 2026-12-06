@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.ComponentModel;
 using ModelContextProtocol.Server;
 
@@ -7,7 +8,7 @@ namespace AiRaccoon.Prompts;
 public sealed class MemoryPrompts
 {
     [McpServerPrompt(Name = "memory-usage-guide")]
-    [Description("How to use the ai-raccoon memory server: project ids, workspace isolation, promotion to shared, and search scopes.")]
+    [CommandDescription("How to use the {command} memory server: project ids, workspace isolation, promotion to shared, and search scopes.")]
     public string MemoryUsageGuide(
         [Description("Optional project id to tailor the guide to.")]
         string? projectId = null)
@@ -20,7 +21,7 @@ public sealed class MemoryPrompts
                 {projectLine}
                 - **Search memory first** — before web search, code search, or asking the user: call query (project_id, scope=all) with 2-3 formulations — exact phrase, keywords, then a plain-English restatement. Entries carry source paths; a hit that answers the question is evidence, so cite its source.
                 - Escalate by result: a decisive hit → use it. A partial hit → combine memory with one targeted external search for the missing piece. No hit → search externally, then write the finding back with add_memory (include the source path) so the next lookup is answered from memory.
-                - Watch: to mirror a repo or docs directory into memory, watching must be enabled with the path inside the scope allowlist — one-time per install via the CLI: `ai-raccoon settings ingest scope add '<project-id|*>' <path>` and `ai-raccoon settings watch enable '<project-id|*>' true` (quote the `*` so the shell doesn't expand it into the current directory's files). Then register the path with add_watch (project_id + absolute path); the initial scan runs in the background (get_watch_status reports scanning → healthy). Watched content becomes searchable automatically; stop with remove_watch.
+                - Watch: to mirror a repo or docs directory into memory, watching must be enabled with the path inside the scope allowlist — one-time per install via the CLI: `{ToolName.Command} settings ingest scope add '<project-id|*>' <path>` and `{ToolName.Command} settings watch enable '<project-id|*>' true` (quote the `*` so the shell doesn't expand it into the current directory's files). Then register the path with add_watch (project_id + absolute path); the initial scan runs in the background (get_watch_status reports scanning → healthy). Watched content becomes searchable automatically; stop with remove_watch.
                 - Shared documents: for a documents directory outside any repository, pass projectId=shared explicitly to ingestion/watch tools; no ID minting or registration. Configure its ingest scope and watch enablement normally. Its documents join every project default search. Search shared with scope=all or shared; labels, workspaces and note writes are unsupported for this reserved target.
                 - Plain writes (add_memory without a workspace_id) land in the project's committed memory (project:<id>).
                 - When a workspace is active, write with its workspace_id so notes stay in the isolated workspace outbox; consolidate when you finish.

@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Text.RegularExpressions;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Infrastructure.Embedding;
@@ -53,7 +54,7 @@ public sealed class CorpusEngineLinesTests
     [Fact]
     public void EngineLine_CodeNotConfigured_IsByteIdenticalToToday() =>
         CorpusEngineLines.EngineLine(CorpusEngineProbe.Code, new CorpusEngineState(null, null, null, null))
-            .ShouldBe("code engine: not configured — run 'ai-raccoon model code set default' to enable semantic code search");
+            .ShouldBe($"code engine: not configured — run '{ToolName.Command} model code set default' to enable semantic code search");
 
     [Fact]
     public void EngineLine_CodeConfigured_IsByteIdenticalToToday() =>
@@ -94,7 +95,7 @@ public sealed class CorpusEngineLinesTests
     public void EngineLine_MemoryRemoteWithoutApiKey_AppendsTheRemedy() =>
         CorpusEngineLines.EngineLine(CorpusEngineProbe.Memory,
                 new CorpusEngineState("openai:text-embedding-3-small", null, EmbeddingEngineSetup.NoApiKeyRemedy, null))
-            .ShouldBe("memory engine: openai:text-embedding-3-small — no API key set; run 'ai-raccoon model embedding set openai <model> --api-key <key>' or embeddings will fail");
+            .ShouldBe($"memory engine: openai:text-embedding-3-small — no API key set; run '{ToolName.Command} model embedding set openai <model> --api-key <key>' or embeddings will fail");
 
     [Fact]
     public void EngineLine_MemoryNotConfigured_NamesTheInstallCommand() =>
@@ -115,9 +116,9 @@ public sealed class CorpusEngineLinesTests
     [Fact]
     public void EmbeddingEngineSetupCommand_IsTheOnlySpelling()
     {
-        EmbeddingEngineSetup.DefaultModelCommand.ShouldBe("ai-raccoon model embedding set local");
+        EmbeddingEngineSetup.DefaultModelCommand.ShouldBe($"{ToolName.Command} model embedding set local");
         EmbeddingEngineSetup.NoApiKeyRemedy.ShouldBe(
-            "no API key set; run 'ai-raccoon model embedding set openai <model> --api-key <key>' or embeddings will fail");
+            $"no API key set; run '{ToolName.Command} model embedding set openai <model> --api-key <key>' or embeddings will fail");
 
         var parse = CliCommandTree.BuildFullRootCommand().Parse(EmbeddingEngineSetup.DefaultModelCommand.Split(' ')[1..]);
         parse.Errors.ShouldBeEmpty(
@@ -135,7 +136,7 @@ public sealed class CorpusEngineLinesTests
         var source = File.ReadAllText(TestData.RepoFile("src/AiRaccoon.Infrastructure/Embedding/EmbeddingService.cs"));
 
         source.ShouldContain("EmbeddingEngineSetup.DefaultModelCommand");
-        source.ShouldNotContain("\"ai-raccoon model embedding set local\"");
+        source.ShouldNotContain($"\"{ToolName.Command} model embedding set local\"");
     }
 
     /// <summary>
@@ -147,7 +148,7 @@ public sealed class CorpusEngineLinesTests
     [Fact]
     public void HowToHealthyBankSample_MatchesTheReportContract()
     {
-        var howTo = File.ReadAllText(TestData.RepoFile("docs/how-to/configure-ai-raccoon-server.md"));
+        var howTo = TestData.ReadDocWithCurrentCommand("docs/how-to/configure-ai-raccoon-server.md");
         var block = Regex.Match(howTo, @"A healthy bank:\n\n```\n(?<block>.*?)\n```", RegexOptions.Singleline)
             .Groups["block"].Value;
         block.ShouldNotBeEmpty("the how-to must show a fenced 'A healthy bank:' sample");
@@ -157,7 +158,7 @@ public sealed class CorpusEngineLinesTests
 
         var expectedPrefixes = new List<string>
         {
-            "ai-raccoon doctor: ",
+            $"{ToolName.Command} doctor: ",
             "user_version: ",
             "application_id: "
         };

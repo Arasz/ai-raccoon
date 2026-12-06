@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
@@ -340,7 +341,7 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.ExportDecisions, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Returns the complete selected snapshot as JSON. An export over 1 MiB is refused with decision-export-too-large; use the 'ai-raccoon decisions export' command for it.")]
+    [CommandDescription("Returns the complete selected snapshot as JSON. An export over 1 MiB is refused with decision-export-too-large; use the '{command} decisions export' command for it.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionExport>>> Export(
         [Description(ProjectIdText)] string projectId,
         [Description("Tasks to export: one of last (newest N tasks), all, or taskIds. The newest task when omitted.")]

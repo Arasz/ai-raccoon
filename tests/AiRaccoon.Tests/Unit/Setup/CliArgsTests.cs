@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.CommandLine;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Setup;
@@ -742,7 +743,7 @@ public class CliArgsTests
         help.ShouldContain("--mcp-entry");
         help.ShouldContain("--format");
         help.ShouldNotContain("--attach");
-        help.ShouldContain("ai-raccoon serve > serve.log 2>&1 &");
+        help.ShouldContain($"{ToolName.Command} serve > serve.log 2>&1 &");
         help.ShouldContain("always HTTP");
     }
 

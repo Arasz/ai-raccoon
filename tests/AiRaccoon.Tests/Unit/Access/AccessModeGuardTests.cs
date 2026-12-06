@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Access;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.Memory;
@@ -121,7 +122,7 @@ public sealed class AccessModeGuardTests
 
         // The "access-denied:" wire prefix is added by the CallToolFilter (ToolRefusalsTests), not the guard itself.
         // F53: the refusal names the remedy so an agent can relay what to run.
-        ex.Message.ShouldBe("delete_entry requires mode full (current rw); run 'ai-raccoon settings access set acme full' to raise this project's mode, or 'ai-raccoon settings access default set full' for all projects");
+        ex.Message.ShouldBe($"delete_entry requires mode full (current rw); run '{ToolName.Command} settings access set acme full' to raise this project's mode, or '{ToolName.Command} settings access default set full' for all projects");
     }
 
     [Fact]

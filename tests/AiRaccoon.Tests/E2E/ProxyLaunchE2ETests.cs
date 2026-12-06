@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -174,7 +175,7 @@ public sealed class ProxyLaunchE2ETests : IAsyncLifetime
             run.Stderr.ShouldContain("no MCP backend at");
             run.Stderr.ShouldContain($"serve exit {ErrorCode.Bank.Corrupted}");
             run.Stderr.ShouldContain("no in-process fallback exists");
-            run.Stderr.ShouldContain("ai-raccoon serve --port");
+            run.Stderr.ShouldContain($"{ToolName.Command} serve --port");
         }
         finally
         {

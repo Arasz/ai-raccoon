@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Projects;
 using AiRaccoon.Core.Sync;
@@ -403,7 +404,7 @@ public partial class SyncService(
                     if (remoteVersion > MemorySchema.CurrentVersion)
                     {
                         throw new UnsupportedSchemaVersionException(
-                            $"remote snapshot schema v{remoteVersion} is newer than this binary supports (v{MemorySchema.CurrentVersion}); update ai-raccoon");
+                            $"remote snapshot schema v{remoteVersion} is newer than this binary supports (v{MemorySchema.CurrentVersion}); update {ToolName.Command}");
                     }
                 }
 

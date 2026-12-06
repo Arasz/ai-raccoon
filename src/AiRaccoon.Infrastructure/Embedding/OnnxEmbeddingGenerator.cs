@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Runtime.InteropServices;
 using AiRaccoon.Core.Embedding;
 using Microsoft.Extensions.AI;
@@ -620,7 +621,7 @@ internal sealed partial class OnnxEmbeddingGenerator : ILocalEmbeddingGenerator
     {
         if (libraryPath.Length == 0)
         {
-            refusalReason = "no provider library configured; run 'ai-raccoon settings model device cuda <path>'";
+            refusalReason = $"no provider library configured; run '{ToolName.Command} settings model device cuda <path>'";
             return null;
         }
 

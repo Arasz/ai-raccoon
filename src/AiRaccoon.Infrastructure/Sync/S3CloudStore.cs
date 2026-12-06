@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Net;
 using AiRaccoon.Core.Sync;
 using AiRaccoon.Infrastructure.Options;
@@ -103,7 +104,7 @@ public sealed partial class S3CloudStore : ICloudStore
         {
             Log.AuthFailed(_logger, ex.Message);
             return new SyncAuthFailedException(
-                "AWS auth failed — run 'aws configure' or 'aws sso login', or verify the keys with 'ai-raccoon settings sync show'.", ex);
+                $"AWS auth failed — run 'aws configure' or 'aws sso login', or verify the keys with '{ToolName.Command} settings sync show'.", ex);
         }
 
         logFailed(_logger, ex.Message);

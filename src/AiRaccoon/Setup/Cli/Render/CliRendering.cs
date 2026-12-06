@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.CommandLine;
 
 namespace AiRaccoon.Setup.Cli.Render;
@@ -102,7 +103,7 @@ internal static class CliRendering
         if (result.CommandPath.Length >= 1 && nonCwdTokens.Length == 1)
         {
             return
-                $"Hint: '*' was expanded by your shell into the files of this directory — quote it to target all projects, e.g.:\n  ai-raccoon {string.Join(' ', result.CommandPath)} '*' {nonCwdTokens[0]}";
+                $"Hint: '*' was expanded by your shell into the files of this directory — quote it to target all projects, e.g.:\n  {ToolName.Command} {string.Join(' ', result.CommandPath)} '*' {nonCwdTokens[0]}";
         }
 
         return "Hint: '*' may have been expanded by your shell into the files of this directory — quote it as '*' to target all projects.";

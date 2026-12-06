@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Encryption;
 using AiRaccoon.Infrastructure.Encryption;
 using AiRaccoon.Infrastructure.Options;
@@ -305,7 +306,7 @@ public sealed class ConfigCommandsOnePasswordTests : IDisposable
         exit.ShouldBe(ErrorCode.Key.WrongKey);
         err.ShouldContain("encryption mismatch");
         err.ShouldContain("1password key");
-        err.ShouldContain("'ai-raccoon encryption 1password'");
+        err.ShouldContain($"'{ToolName.Command} encryption 1password'");
         File.Exists(SidecarPath()).ShouldBeFalse();
         store.Settings.ShouldBeEmpty();
         await using (await bank.OpenBankWithKeyAsync("foreign-pass", TestContext.Current.CancellationToken))

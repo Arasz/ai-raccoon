@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Net;
 using System.Text.Json;
 using AiRaccoon.Core.Ingestion;
@@ -169,7 +170,7 @@ public sealed class WatchEndpointTests : IAsyncLifetime
         var refused = await Should.ThrowAsync<WatchRefusedException>(() => _client.AddAsync(Project, Repo, Ct));
 
         refused.Kind.ShouldBe("watching-disabled");
-        refused.Message.ShouldContain($"ai-raccoon settings watch enable {Project} true");
+        refused.Message.ShouldContain($"{ToolName.Command} settings watch enable {Project} true");
     }
 
     [RetryFact]
@@ -181,7 +182,7 @@ public sealed class WatchEndpointTests : IAsyncLifetime
         var refused = await Should.ThrowAsync<WatchRefusedException>(() => _client.AddAsync(Project, Repo, Ct));
 
         refused.Kind.ShouldBe("path-outside-scope");
-        refused.Message.ShouldContain($"ai-raccoon settings ingest scope add {Project} {Repo}");
+        refused.Message.ShouldContain($"{ToolName.Command} settings ingest scope add {Project} {Repo}");
     }
 
     [RetryFact]
@@ -217,7 +218,7 @@ public sealed class WatchEndpointTests : IAsyncLifetime
         var refused = await Should.ThrowAsync<WatchRefusedException>(() => _client.AddAsync(Project, Repo, Ct));
 
         refused.Kind.ShouldBe("project-not-registered");
-        refused.Message.ShouldContain($"ai-raccoon project id register {Project}");
+        refused.Message.ShouldContain($"{ToolName.Command} project id register {Project}");
         (await _app.Services.GetRequiredService<IWatchRegisteredStore>().ListWatchesAsync(Ct)).ShouldBeEmpty();
     }
 

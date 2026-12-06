@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Watch;
 
 namespace AiRaccoon.Settings;
@@ -29,13 +30,13 @@ internal sealed class WatchRefusedException(string kind, string message, string?
         var project = projectId ?? "<project-id>";
         var fix = refusal.Kind switch
         {
-            "watching-disabled" => $" Fix: ai-raccoon settings watch enable {project} true",
-            "path-outside-scope" => $" Fix: ai-raccoon settings ingest scope add {project} {path ?? "<path>"}",
+            "watching-disabled" => $" Fix: {ToolName.Command} settings watch enable {project} true",
+            "path-outside-scope" => $" Fix: {ToolName.Command} settings ingest scope add {project} {path ?? "<path>"}",
             "path-not-found" => " Fix: pass a path that exists on the server's machine.",
-            "watch-overlap" => $" The watch '{refusal.CoveringPath}' already covers it; see 'ai-raccoon watch status {project}'.",
+            "watch-overlap" => $" The watch '{refusal.CoveringPath}' already covers it; see '{ToolName.Command} watch status {project}'.",
             "project-not-registered" =>
-                $" Fix: look up this repository's id with 'ai-raccoon project id get --name <repo>', or register it with 'ai-raccoon project id register {project}'.",
-            "project-retired" => " Fix: use the id it was folded into; 'ai-raccoon project id check <id>' tells which ids are known.",
+                $" Fix: look up this repository's id with '{ToolName.Command} project id get --name <repo>', or register it with '{ToolName.Command} project id register {project}'.",
+            "project-retired" => $" Fix: use the id it was folded into; '{ToolName.Command} project id check <id>' tells which ids are known.",
             _ => ""
         };
         return new WatchRefusedException(refusal.Kind, $"{refusal.Kind}: {refusal.Message}{fix}", refusal.CoveringPath);

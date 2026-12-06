@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
@@ -115,7 +116,7 @@ public sealed class ObservabilityRunnerTests : IDisposable
         run.Exit.ShouldBe(ErrorCode.Reach.NothingListening);
         run.Stdout.ShouldBeEmpty();
         run.Stderr.ShouldContain($"no server is listening on port {port}");
-        run.Stderr.ShouldContain($"ai-raccoon serve --port {port}");
+        run.Stderr.ShouldContain($"{ToolName.Command} serve --port {port}");
         run.Stderr.ShouldNotContain("   at ");
     }
 
@@ -131,7 +132,7 @@ public sealed class ObservabilityRunnerTests : IDisposable
         run.Exit.ShouldBe(ErrorCode.Port.ForeignListener);
         run.Stdout.ShouldBeEmpty();
         run.Stderr.ShouldContain($"port {port} is in use by another process");
-        run.Stderr.ShouldContain("it is not an ai-raccoon server");
+        run.Stderr.ShouldContain($"it is not an {ToolName.Command} server");
         run.Stderr.ShouldNotContain("   at ");
     }
 

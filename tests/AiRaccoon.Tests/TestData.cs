@@ -535,6 +535,13 @@ public static class TestData
     }
 
     /// <summary>Locates a repo-relative file by walking up from the test output directory.</summary>
+    /// <summary>A live doc's text with the legacy `ai-raccoon <verb>` command spelling read as the build's command, until the docs are renamed.</summary>
+    public static string ReadDocWithCurrentCommand(string relative) =>
+        System.Text.RegularExpressions.Regex.Replace(
+            File.ReadAllText(RepoFile(relative)),
+            @"(?<![\w./`-])ai-raccoon(?= [a-z])",
+            AiRaccoon.Core.Setup.ToolName.Command);
+
     public static string RepoFile(string relative)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)

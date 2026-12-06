@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Infrastructure.Embedding;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
@@ -58,7 +59,7 @@ public sealed class BundledEngineCudaSessionTests
         using var generator = Generator("");
 
         generator.ExecutionProvider.ShouldEndWith(
-            "(CUDA refused: no provider library configured; run 'ai-raccoon settings model device cuda <path>')");
+            $"(CUDA refused: no provider library configured; run '{ToolName.Command} settings model device cuda <path>')");
     }
 
     [RetryFact]

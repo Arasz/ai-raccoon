@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Globalization;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Hosting.Common;
@@ -90,7 +91,7 @@ internal static partial class CliSettingsBackend
         // F38 residual (owner ruling N1, 2026-09-22): the idle default stays intended, so this is
         // disclosure only — the backend survives this command; the line names the port that actually
         // holds it and how to stop it.
-        Log.BackendOutlivesCommand(logger, new Uri(acquired.Result.Url).Port);
+        Log.BackendOutlivesCommand(logger, new Uri(acquired.Result.Url).Port, ToolName.Command);
         return new ServerSettingsStore(CreateClient(acquired.Result.Url), token, RequestDeadline);
     }
 
@@ -103,7 +104,7 @@ internal static partial class CliSettingsBackend
     internal static partial class Log
     {
         [LoggerMessage(EventId = 687, Level = LogLevel.Information,
-            Message = "ai-raccoon: the backend on port {Port} keeps running after this command exits, under its own idle timeout — stop it with ai-raccoon serve --restart --port {Port}")]
-        public static partial void BackendOutlivesCommand(ILogger logger, int port);
+            Message = "ai-raccoon: the backend on port {Port} keeps running after this command exits, under its own idle timeout — stop it with {Command} serve --restart --port {Port}")]
+        public static partial void BackendOutlivesCommand(ILogger logger, int port, string command);
     }
 }

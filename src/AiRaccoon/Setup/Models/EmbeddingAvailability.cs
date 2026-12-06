@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Infrastructure.Embedding;
 
 namespace AiRaccoon.Setup.Models;
@@ -20,21 +21,21 @@ public sealed partial class EmbeddingAvailability(ILogger<EmbeddingAvailability>
             var result = await bundledModel.EnsureAsync(cts.Token);
             if (!result.AllPresent)
             {
-                Log.BundledEmbedingModuleUnavailable(logger, string.Join("; ", result.Errors));
+                Log.BundledEmbedingModuleUnavailable(logger, string.Join("; ", result.Errors), ToolName.Command);
             }
         }
         catch (Exception ex)
         {
-            Log.BundledEmbedingModuleCheckFailed(logger, ex);
+            Log.BundledEmbedingModuleCheckFailed(logger, ex, ToolName.Command);
         }
     }
 
     public static partial class Log
     {
-        [LoggerMessage(EventId = 40, Level = LogLevel.Warning, Message = "Bundled embedding model unavailable ({Errors}); run 'ai-raccoon model embedding set local' to restore it")]
-        public static partial void BundledEmbedingModuleUnavailable(ILogger logger, string errors);
+        [LoggerMessage(EventId = 40, Level = LogLevel.Warning, Message = "Bundled embedding model unavailable ({Errors}); run '{Command} model embedding set local' to restore it")]
+        public static partial void BundledEmbedingModuleUnavailable(ILogger logger, string errors, string command);
 
-        [LoggerMessage(EventId = 41, Level = LogLevel.Error, Message = "Bundled embedding model check failed; run 'ai-raccoon model embedding set local' to restore it")]
-        public static partial void BundledEmbedingModuleCheckFailed(ILogger logger, Exception exception);
+        [LoggerMessage(EventId = 41, Level = LogLevel.Error, Message = "Bundled embedding model check failed; run '{Command} model embedding set local' to restore it")]
+        public static partial void BundledEmbedingModuleCheckFailed(ILogger logger, Exception exception, string command);
     }
 }

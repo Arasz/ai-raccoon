@@ -10,7 +10,6 @@
         <PackageType>McpServer</PackageType>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageId>ai-raccoon</PackageId>
-        <ToolCommandName>ai-raccoon</ToolCommandName>
         <PackageTags>ai mcp mcp-server model-context-protocol agent agents agent-memory memory knowledge knowledge-base server dotnet-tool global-tool tool cli sqlite vector vector-search embeddings semantic-search hybrid-search search retrieval rag llm stdio http dotnet</PackageTags>
         <PackageReleaseNotes>https://github.com/Arasz/ai-raccoon/releases</PackageReleaseNotes>
         <Authors>Rafał Araszkiewicz</Authors>
@@ -21,6 +20,10 @@
         <RepositoryType>git</RepositoryType>
         <Description>An MCP server that gives AI agents persistent, project-scoped memory: a memory bank over sqlite-memory with hybrid vector+BM25 search, workspace sandboxes, a shared promotion tier, and optional S3/Azure sync.</Description>
     </PropertyGroup>
+
+    <ItemGroup>
+        <AssemblyMetadata Include="ToolCommandName" Value="$(ToolCommandName)"/>
+    </ItemGroup>
 
     <ItemGroup>
         <None Include="..\..\README.md" Pack="true" PackagePath="/"/>

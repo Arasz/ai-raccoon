@@ -19,7 +19,7 @@ public static class SearchWarnings
     public const string EngineNotConfiguredPrefix = "memory engine not configured";
 
     /// <inheritdoc cref="EngineNotConfiguredPrefix" />
-    public const string EngineNotConfigured =
+    public static readonly string EngineNotConfigured =
         $"{EngineNotConfiguredPrefix} — the memory section is FTS5-only; run '{EmbeddingEngineSetup.DefaultModelCommand}' to activate the bundled memory embedding model";
 
     /// <summary>

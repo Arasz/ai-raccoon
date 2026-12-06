@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Observability;
 using AiRaccoon.Setup.Logging;
 using System.Diagnostics;
@@ -127,8 +128,8 @@ internal static partial class ToolRefusals
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> RefusalRemedies = new Dictionary<string, string>
     {
-        ["path-outside-scope"] = " Run 'ai-raccoon settings ingest scope add <projectId|*> <path>' to allow it.",
-        ["watching-disabled"] = " Run 'ai-raccoon settings watch enable <projectId|*> true' to enable it."
+        ["path-outside-scope"] = $" Run '{ToolName.Command} settings ingest scope add <projectId|*> <path>' to allow it.",
+        ["watching-disabled"] = $" Run '{ToolName.Command} settings watch enable <projectId|*> true' to enable it."
     };
 
     /// <summary>Expected refusals remain visible at Warning without being logged as errors.</summary>

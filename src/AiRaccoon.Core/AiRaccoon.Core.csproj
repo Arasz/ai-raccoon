@@ -15,6 +15,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <AssemblyMetadata Include="ToolCommandName" Value="$(ToolCommandName)"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <InternalsVisibleTo Include="AiRaccoon.Tests"/>
     </ItemGroup>
 
