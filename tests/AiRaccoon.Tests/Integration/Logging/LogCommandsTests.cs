@@ -70,6 +70,7 @@ public sealed class LogCommandsTests : IDisposable
             _factory,
             NullKeyProvider.Resolver(_options),
             new LogRetentionService(_time),
+            new SecretValuesReader(),
             NullLogger<LogCommands>.Instance);
 
     private Task<(int Exit, string Out, string Err)> Run(params string[] args) => CliRun.RunAsync(args, TestData.CreateConfigCommands(new FakeConfigStore(), logs: CreateCommands()));
@@ -793,7 +794,7 @@ public sealed class LogCommandsTests : IDisposable
             .ShouldBe(["end-to-end-winner"]);
         JsonSerializer.Deserialize<string[]>(entries.Single(entry => entry.Message == "scalar-guid-entry").ProjectId!)
             .ShouldBe(["0199a1b2-0000-7000-8000-0000000000c1"]);
-        var store = new SqliteLogStore(_factory, stamp, _time);
+        var store = new SqliteLogStore(_factory, stamp, _time, new SecretValuesReader());
         (await store.SaveBatchAsync(entries, ct)).Committed.ShouldBe(4);
 
         var (commaExit, commaOut, commaErr) = await Run("logs", "dump", "--project-id", "a,b");

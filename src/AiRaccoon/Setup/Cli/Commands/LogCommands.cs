@@ -17,6 +17,7 @@ public sealed partial class LogCommands(
     ISqliteConnectionFactory bankConnectionFactory,
     IEncryptionKeyResolver keyResolver,
     LogRetentionService retention,
+    SecretValuesReader secretValuesReader,
     ILogger<LogCommands> logger)
 {
     /// <summary>The stored version the log tables arrive at; below it, `dump` names the remedy.</summary>
@@ -69,7 +70,6 @@ public sealed partial class LogCommands(
     private const string SelectSnapshotsSql =
         "SELECT id AS Id, captured_at AS CapturedAt, body AS Body FROM log_settings_snapshots WHERE id IN @ids ORDER BY id";
 
-    private const string SelectSettingsSql = "SELECT key AS Key, value AS Value FROM settings ORDER BY key";
     private const string AppName = "ai-raccoon";
     private const string CommandName = "logs dump";
 
@@ -223,7 +223,7 @@ public sealed partial class LogCommands(
         return builder.ToString();
     }
 
-    private static async Task<int> DumpAsync(SqliteConnection connection, string bankPath, DumpRequest request,
+    private async Task<int> DumpAsync(SqliteConnection connection, string bankPath, DumpRequest request,
         StandardStreams streams, CancellationToken cancellationToken)
     {
         if (await IsBelowTheLogSinkVersionAsync(connection, cancellationToken))
@@ -242,7 +242,7 @@ public sealed partial class LogCommands(
         var entries = (await connection.QueryAsync<LogRow>(new CommandDefinition(
             entrySql, entryParameters, cancellationToken: cancellationToken))).ToList();
 
-        var secrets = await ReadSecretValuesAsync(connection, cancellationToken);
+        var secrets = await secretValuesReader.ReadAsync(connection, cancellationToken);
         await streams.WriteOutputLineAsync($"ai-raccoon {CommandName}: {bankPath}");
         if (entries.Count == 0)
         {
@@ -357,25 +357,6 @@ public sealed partial class LogCommands(
             .ToDictionary(static group => group.Key,
                 static group => new TraceMetrics([.. group], group.First().Total - group.Count()),
                 StringComparer.Ordinal);
-    }
-
-    /// <summary>
-    ///     The values to scrub out of free text, from <see cref="SecretSettingsKeys" /> — the one list
-    ///     <c>doctor</c> reads too, so neither keeps its own. Longest first, so a shorter value cannot
-    ///     cut a longer one in half.
-    /// </summary>
-    private static async Task<IReadOnlyList<string>> ReadSecretValuesAsync(SqliteConnection connection,
-        CancellationToken cancellationToken)
-    {
-        if (!await TableExistsAsync(connection, "settings", cancellationToken))
-        {
-            return [];
-        }
-
-        var settings = await connection.QueryAsync<SettingRow>(new CommandDefinition(
-            SelectSettingsSql, cancellationToken: cancellationToken));
-
-        return settings.Select(static row => new SettingEntry(row.Key, row.Value)).GetSecrets();
     }
 
     /// <summary>
@@ -671,7 +652,6 @@ public sealed partial class LogCommands(
         public string Body { get; init; } = "";
     }
 
-    private sealed record SettingRow(string Key, string Value);
 
     internal readonly record struct DumpStatement(string Sql, DynamicParameters Parameters);
     private readonly record struct TimedError(DateTimeOffset? Instant, string? Error);

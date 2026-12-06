@@ -15,6 +15,7 @@ using AiRaccoon.Core.Projects;
 using AiRaccoon.Core.SearchQuality;
 using AiRaccoon.Core.Watch;
 using AiRaccoon.Hosting.Proxy;
+using AiRaccoon.Infrastructure.Observability;
 using AiRaccoon.Infrastructure.Chunking;
 using AiRaccoon.Infrastructure.Decisions;
 using AiRaccoon.Infrastructure.Degradation;
@@ -267,6 +268,7 @@ internal static partial class AppRegistrations
         {
             services.AddSingleton<ILogBuffer>(_ => new LogBuffer(LogConfigKeys.DefaultBufferCapacity));
             services.AddSingleton<LogLevelFloor>();
+            services.AddSingleton<SecretValuesReader>();
             services.AddRequiredSingleton<ILogStore, SqliteLogStore>();
             services.AddHostedService<LogFlusher>();
         }

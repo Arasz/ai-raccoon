@@ -1,5 +1,6 @@
 using AiRaccoon.Decisions.Client;
 using AiRaccoon.Hosting.Node;
+using AiRaccoon.Infrastructure.Observability;
 using AiRaccoon.Infrastructure.Encryption;
 using AiRaccoon.Infrastructure.Logging;
 using AiRaccoon.Infrastructure.Sqlite;
@@ -37,6 +38,7 @@ public static class CommandsRegistration
             // `logs prune` is a CLI writer (ADR-0075 amendment, ADR-0156): it calls the same
             // LogRetentionService the server's reaper calls, so the retention rule has one definition.
             serviceCollection.AddSingleton(sp => new LogRetentionService(sp.GetRequiredService<TimeProvider>()));
+            serviceCollection.AddSingleton<SecretValuesReader>();
             serviceCollection.AddSingleton<LogCommands>();
             serviceCollection.AddSingleton<ProjectIdCommands>();
             serviceCollection.AddSingleton(sp => new EncryptionCommands(

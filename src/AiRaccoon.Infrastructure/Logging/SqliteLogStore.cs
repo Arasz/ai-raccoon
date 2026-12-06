@@ -17,7 +17,8 @@ namespace AiRaccoon.Infrastructure.Logging;
 public sealed class SqliteLogStore(
     ISqliteConnectionFactory factory,
     IBuildStamp buildStamp,
-    TimeProvider timeProvider) : ILogStore
+    TimeProvider timeProvider,
+    SecretValuesReader secretValuesReader) : ILogStore
 {
     /// <summary>Rows per multi-row INSERT; 12 bound parameters per row keeps a statement far below SQLITE_MAX_VARIABLE_NUMBER.</summary>
     internal const int RowsPerChunk = 500;
@@ -144,8 +145,8 @@ public sealed class SqliteLogStore(
 
     private async Task<IReadOnlyList<string>> ReadSecretValuesAsync(CancellationToken cancellationToken)
     {
-        var settings = await ReadSettingsAsync(cancellationToken);
-        return settings.Select(row => new SettingEntry(row.Key, row.Value)).GetSecrets();
+        await using var connection = await factory.OpenBankAsync(cancellationToken);
+        return await secretValuesReader.ReadAsync(connection, cancellationToken);
     }
 
     /// <summary>

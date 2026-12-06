@@ -3,6 +3,7 @@ using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Observability;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Logging;
+using AiRaccoon.Infrastructure.Observability;
 using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Sync;
 using Dapper;
@@ -37,7 +38,8 @@ public sealed class SqliteLogStoreTests : IDisposable
     public void Dispose() => TestData.DeleteTempRoot(_dataRoot);
 
     private SqliteLogStore NewStore() =>
-        new(_factory, new AssemblyBuildStamp(typeof(SqliteLogStore).Assembly), new FakeTimeProvider(FixedNow));
+        new(_factory, new AssemblyBuildStamp(typeof(SqliteLogStore).Assembly), new FakeTimeProvider(FixedNow),
+            new SecretValuesReader());
 
     private async Task SetSettingAsync(string key, string value, CancellationToken cancellationToken)
     {
