@@ -2,8 +2,7 @@ namespace AiRaccoon.Setup.Logging;
 
 /// <summary>
 ///     The quiet-mode file log's level: <c>--log-level</c>, then <c>AIRACCOON_LOG_LEVEL</c>, then
-///     <see cref="Default" /> (ADR-0156, amendment of 2026-12-05). One pure function, because the
-///     two sources and their precedence are one rule.
+///     <see cref="Default" />. The two sources have one precedence rule.
 /// </summary>
 /// <remarks>
 ///     Neither source is the settings table, and neither can be: <see cref="PreHostLogging" /> runs

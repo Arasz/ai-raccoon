@@ -15,21 +15,23 @@ public static partial class StructuralNoiseFeatures
 {
     public const int FeatureCount = 30;
 
-    private static readonly HashSet<string> Pronouns = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> Pronouns =
+    [
+        with(StringComparer.Ordinal),
         "i", "we", "you", "my", "our", "your", "me", "us", "i'm", "we're",
         "you're", "i've", "we've", "mine", "yours", "ours"
-    };
+    ];
 
-    private static readonly HashSet<string> Stopwords = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> Stopwords =
+    [
+        with(StringComparer.Ordinal),
         "the", "a", "an", "is", "are", "was", "were", "be", "been", "to",
         "of", "and", "or", "but", "in", "on", "for", "with", "that",
         "this", "it", "as", "at", "by", "from", "not", "no", "so", "if",
         "then", "than", "because", "which", "what", "when", "how", "why",
         "do", "does", "did", "has", "have", "had", "can", "could",
         "should", "would", "will", "there", "their", "they", "its"
-    };
+    ];
 
     [GeneratedRegex(@"\x1b\[[0-9;]*[A-Za-z]")]
     private static partial Regex AnsiRegex();
@@ -67,27 +69,36 @@ public static partial class StructuralNoiseFeatures
     ///     path_token_ratio, ansi_density, ts_density, hexrun_density, url_density,
     ///     pronoun_ratio, stopword_ratio, sentence_end_ratio, char_entropy, mean_words_per_line.
     /// </summary>
-    public static double[] Extract(string text)
+    internal static double[] ExtractTextFeatures(string text)
     {
-        var f = new double[FeatureCount];
-        var n = text.Length;
-        if (n == 0)
+        var features = new double[FeatureCount];
+        if (text.Length == 0)
         {
-            return f;
+            return features;
         }
 
         var lines = text.Split('\n');
-        var nl = lines.Length;
+        var lineCount = lines.Length;
+        ExtractLineFeatures(lines, features);
 
-        // Line/text lengths are counted in Unicode codepoints, not UTF-16 code units, to match
-        // Python's len() (the reference implementation, gen2/features.py) exactly — a lone
-        // astral-plane character (e.g. an emoji seen in real proc_notif output) is one Python
-        // character but two C# chars.
-        var lineLens = new int[nl];
+        var characterProbability = ExtractCharacterFeatures(text, features, out var charCounts);
+        var tokenCount = ExtractTokenFeatures(text, features);
+        ExtractPathFeatures(text, features);
+        ExtractPatternFeatures(text, lineCount, features);
+        ExtractSentenceFeatures(text, tokenCount, lineCount, features);
+        ExtractEntropyFeature(charCounts, characterProbability, features);
+
+        return features;
+    }
+
+    private static void ExtractLineFeatures(string[] lines, double[] features)
+    {
+        var lineCount = lines.Length;
+        var lineLens = new int[lineCount];
         double sumLen = 0, maxLen = 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         int indented = 0, dupCount = 0, sep = 0, kv = 0, sf = 0;
-        for (var li = 0; li < nl; li++)
+        for (var li = 0; li < lineCount; li++)
         {
             var line = lines[li];
             var len = CodepointCount(line);
@@ -124,7 +135,7 @@ public static partial class StructuralNoiseFeatures
             }
         }
 
-        var meanLen = sumLen / nl;
+        var meanLen = sumLen / lineCount;
         double varSum = 0;
         foreach (var len in lineLens)
         {
@@ -132,13 +143,25 @@ public static partial class StructuralNoiseFeatures
             varSum += d * d;
         }
 
-        var cv = meanLen > 0 ? Math.Sqrt(varSum / nl) / meanLen : 0;
+        var cv = meanLen > 0 ? Math.Sqrt(varSum / lineCount) / meanLen : 0;
+        features[1] = Math.Log(1 + lineCount);
+        features[2] = meanLen;
+        features[3] = cv;
+        features[4] = Math.Log(1 + maxLen);
+        features[5] = (double)indented / lineCount;
+        features[6] = (double)dupCount / lineCount;
+        features[7] = (double)sep / lineCount;
+        features[8] = (double)kv / lineCount;
+        features[9] = (double)sf / lineCount;
+    }
 
-        int codepointN = 0, punct = 0, digits = 0, upper = 0, space = 0, brack = 0, slash = 0;
-        var charCounts = new Dictionary<int, int>();
+    private static int ExtractCharacterFeatures(string text, double[] features, out Dictionary<int, int> charCounts)
+    {
+        int runeCount = 0, punctuationCount = 0, digits = 0, upper = 0, space = 0, brack = 0, slash = 0;
+        charCounts = [];
         foreach (var rune in text.EnumerateRunes())
         {
-            codepointN++;
+            runeCount++;
             if (Rune.IsWhiteSpace(rune))
             {
                 space++;
@@ -149,14 +172,15 @@ public static partial class StructuralNoiseFeatures
             }
             else if (!Rune.IsLetterOrDigit(rune))
             {
-                punct++;
-                if (rune.Value is '{' or '}' or '[' or ']' or '(' or ')' or '<' or '>')
+                punctuationCount++;
+                switch (rune.Value)
                 {
-                    brack++;
-                }
-                else if (rune.Value is '/' or '\\')
-                {
-                    slash++;
+                    case '{' or '}' or '[' or ']' or '(' or ')' or '<' or '>':
+                        brack++;
+                        break;
+                    case '/' or '\\':
+                        slash++;
+                        break;
                 }
             }
 
@@ -168,6 +192,18 @@ public static partial class StructuralNoiseFeatures
             charCounts[rune.Value] = charCounts.TryGetValue(rune.Value, out var c) ? c + 1 : 1;
         }
 
+        features[0] = Math.Log(1 + runeCount);
+        features[10] = (double)punctuationCount / runeCount;
+        features[11] = (double)digits / runeCount;
+        features[12] = (double)upper / runeCount;
+        features[13] = (double)space / runeCount;
+        features[14] = (double)brack / runeCount;
+        features[15] = (double)slash / runeCount;
+        return runeCount;
+    }
+
+    private static int ExtractTokenFeatures(string text, double[] f)
+    {
         // .NET regex matches \S per UTF-16 code unit, so a lone astral-plane character (e.g. an
         // emoji seen in real proc_notif output) yields two adjacent 1-char matches — Python's re
         // (codepoint-based) yields one. MergeSurrogatePairMatches folds those back into a single
@@ -186,21 +222,25 @@ public static partial class StructuralNoiseFeatures
             var allAlpha = true;
             foreach (var ch in token)
             {
-                if (!char.IsLetter(ch))
+                if (char.IsLetter(ch))
                 {
-                    allAlpha = false;
-                    break;
+                    continue;
                 }
+
+                allAlpha = false;
+                break;
             }
 
             var asciiLowerWord = true;
             foreach (var ch in lower)
             {
-                if (ch is < 'a' or > 'z')
+                if (ch is >= 'a' and <= 'z')
                 {
-                    asciiLowerWord = false;
-                    break;
+                    continue;
                 }
+
+                asciiLowerWord = false;
+                break;
             }
 
             if (asciiLowerWord)
@@ -224,23 +264,42 @@ public static partial class StructuralNoiseFeatures
             }
         }
 
+        f[16] = (double)uniqueTokens.Count / nt;
+        f[17] = tokenLenSum / nt;
+        f[18] = (double)wordTokens / nt;
+        f[19] = (double)dirtyTokens / nt;
+        f[25] = (double)pronounTokens / nt;
+        f[26] = (double)stopwordTokens / nt;
+        return nt;
+    }
+
+    private static void ExtractPathFeatures(string text, double[] f)
+    {
         var whitespaceTokens = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var pathTokens = 0;
-        foreach (var w in whitespaceTokens)
+        foreach (var token in whitespaceTokens)
         {
-            if (PathTokenRegex().IsMatch(w))
+            if (PathTokenRegex().IsMatch(token))
             {
                 pathTokens++;
             }
         }
 
-        var ansiDensity = (double)AnsiRegex().Count(text) / nl;
-        var tsDensity = (double)TimestampRegex().Count(text) / nl;
-        var hexDensity = (double)HexRunRegex().Count(text) / nl;
-        var urlDensity = (double)UrlRegex().Count(text) / nl;
+        f[20] = (double)pathTokens / Math.Max(whitespaceTokens.Length, 1);
+    }
 
+    private static void ExtractPatternFeatures(string text, int nl, double[] f)
+    {
+        f[21] = (double)AnsiRegex().Count(text) / nl;
+        f[22] = (double)TimestampRegex().Count(text) / nl;
+        f[23] = (double)HexRunRegex().Count(text) / nl;
+        f[24] = (double)UrlRegex().Count(text) / nl;
+    }
+
+    private static void ExtractSentenceFeatures(string text, int nt, int nl, double[] f)
+    {
         double sentenceEnds = 0;
-        for (var i = 0; i + 1 < n; i++)
+        for (var i = 0; i + 1 < text.Length; i++)
         {
             if (text[i] is '.' or '?' or '!' && text[i + 1] is ' ' or '\n')
             {
@@ -248,6 +307,12 @@ public static partial class StructuralNoiseFeatures
             }
         }
 
+        f[27] = sentenceEnds / nt;
+        f[29] = (double)nt / nl;
+    }
+
+    private static void ExtractEntropyFeature(Dictionary<int, int> charCounts, int codepointN, double[] f)
+    {
         double entropy = 0;
         foreach (var count in charCounts.Values)
         {
@@ -255,37 +320,7 @@ public static partial class StructuralNoiseFeatures
             entropy -= p * Math.Log2(p);
         }
 
-        f[0] = Math.Log(1 + codepointN);
-        f[1] = Math.Log(1 + nl);
-        f[2] = meanLen;
-        f[3] = cv;
-        f[4] = Math.Log(1 + maxLen);
-        f[5] = (double)indented / nl;
-        f[6] = (double)dupCount / nl;
-        f[7] = (double)sep / nl;
-        f[8] = (double)kv / nl;
-        f[9] = (double)sf / nl;
-        f[10] = (double)punct / codepointN;
-        f[11] = (double)digits / codepointN;
-        f[12] = (double)upper / codepointN;
-        f[13] = (double)space / codepointN;
-        f[14] = (double)brack / codepointN;
-        f[15] = (double)slash / codepointN;
-        f[16] = (double)uniqueTokens.Count / nt;
-        f[17] = tokenLenSum / nt;
-        f[18] = (double)wordTokens / nt;
-        f[19] = (double)dirtyTokens / nt;
-        f[20] = (double)pathTokens / Math.Max(whitespaceTokens.Length, 1);
-        f[21] = ansiDensity;
-        f[22] = tsDensity;
-        f[23] = hexDensity;
-        f[24] = urlDensity;
-        f[25] = (double)pronounTokens / nt;
-        f[26] = (double)stopwordTokens / nt;
-        f[27] = sentenceEnds / nt;
         f[28] = entropy;
-        f[29] = (double)nt / nl;
-        return f;
     }
 
     /// <summary>

@@ -227,7 +227,7 @@ public sealed class ModelMigrationCrashRecoveryE2ETests : IAsyncLifetime
         var caughtMidDrain = await TryWaitUntilAsync(async () =>
         {
             var embedded = await CountByStateAsync("embedded");
-            if (embedded <= 0 || embedded >= MidDrainRowCount)
+            if (embedded is <= 0 or >= MidDrainRowCount)
             {
                 return false;
             }

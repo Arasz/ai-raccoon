@@ -58,9 +58,26 @@ public sealed class ToolTelemetryBankFoldTests : IDisposable
         counters.ShouldAllBe(row => (string?)row.Tags["project_id"] == Loser);
     }
 
+    [Fact]
+    public async Task MultiProjectCall_FoldsEachMemberForTheBank()
+    {
+        var recorder = new RecordingRecorder();
+        const string xGuid = "{0x0199a1b2,0x0000,0x7000,{0x80,0x00,0x00,0x00,0x00,0x00,0x00,0xc1}}";
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["projectIds"] = JsonSerializer.SerializeToElement(new object?[] { xGuid, Loser, "unmapped,raw,id", 42 })
+        };
+
+        await ToolTelemetry.RecordAsync(new ToolCallMetrics(SharedTraceContext.Current), "trigger_memory_sharing",
+            arguments, _ => ValueTask.FromResult(new CallToolResult()), CancellationToken.None, recorder);
+
+        recorder.Recorded.ShouldHaveSingleItem().ProjectId.ShouldBe($"0199a1b2-0000-7000-8000-0000000000c1,{Winner},unmapped,raw,id");
+    }
+
     [Theory]
-    [InlineData("{0199A1B2-0000-7000-8000-0000000000C1}", "0199a1b2-0000-7000-8000-0000000000c1")]
+    [InlineData("{0x0199a1b2,0x0000,0x7000,{0x80,0x00,0x00,0x00,0x00,0x00,0x00,0xc1}}", "0199a1b2-0000-7000-8000-0000000000c1")]
     [InlineData("unmapped-raw-id", "unmapped-raw-id")]
+    [InlineData("unmapped,raw,id", "unmapped,raw,id")]
     public async Task BankMeasurement_CanonicalizesGuidAndPreservesUnknownRawText(string input, string expected)
     {
         var recorder = new RecordingRecorder();

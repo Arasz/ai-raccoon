@@ -51,7 +51,7 @@ public sealed class EmbeddingManifestValidator : IEmbeddingManifestValidator
             errors.Add($"chunkTokens: must be positive and fit the context window minus its special tokens, got {chunkTokens}");
         }
 
-        if (manifest.RelevanceFloor is { } floor && (floor <= 0 || floor >= 1 || double.IsNaN(floor)))
+        if (manifest.RelevanceFloor is { } floor && floor is <= 0 or >= 1 or Double.NaN)
         {
             errors.Add($"relevanceFloor: must be a cosine between 0 and 1 (exclusive), got {floor}");
         }

@@ -67,7 +67,7 @@ public sealed class MemoryVecTablesSpecTests
 
         foreach (var spec in MemoryVecTables.All)
         {
-            (await TriggerSqlAsync(connection, spec.UpdateTrigger)).ShouldContain("INSERT INTO " + spec.Table);
+            (await TriggerSqlAsync(connection, spec.UpdateTrigger)).ShouldContain($"INSERT INTO {spec.Table}");
         }
     }
 
@@ -77,8 +77,7 @@ public sealed class MemoryVecTablesSpecTests
         await using var connection = await OpenCurrentBankAsync();
         var spec = MemoryVecTables.All[0];
         await connection.ExecuteAsync(new CommandDefinition(
-            $"DROP TABLE {spec.Table}; {MemorySchema.VecTableDdl(spec.Table, 384)};" +
-            $"DROP TRIGGER {spec.UpdateTrigger}; CREATE TRIGGER {spec.UpdateTrigger} AFTER UPDATE OF embed_state ON entries BEGIN SELECT 1; END;",
+            $"DROP TABLE {spec.Table}; {MemorySchema.VecTableDdl(spec.Table, 384)};DROP TRIGGER {spec.UpdateTrigger}; CREATE TRIGGER {spec.UpdateTrigger} AFTER UPDATE OF embed_state ON entries BEGIN SELECT 1; END;",
             cancellationToken: Ct));
 
         await MemorySchema.EnsureAsync(connection, Ct);

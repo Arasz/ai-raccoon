@@ -10,7 +10,7 @@ namespace AiRaccoon.Observability;
 
 /// <summary>
 ///     The one place a tool call is timed, traced and counted: a CallToolFilter registered inside
-///     <see cref="ToolRefusals" /> so it still sees the raw exception (docs/work/2026-08-09-otlp-fix-plan.md D1).
+///     <see cref="ToolRefusals" /> so it can observe the original exception.
 /// </summary>
 internal static class ToolTelemetry
 {
@@ -54,14 +54,13 @@ internal static class ToolTelemetry
             var requestContext = request.Services?.GetService<IHttpContextAccessor>()?.HttpContext;
             return metrics is null
                 ? await next(request, cancellationToken)
-                : await RecordAsync(metrics, request.Params.Name, request.Params.Arguments,
-                    token => next(request, token), cancellationToken, recorder, timeProvider, requestContext);
+                : await RecordAsync(metrics, request.Params.Name, request.Params.Arguments, token => next(request, token), cancellationToken, recorder, timeProvider, requestContext);
         };
 
     /// <summary>
     ///     Times one invocation and records it once it has returned — success only after the result
     ///     exists, so a failure while producing it counts as an error. <paramref name="recorder" /> is
-    ///     the WP8 tool-level measurement hook — best-effort, so a null recorder just skips it.
+    ///     optional; when it is absent, no tool-level measurement is recorded.
     /// </summary>
     internal static async ValueTask<CallToolResult> RecordAsync(ToolCallMetrics metrics, string toolName,
         IDictionary<string, JsonElement>? arguments,
@@ -69,9 +68,13 @@ internal static class ToolTelemetry
         IMeasurementRecorder? recorder = null, TimeProvider? timeProvider = null, HttpContext? requestContext = null)
     {
         var project = ProjectFor(toolName, arguments);
-        var bankProjectId = ProjectIdAliasMap.Default.Fold(project.SpanId);
+        var aliasMap = ProjectIdAliasMap.Default;
+        var bankProjectIds = project.MetricId == MultiProjectId
+            ? FoldEach(arguments, ProjectIdsArgument, aliasMap)
+            : [aliasMap.Fold(project.SpanId)];
+        var bankProjectId = string.Join(',', bankProjectIds);
         using var activity = new ToolExecutionActivity(metrics, toolName, project.SpanId, project.MetricId, recorder,
-            timeProvider, bankProjectId, requestContext);
+            timeProvider, bankProjectId, requestContext, bankProjectIds);
         try
         {
             var result = await next(cancellationToken);
@@ -94,7 +97,7 @@ internal static class ToolTelemetry
     /// <summary>
     ///     A refusal is what <see cref="ToolRefusals" /> already calls one — no second list of what
     ///     counts — plus a live-connection cancellation, which <c>ToolRefusals</c> answers the same
-    ///     way: caller-triggered and cheap to emit in bulk, so the counter stays bounded (WP9).
+    ///     way, so the counter stays bounded.
     ///     <see cref="ToolRefusals.PrefixFor" /> itself stays exact-type.
     /// </summary>
     private static bool Refused(Exception exception) => ToolRefusals.PrefixFor(exception) is not null || exception is McpException || exception is OperationCanceledException;
@@ -103,6 +106,14 @@ internal static class ToolTelemetry
         arguments?.TryGetValue(name, out var value) == true && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+
+    /// <summary>Folds each original project id before the multi-project bank value is joined.</summary>
+    private static string[] FoldEach(IDictionary<string, JsonElement>? arguments, string name, ProjectIdAliasMap map) =>
+        arguments?.TryGetValue(name, out var value) == true && value.ValueKind == JsonValueKind.Array
+            ? value.EnumerateArray()
+                .Where(static element => element.ValueKind == JsonValueKind.String)
+                .Select(element => map.Fold(element.GetString()!)).ToArray()
+            : [];
 
     private static string JoinedText(IDictionary<string, JsonElement>? arguments, string name) =>
         arguments?.TryGetValue(name, out var value) == true && value.ValueKind == JsonValueKind.Array

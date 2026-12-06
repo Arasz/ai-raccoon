@@ -100,7 +100,7 @@ internal static class MemorySchema
     ///     <see cref="MigrateToV20Async" /> (the entry kind, denormalised onto the row),
     ///     <see cref="MigrateToV21Async" /> (ADR-0141, the kind is a second vec0 partition key),
     ///     <see cref="MigrateToV24Async" /> (ADR-0148, the guard triggers),
-    ///     <see cref="MigrateToV25Async" /> (ADR-0156, the log sink and `metrics.trace_id`); v23 (the decision tables) has no step of its own, because the digest-gated Ddl creates them. Not every schema change needs a ladder
+    ///     <see cref="MigrateToV25Async" /> (the log sink and `metrics.trace_id`); v23 (the decision tables) has no step of its own, because the digest-gated Ddl creates them. Not every schema change needs a ladder
     ///     step: a trigger body replacement that is safely re-runnable on every open belongs in the
     ///     unconditional <see cref="Ddl" /> instead (ADR-0023 amendment) — the ladder is for changes
     ///     that need guarded, one-time work.
@@ -201,7 +201,7 @@ internal static class MemorySchema
         "CREATE INDEX IF NOT EXISTS idx_metrics_trace_id ON metrics(trace_id);";
 
     /// <summary>
-    ///     The log sink's three tables (ADR-0156), declared once: the digest-gated <see cref="Ddl" />
+    ///     The log sink's three tables, declared once: the digest-gated <see cref="Ddl" />
     ///     block interpolates it, and the v25 ladder step executes it for a bank the digest gate
     ///     cannot repair — one definition, two call sites, never a copy, so a migrated bank and a
     ///     fresh one end up with the same <c>sqlite_master</c> text.
@@ -897,7 +897,7 @@ internal static class MemorySchema
                 new CommandDefinition(
                     "CREATE INDEX IF NOT EXISTS idx_entries_source_id ON entries(source_id)",
                     cancellationToken: cancellationToken));
-            // ADR-0156 (e): the join index on the column the Ddl just declared. It cannot live in the
+            // The join index on the column the Ddl just declared. It cannot live in the
             // Ddl string: a pre-v25 bank still lacks metrics.trace_id when the Ddl executes, so an
             // index naming it there would fail every real upgrade. The v25 rung creates it after its
             // own ALTER, the same two-call-site shape as idx_entries_source_id above.
@@ -1587,7 +1587,7 @@ internal static class MemorySchema
     }
 
     /// <summary>
-    ///     v24→v25 (ADR-0156): the log sink's three tables, and <c>metrics.trace_id</c> as its own
+    ///     v24→v25: the log sink's three tables, and <c>metrics.trace_id</c> as its own
     ///     column rather than a <c>tags</c> key. The tables are <see cref="LogSinkTableDdl" /> — the
     ///     same text the <see cref="Ddl" /> block interpolates — and the column is an appended
     ///     <c>ALTER TABLE</c>, which is why it is declared last in the metrics CREATE text: the two
@@ -1624,7 +1624,7 @@ internal static class MemorySchema
             }
         }
 
-        // ADR-0156 (e): the dump's join seeks on trace_id, so the rung that adds the column also adds
+        // The dump's join seeks on trace_id, so the rung that adds the column also adds
         // its index — a migrated bank must not be the one bank whose dump scans metrics.
         await connection.ExecuteAsync(new CommandDefinition(MetricsTraceIdIndexDdl, cancellationToken: cancellationToken));
     }

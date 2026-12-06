@@ -43,8 +43,8 @@ public sealed class ProjectIdAliasMap
     public ProjectIdAliasMap(IEnumerable<ProjectIdAliasEntry> aliases, IEnumerable<string> canonicals, IEnumerable<string> dropped)
     {
         _aliases = aliases.ToDictionary(static aliasEntry => aliasEntry.Alias, static aliasEntry => aliasEntry.Canonical, StringComparer.Ordinal);
-        _canonicals = new HashSet<string>(canonicals, StringComparer.Ordinal);
-        _dropped = new HashSet<string>(dropped, StringComparer.Ordinal);
+        _canonicals = [with(StringComparer.Ordinal), .. canonicals];
+        _dropped = [with(StringComparer.Ordinal), .. dropped];
         if (_aliases.Any(static pair => SharedProjectScope.IsReservedId(pair.Key) || SharedProjectScope.IsReservedId(pair.Value))
             || _dropped.Contains(SharedProjectScope.Id) || _canonicals.Contains(SharedProjectScope.Id))
         {

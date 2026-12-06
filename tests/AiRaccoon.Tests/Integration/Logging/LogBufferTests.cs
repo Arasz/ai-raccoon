@@ -8,9 +8,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Logging;
 
 /// <summary>
-///     The log pump's own arithmetic, mirroring MeasurementBufferTests: a burst within capacity is
-///     whole, beyond capacity drops exactly the overflow and counts it, and one drain respects the
-///     budget it is given — the row cap a single pass may take (ADR-0156 (c) and (d)).
+///     Tests buffer capacity, dropped-entry counts, drain limits, and capacity changes.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]

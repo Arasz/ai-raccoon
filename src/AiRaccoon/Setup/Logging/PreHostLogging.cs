@@ -13,7 +13,7 @@ namespace AiRaccoon.Setup.Logging;
 ///     <c>--log-level</c>, then <c>AIRACCOON_LOG_LEVEL</c>, then Warning. A settings row can never
 ///     set it here — reading <c>logs.minimum-level.global</c> needs an open bank — and the bank
 ///     sink's own floor is read per flush pass instead. Do not "fix" this by reading the settings
-///     table: the two levels are independent by design (ADR-0156).
+///     table: the two levels are independent.
 /// </remarks>
 internal static class PreHostLogging
 {

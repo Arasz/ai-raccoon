@@ -23,7 +23,7 @@ public class StructuralNoiseFeaturesTests
     [Fact]
     public void Extract_WithEmptyString_ReturnsAllZeros()
     {
-        var result = StructuralNoiseFeatures.Extract("");
+        var result = StructuralNoiseFeatures.ExtractTextFeatures("");
 
         result.Length.ShouldBe(StructuralNoiseFeatures.FeatureCount);
         result.ShouldAllBe(v => v == 0.0);
@@ -32,7 +32,7 @@ public class StructuralNoiseFeaturesTests
     [Fact]
     public void Extract_ReturnsExactlyThirtyFeatures()
     {
-        StructuralNoiseFeatures.Extract("some ordinary text").Length.ShouldBe(30);
+        StructuralNoiseFeatures.ExtractTextFeatures("some ordinary text").Length.ShouldBe(30);
     }
 
     public static TheoryData<string> FixtureIds
@@ -55,7 +55,7 @@ public class StructuralNoiseFeaturesTests
     {
         var row = Fixture.Single(r => r.Id == id);
 
-        var actual = StructuralNoiseFeatures.Extract(row.Text);
+        var actual = StructuralNoiseFeatures.ExtractTextFeatures(row.Text);
 
         actual.Length.ShouldBe(row.F30.Count);
         for (var i = 0; i < actual.Length; i++)

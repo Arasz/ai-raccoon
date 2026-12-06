@@ -34,7 +34,7 @@ public class StructuralNoisePerformanceTests
         // Warm up JIT.
         foreach (var q in SampleQueries)
         {
-            StructuralNoiseModel.Score(StructuralNoiseFeatures.Extract(q));
+            StructuralNoiseModel.Score(StructuralNoiseFeatures.ExtractTextFeatures(q));
         }
 
         var timings = new double[iterations];
@@ -42,7 +42,7 @@ public class StructuralNoisePerformanceTests
         {
             var query = SampleQueries[i % SampleQueries.Length];
             var sw = Stopwatch.StartNew();
-            StructuralNoiseModel.Score(StructuralNoiseFeatures.Extract(query));
+            StructuralNoiseModel.Score(StructuralNoiseFeatures.ExtractTextFeatures(query));
             sw.Stop();
             timings[i] = sw.Elapsed.TotalMilliseconds;
         }

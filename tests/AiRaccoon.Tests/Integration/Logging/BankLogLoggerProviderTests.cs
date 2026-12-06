@@ -1,18 +1,24 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Observability;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Infrastructure.Logging;
+using AiRaccoon.Infrastructure.Metrics;
 using AiRaccoon.Infrastructure.Options;
+using AiRaccoon.Observability;
 using AiRaccoon.Setup;
 using AiRaccoon.Setup.Logging;
 using AiRaccoon.Tests.Integration.Setup;
 using AiRaccoon.Tests.TestHelpers;
+using AiRaccoon.Tests.Unit.Observability;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
+using ModelContextProtocol.Protocol;
 using Shouldly;
 using xRetry.v3;
 using Xunit;
@@ -20,11 +26,7 @@ using Xunit;
 namespace AiRaccoon.Tests.Integration.Logging;
 
 /// <summary>
-///     BankLogLoggerProvider's gate, all of it ADR-0156 (c) and (e): Warning and above only, the
-///     exception's stack and type kept whole, <c>app_version</c> parsed from the assembly's
-///     informational version and the trace/span ids read from <see cref="Activity.Current" /> at log
-///     time. The quiet-host test pins the registration order: <c>QuietLogging.Configure</c> calls
-///     <c>ClearProviders()</c>, so a provider registered before it is silently discarded.
+///     Tests the bank provider's level filter, captured log context, and registration with quiet hosts.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]
@@ -38,10 +40,8 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
     private bool _holdsEnvGate;
 
     /// <summary>
-    ///     Takes <see cref="TestData.EnvVarGate" /> as a READER (docs/adr/0066): the quiet-host test below
-    ///     stands up the real DI graph, which registers <c>EnvEncryptionKeyProvider</c>, so this class reads
-    ///     the process-global AIRACCOON_DB_PASSPHRASE whether it means to or not. A writer mutating it mid-run
-    ///     turns that read into SQLite error 26, "file is not a database".
+    ///     Takes <see cref="TestData.EnvVarGate" /> as a reader because host setup may read the process
+    ///     passphrase. This prevents a concurrent environment change from breaking the bank connection.
     /// </summary>
     public async ValueTask InitializeAsync()
     {
@@ -63,6 +63,85 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
         }
 
         return ValueTask.CompletedTask;
+    }
+
+    [RetryFact]
+    public void Log_InsideAToolCall_CarriesTheBankProjectId()
+    {
+        var buffer = new LogBuffer(16);
+        var logger = NewProvider(buffer).CreateLogger("AiRaccoon.Tools.MemoryTools");
+
+        using (new ToolExecutionActivity(new ToolCallMetrics(SharedTraceContext.Current), "query", "alias-of-acme",
+                   bankProjectId: "acme"))
+        {
+            using var child = new Activity("child").Start();
+            logger.LogWarning("inside a tool call");
+        }
+
+        buffer.DrainUpTo(10).ShouldHaveSingleItem().ProjectId.ShouldBe("[\"acme\"]",
+            "'logs dump --project-id' filters on the id the bank stores, not on what the caller typed");
+    }
+
+    [RetryFact]
+    public async Task Log_ThroughMultiProjectToolCall_StoresEncodedMembers()
+    {
+        var buffer = new LogBuffer(16);
+        using var provider = NewProvider(buffer);
+        var logger = provider.CreateLogger("AiRaccoon.Tools.MemoryTools");
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["projectIds"] = JsonSerializer.SerializeToElement(new[] { "a,b", "c" })
+        };
+
+        await ToolTelemetry.RecordAsync(new ToolCallMetrics(SharedTraceContext.Current), "trigger_memory_sharing", arguments,
+            _ =>
+            {
+                logger.LogWarning("multi-project call");
+                return ValueTask.FromResult(new CallToolResult());
+            }, CancellationToken.None);
+
+        buffer.DrainUpTo(10).ShouldHaveSingleItem().ProjectId.ShouldBe("[\"a,b\",\"c\"]");
+    }
+
+    [RetryFact]
+    public async Task Log_ThroughScalarToolCall_EncodesJsonLikeIdAsOneMember()
+    {
+        const string id = "[\"a\",\"b\"]";
+        var buffer = new LogBuffer(16);
+        using var provider = NewProvider(buffer);
+        var logger = provider.CreateLogger("AiRaccoon.Tools.MemoryTools");
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["projectId"] = JsonSerializer.SerializeToElement(id)
+        };
+
+        await ToolTelemetry.RecordAsync(new ToolCallMetrics(SharedTraceContext.Current), "query", arguments,
+            _ =>
+            {
+                logger.LogWarning("json-like scalar call");
+                return ValueTask.FromResult(new CallToolResult());
+            }, CancellationToken.None);
+
+        buffer.DrainUpTo(10).ShouldHaveSingleItem().ProjectId.ShouldBe(JsonSerializer.Serialize(new[] { id }));
+    }
+
+    [RetryTheory]
+    [InlineData("query")]
+    [InlineData("trigger_memory_sharing")]
+    public async Task Log_ThroughToolCallWithoutProject_HasNoProjectId(string toolName)
+    {
+        var buffer = new LogBuffer(16);
+        using var provider = NewProvider(buffer);
+        var logger = provider.CreateLogger("AiRaccoon.Tools.MemoryTools");
+
+        await ToolTelemetry.RecordAsync(new ToolCallMetrics(SharedTraceContext.Current), toolName, null,
+            _ =>
+            {
+                logger.LogWarning("no project");
+                return ValueTask.FromResult(new CallToolResult());
+            }, CancellationToken.None);
+
+        buffer.DrainUpTo(10).ShouldHaveSingleItem().ProjectId.ShouldBeNull();
     }
 
     private static BankLogLoggerProvider NewProvider(ILogBuffer buffer, LogLevelFloor? floor = null) =>
@@ -141,6 +220,7 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
             var entry = buffer.DrainUpTo(10).ShouldHaveSingleItem();
             entry.TraceId.ShouldBeNull("a log line outside any activity is a real case, not an error");
             entry.SpanId.ShouldBeNull();
+            entry.ProjectId.ShouldBeNull();
         }
         finally
         {
@@ -149,9 +229,7 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
     }
 
     /// <summary>
-    ///     The trap ADR-0156 (c) names: quiet mode's <c>ClearProviders()</c> removes every provider
-    ///     registered before it, and quiet mode is the host shape that matters — a bank sink that
-    ///     only works on a loud host fails exactly where the errors are.
+    ///     Ensures the bank provider remains registered when quiet mode clears existing providers.
     /// </summary>
     [RetryFact]
     public void ErrorFromAQuietHost_ReachesTheBank()
@@ -176,12 +254,8 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
     }
 
     /// <summary>
-    ///     ADR-0156 (d): the loss report must not travel through the sink it reports on. The bank
-    ///     provider used to be registered for every category, so the Warning a failed pass logs about
-    ///     itself was re-enqueued into the pump that same pass had just drained — the pump never
-    ///     emptied, the store was retried forever, and the dump was seeded with flush-failure rows.
-    ///     The control line at the end proves the provider still works outside the sink's own
-    ///     namespace, so this cannot pass by the sink having stopped taking anything.
+    ///     Ensures loss reports do not enter the same buffer. A control record verifies that other
+    ///     categories still reach the provider.
     /// </summary>
     [RetryFact]
     public async Task AFailedFlush_AddsNoEntryToThePump()
@@ -215,6 +289,41 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    [RetryTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AWarning_ReachesTheBankBuffer_WhateverLogLevelTheOperatorNamed(bool quiet)
+    {
+        var root = TestData.CreateTempRoot("ai-raccoon-bank-log-level");
+        _dataRoots.Add(root);
+        var options = new InfrastructureOptions
+        {
+            DataRoot = root, Scope = InstallScope.User, Quiet = quiet, LogLevel = LogLevel.None
+        };
+
+        using var host = McpServerSetup.CreateServerHost(new ServerConfig(DefaultOptions.Port, McpTransport.Http, options));
+        host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Test.OutsideTheSink")
+            .LogWarning("a warning the operator silenced on the console");
+
+        host.Services.GetRequiredService<ILogBuffer>().QueuedCount.ShouldBe(1,
+            "--log-level governs the console or quiet file; the bank sink's floor is logs.minimum-level.global");
+    }
+
+    /// <summary>Hosted services stop in reverse registration order, so "registered first" is "stops last".</summary>
+    [RetryFact]
+    public void TheSinksAreRegisteredFirst_SoTheyStopAfterEveryServiceThatMayStillLog()
+    {
+        var root = TestData.CreateTempRoot("ai-raccoon-bank-log-order");
+        _dataRoots.Add(root);
+        var options = new InfrastructureOptions { DataRoot = root, Scope = InstallScope.User, Quiet = true };
+
+        using var host = McpServerSetup.CreateServerHost(new ServerConfig(DefaultOptions.Port, McpTransport.Http, options));
+        var order = host.Services.GetServices<IHostedService>().Select(service => service.GetType()).ToList();
+
+        order.Take(2).ShouldBe([typeof(MetricsFlusher), typeof(LogFlusher)],
+            "the log sink drains last but one, and the metrics sink after it so the sink's loss count is still saved");
+    }
+
     private static Exception CaptureFromADeepFrame()
     {
         try

@@ -35,7 +35,7 @@ public class StructuralNoiseReproductionTests
     public void ShippedModel_OnGenuinelyHeldOutData_ReproducesTheHeadlineWithinTolerance()
     {
         var scores = Fixture.Rows
-            .Select(r => (r.Cls, Score: StructuralNoiseModel.Score(StructuralNoiseFeatures.Extract(r.Text))))
+            .Select(r => (r.Cls, Score: StructuralNoiseModel.Score(StructuralNoiseFeatures.ExtractTextFeatures(r.Text))))
             .ToList();
 
         var noise = scores.Where(s => s.Cls == 1).Select(s => s.Score).ToList();

@@ -4,7 +4,7 @@
 // </auto-generated>
 namespace AiRaccoon.Core.Memory.QueryGuard.Structural;
 
-public static partial class StructuralNoiseModel
+internal static partial class StructuralNoiseModel
 {
     private const int TreeCount = 200;
     private const double Baseline = 0.5578316661419214;

@@ -9,9 +9,9 @@ namespace AiRaccoon.Core.Memory.QueryGuard.Structural;
 ///     left when the feature value is less than or equal to the split threshold, otherwise right;
 ///     sum every tree's leaf value plus the baseline, then sigmoid.
 /// </summary>
-public static partial class StructuralNoiseModel
+internal static partial class StructuralNoiseModel
 {
-    public static double Score(double[] features)
+    internal static double Score(double[] features)
     {
         var sum = Baseline;
         for (var t = 0; t < TreeCount; t++)

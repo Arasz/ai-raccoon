@@ -13,18 +13,18 @@ namespace AiRaccoon.Core.Memory.QueryGuard.Structural;
 ///         match here is not evidence-backed enough to block a search outright.
 ///     </para>
 /// </summary>
-public static class StructuralQueryGuardPolicy
+internal static class StructuralQueryGuardPolicy
 {
-    public const string PolicyName = "StructuralShapeScore";
+    internal const string PolicyName = "StructuralShapeScore";
 
-    public const string Guidance =
+    private const string Guidance =
         "This query's shape (line layout, punctuation density, token structure) statistically resembles tool output rather than a question. Memory search matches meaning, not literal text — if you're not intentionally searching for this exact fragment, try rephrasing as a question about what you want to find.";
 
     public static QueryGuardVerdict Evaluate(string query, double threshold)
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var score = StructuralNoiseModel.Score(StructuralNoiseFeatures.Extract(query));
+        var score = StructuralNoiseModel.Score(StructuralNoiseFeatures.ExtractTextFeatures(query));
         return score >= threshold ? QueryGuardVerdict.Warn(PolicyName, Guidance) : QueryGuardVerdict.Clean;
     }
 }

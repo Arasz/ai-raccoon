@@ -15,6 +15,7 @@ using AiRaccoon.Core.Projects;
 using AiRaccoon.Core.SearchQuality;
 using AiRaccoon.Core.Watch;
 using AiRaccoon.Hosting.Proxy;
+using AiRaccoon.Infrastructure.Observability;
 using AiRaccoon.Infrastructure.Chunking;
 using AiRaccoon.Infrastructure.Decisions;
 using AiRaccoon.Infrastructure.Degradation;
@@ -78,6 +79,10 @@ internal static partial class AppRegistrations
 
         public void RegisterMemoryServices(InfrastructureOptions options)
         {
+            // First, in this order: hosted services stop in reverse, so the two sinks drain after every
+            // service that may still log, and the metrics sink after the log sink's loss count.
+            services.RegisterMetricsServices();
+            services.RegisterLogServices();
             services.RegisterEmbedDrainServices();
             services.RegisterPromotionQueue();
             services.RegisterWatchServices();
@@ -89,8 +94,6 @@ internal static partial class AppRegistrations
             services.RegisterExtractionServices();
             services.RegisterLongLivedBackgroundServices();
             services.RegisterBankMaintenanceBackgroundService();
-            services.RegisterMetricsServices();
-            services.RegisterLogServices();
         }
 
         private void RegisterWorkspaceService() => services.AddSingleton<IWorkspaceService, WorkspaceService>();
@@ -178,7 +181,7 @@ internal static partial class AppRegistrations
             services.AddRequiredSingleton<ISweepService, SweepService>();
             services.AddSingleton<MaintenanceJobRunner>();
             // One retention pass for both callers: the reaper below and `logs prune`.
-            services.AddSingleton(static sp => new LogRetentionService(sp.GetRequiredService<TimeProvider>()));
+            services.AddSingleton<ILogRetentionService, LogRetentionService>();
 
             services.AddSingleton<IReadOnlyList<IMaintenanceJob>>(static sp =>
             [
@@ -195,7 +198,7 @@ internal static partial class AppRegistrations
                 new Vec0ReclaimJob(),
                 new VacuumJob(),
                 new MetricsRetentionJob(sp.GetRequiredService<TimeProvider>()),
-                new LogRetentionJob(sp.GetRequiredService<LogRetentionService>(),
+                new LogRetentionJob(sp.GetRequiredService<ILogRetentionService>(),
                     sp.GetRequiredService<ILogger<LogRetentionJob>>()),
                 new ModelMigrationJob(sp.GetRequiredService<IEntryEmbedder>()),
                 new ChunkIndexRepairJob(sp.GetRequiredService<IFileTypeMatcher>(), sp.GetRequiredService<IEmbeddingService>(),
@@ -265,6 +268,7 @@ internal static partial class AppRegistrations
         {
             services.AddSingleton<ILogBuffer>(_ => new LogBuffer(LogConfigKeys.DefaultBufferCapacity));
             services.AddSingleton<LogLevelFloor>();
+            services.AddSingleton<ISecretValuesReader, SecretValuesReader>();
             services.AddRequiredSingleton<ILogStore, SqliteLogStore>();
             services.AddHostedService<LogFlusher>();
         }

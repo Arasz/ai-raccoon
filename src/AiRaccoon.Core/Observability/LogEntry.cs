@@ -1,10 +1,7 @@
 namespace AiRaccoon.Core.Observability;
 
 /// <summary>
-///     One warning-or-above log line as the sink stores it (ADR-0156 (b)). <see cref="Level" /> is the
-///     stored value, not a framework enum, because the bank's column accepts exactly Warning, Error and
-///     Critical; <see cref="SnapshotId" /> is stamped by the flusher at write time, so every row says
-///     which settings state produced it.
+///     One stored log record, including its level, trace data, and settings snapshot.
 /// </summary>
 public sealed record LogEntry(
     DateTimeOffset RecordedAt,
