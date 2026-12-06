@@ -74,9 +74,10 @@ def build_settings(command: str, prefix: str, rids: List[str],
     return XML_TEMPLATE.format(command=command_attrs, packages=packages)
 
 
-def patch(nupkg: Path, rids: List[str]) -> Tuple[str, str]:
+def patch(nupkg: Path, rids: List[str], package_id: Optional[str] = None) -> Tuple[str, str]:
     """Rewrites the nupkg's DotnetToolSettings.xml to list every rid; verifies the
-    rewrite. Returns (command, prefix). Raises SystemExit on any unexpected shape."""
+    rewrite. With package_id, refuses a shell packed for any other id before writing.
+    Returns (command, prefix). Raises SystemExit on any unexpected shape."""
     if len(set(rids)) != len(rids):
         raise SystemExit(f"duplicate rids: {rids}")
     # The matrix in publish.yml drives the payloads; a RID added there but not here
@@ -88,6 +89,8 @@ def patch(nupkg: Path, rids: List[str]) -> Tuple[str, str]:
     with zipfile.ZipFile(nupkg) as zf:
         settings_name = find_settings(zf)
         command, prefix, entry_point, runner = parse_settings(zf.read(settings_name).decode("utf-8"))
+        if package_id is not None and prefix != package_id:
+            raise SystemExit(f"package id mismatch: shell is '{prefix}', expected '{package_id}'")
         entries = [(i, zf.read(i)) for i in zf.namelist() if i != settings_name]
         content_types = zf.read("[Content_Types].xml") if "[Content_Types].xml" in zf.namelist() else None
 

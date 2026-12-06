@@ -204,3 +204,19 @@ def test_patch_rejects_package_without_settings_file(tmp_path):
     pkg = write_pkg(tmp_path, make_pkg(settings=None, with_content_types=False, with_payload=False))
     with pytest.raises(SystemExit):
         patch(pkg, RIDS)
+
+
+# --- package id gate ---------------------------------------------------------
+
+def test_patch_accepts_a_shell_whose_prefix_is_the_expected_id(tmp_path):
+    pkg = write_pkg(tmp_path, make_pkg())
+    assert patch(pkg, RIDS, package_id="ai-raccoon") == ("ai-raccoon", "ai-raccoon")
+
+
+def test_patch_rejects_a_shell_packed_for_another_id_and_leaves_it_untouched(tmp_path):
+    pkg = write_pkg(tmp_path, make_pkg())
+    before = pkg.read_bytes()
+    with pytest.raises(SystemExit) as exc:
+        patch(pkg, RIDS, package_id="racmem")
+    assert exc.value.code == "package id mismatch: shell is 'ai-raccoon', expected 'racmem'"
+    assert pkg.read_bytes() == before

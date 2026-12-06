@@ -38,6 +38,7 @@ from optuna.samplers import TPESampler
 
 from retrieval_tuning.report import find_regressions
 from retrieval_tuning.settings import KNOB_DEFAULTS
+from tool_binary import DEFAULT_BINARY
 
 DEFAULTS = dict(KNOB_DEFAULTS)
 
@@ -329,7 +330,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
                         help="Optuna sqlite storage URL (resumable)")
     parser.add_argument("--study-name", default=f"retrieval-tune-{run_date}",
                         help="Optuna study name")
-    parser.add_argument("--binary", default="ai-raccoon",
+    parser.add_argument("--binary", default=DEFAULT_BINARY,
                         help="ai-raccoon binary for the scratch server")
     parser.add_argument("--out", default="docs/work/2026-08-21-tuned-parameters.json",
                         help="Tuned-parameters JSON output path")

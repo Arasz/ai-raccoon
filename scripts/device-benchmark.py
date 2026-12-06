@@ -9,7 +9,7 @@ telemetry needs no sudo).
 
 Usage:
     python3 scripts/device-benchmark.py [--devices auto,cpu,mlx,coreml] [--repeats 3] [--idle-seconds 20]
-        [--binary $(which ai-raccoon)] [--corpus-sha <sha>] [--out ~/ai-raccoon-device-benchmark/<ts>/]
+        [--binary $(which racmem)] [--corpus-sha <sha>] [--out ~/ai-raccoon-device-benchmark/<ts>/]
         [--no-power] [--allow-busy] [--drain-timeout 1800] [--search-queries 50]
 
 Needs httpx (the MCP client): use the repo's .venv or `python3 -m pip install httpx`.
@@ -43,6 +43,7 @@ from retrieval_tuning.coreml import compiler_cpu_delta, parse_ps_pids, parse_ps_
 from retrieval_tuning.process_memory import memory_kib  # noqa: E402
 from retrieval_tuning.server import assert_port_not_7721, assert_safe_data_root, start_server  # noqa: E402
 from run_code_eval import check_not_busy  # noqa: E402
+from tool_binary import DEFAULT_BINARY
 
 # The docs/adr tree at the 1.53.0 release (main after #769): 118 ADRs, ~1.3 MB of markdown.
 DEFAULT_CORPUS_SHA = "43138aa99e40be6989a3814692cc7dbf7ab0f9d3"
@@ -512,7 +513,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--devices", default="auto,cpu,mlx,coreml")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--idle-seconds", type=float, default=20.0)
-    parser.add_argument("--binary", default=shutil.which("ai-raccoon") or "ai-raccoon")
+    parser.add_argument("--binary", default=DEFAULT_BINARY)
     parser.add_argument("--corpus-sha", default=DEFAULT_CORPUS_SHA)
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--no-power", action="store_true", help="skip powermetrics (no sudo); system energy still runs")

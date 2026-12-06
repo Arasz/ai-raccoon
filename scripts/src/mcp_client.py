@@ -79,7 +79,7 @@ class AiRaccoonClient:
         """Index one file from disk through the production FileIngestor/chunker.
 
         Requires the path to lie inside the project's configured ingest scope
-        (`ai-raccoon ingest scope add <project_id> <path>`) — an unscoped
+        (`racmem ingest scope add <project_id> <path>`) — an unscoped
         project refuses every ingest.
         """
         args: dict = {"projectId": project_id, "path": path}

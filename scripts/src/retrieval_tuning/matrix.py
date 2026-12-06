@@ -32,6 +32,7 @@ import os
 import sys
 
 from . import repo_data
+from tool_binary import DEFAULT_BINARY
 
 # ---------------------------------------------------------------------------
 # Ladder definitions (plan §3.1 — default marked bold in the plan; the default
@@ -148,7 +149,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--corpora", nargs="+", default=None,
                         help="Corpus JSON per dataset (parallel to --datasets)")
     parser.add_argument("--out", default=None, help="Matrix CSV output path")
-    parser.add_argument("--binary", default="ai-raccoon",
+    parser.add_argument("--binary", default=DEFAULT_BINARY,
                         help="ai-raccoon binary for scratch servers (must expose the 9 settings verbs)")
     parser.add_argument("--dry-run", action="store_true",
                         help="Print the config list and exit without touching a server")

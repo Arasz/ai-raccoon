@@ -19,11 +19,25 @@ name: publish
 #
 # Note: workflow_dispatch runs from the default branch by definition (no
 # branches key is valid on it); the trusted-publishing policy is repo-scoped.
+#
+# The package id is a parameter (PACKAGE_ID, default racmem). With the `legacy` input
+# the same run also packs and pushes the old `ai-raccoon` set (shell + RID payloads,
+# each patched and verified for its own id) - see ADR-0159. Only the racmem set is
+# published to the MCP Registry.
 on:
   workflow_dispatch:
+    inputs:
+      legacy:
+        description: Also pack and push the legacy ai-raccoon package set
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+env:
+  PACKAGE_ID: racmem
+  LEGACY_PACKAGE_ID: ai-raccoon
 
 # One release in flight at a time; never cancel a publish that is already pushing.
 concurrency:
@@ -76,17 +90,33 @@ jobs:
         # does not emit the RID-scoped publish outputs that pack --no-build expects
         # (MSB3030). Packing without --no-build builds for the RID itself and emits
         # the tool shell + RID payload in one step (measured on a clean tree).
-        run: mkdir -p .nupkg-local && dotnet pack src/AiRaccoon/AiRaccoon.csproj -c Release -p:RuntimeIdentifiers=${{ matrix.rid }} -o artifacts --nologo
+        #
+        # Restore runs without PackageId: a global PackageId reaches every referenced
+        # project and restore then fails with "Ambiguous project name". Pack reuses the
+        # restore (--no-restore) and sets the id; the same restore serves the legacy pack.
+        run: |
+          mkdir -p .nupkg-local
+          dotnet restore src/AiRaccoon/AiRaccoon.csproj -p:RuntimeIdentifiers=${{ matrix.rid }}
+          dotnet pack src/AiRaccoon/AiRaccoon.csproj -c Release --no-restore -p:RuntimeIdentifiers=${{ matrix.rid }} "-p:PackageId=$PACKAGE_ID" "-p:ToolCommandName=$PACKAGE_ID" -o artifacts --nologo
+      - name: Pack the legacy id (${{ matrix.rid }})
+        if: inputs.legacy
+        run: dotnet pack src/AiRaccoon/AiRaccoon.csproj -c Release --no-restore -p:RuntimeIdentifiers=${{ matrix.rid }} "-p:PackageId=$LEGACY_PACKAGE_ID" "-p:ToolCommandName=$LEGACY_PACKAGE_ID" -o artifacts --nologo
       - name: Patch the tool shell to reference every RID
         # The SDK writes only the packed RID into the shell's DotnetToolSettings.xml;
         # a multi-RID tool shell must list every payload package or `dotnet tool
         # install` rejects all other platforms (the published 1.0.2 shell referenced
         # linux-musl-x64 only and was uninstallable on macOS). The RID list must stay
-        # in sync with the matrix above.
+        # in sync with the matrix above. --id makes the patch refuse a shell packed
+        # for any other id.
         run: |
           VER=$(tr -d '[:space:]' < VERSION)
           if [ -z "$VER" ]; then echo "::error::VERSION at the repo root is empty or missing." >&2; exit 1; fi
-          python3 scripts/patch-tool-shell.py "artifacts/ai-raccoon.$VER.nupkg" win-x64 win-arm64 osx-arm64 linux-x64 linux-arm64 linux-musl-x64
+          python3 scripts/patch-tool-shell.py --id "$PACKAGE_ID" "artifacts/$PACKAGE_ID.$VER.nupkg" win-x64 win-arm64 osx-arm64 linux-x64 linux-arm64 linux-musl-x64
+      - name: Patch the legacy tool shell to reference every RID
+        if: inputs.legacy
+        run: |
+          VER=$(tr -d '[:space:]' < VERSION)
+          python3 scripts/patch-tool-shell.py --id "$LEGACY_PACKAGE_ID" "artifacts/$LEGACY_PACKAGE_ID.$VER.nupkg" win-x64 win-arm64 osx-arm64 linux-x64 linux-arm64 linux-musl-x64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nupkg-${{ matrix.rid }}
@@ -127,12 +157,98 @@ jobs:
       - name: Push payloads to nuget.org
         # Payloads first, then the shells: a shell live before its payloads makes
         # `dotnet tool install` fail in the window until the payloads land.
-        # Shells match ai-raccoon.<version>.nupkg (a digit right after the
-        # package prefix); payloads are ai-raccoon.<rid>.<version>.nupkg.
+        # Shells match <id>.<version>.nupkg (a digit right after the package
+        # prefix); payloads are <id>.<rid>.<version>.nupkg.
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          PUSH_LEGACY: ${{ inputs.legacy }}
         run: |
-          find artifacts -type f -name '*.nupkg' ! -name 'ai-raccoon.[0-9]*.nupkg' -print0 \
-            | xargs -0 -n1 dotnet nuget push --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+          ids="$PACKAGE_ID"
+          if [ "$PUSH_LEGACY" = "true" ]; then ids="$ids $LEGACY_PACKAGE_ID"; fi
+          for id in $ids; do
+            find artifacts -type f -name "$id.*.nupkg" ! -name "$id.[0-9]*.nupkg" -print0 \
+              | xargs -0 -n1 dotnet nuget push --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
       - name: Push shells to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          PUSH_LEGACY: ${{ inputs.legacy }}
         run: |
-          find artifacts -type f -name 'ai-raccoon.[0-9]*.nupkg' -print0 \
-            | xargs -0 -n1 dotnet nuget push --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+          ids="$PACKAGE_ID"
+          if [ "$PUSH_LEGACY" = "true" ]; then ids="$ids $LEGACY_PACKAGE_ID"; fi
+          for id in $ids; do
+            find artifacts -type f -name "$id.[0-9]*.nupkg" -print0 \
+              | xargs -0 -n1 dotnet nuget push --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
+
+  registry:
+    # Runs only after every package push succeeded (needs + default success()). The
+    # legacy ai-raccoon set is never published to the registry. Job-scoped id-token
+    # keeps the workflow default at contents: read.
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # github-oidc login to the MCP Registry
+    env:
+      # Bump deliberately: the cosign identity below is tied to this release tag.
+      MCP_PUBLISHER_VERSION: v1.8.22
+      REGISTRY_SERVER_NAME: io.github.Arasz/racmem
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: |
+            VERSION
+            src/AiRaccoon/.mcp
+          sparse-checkout-cone-mode: false
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+      - name: Set the released version in server.json
+        # The checked-in file holds the __VERSION__ token in both version slots
+        # (the pack replaces it the same way); write the filled copy outside the tree.
+        run: |
+          set -euo pipefail
+          VER=$(tr -d '[:space:]' < VERSION)
+          if [ -z "$VER" ]; then echo "::error::VERSION is empty or missing." >&2; exit 1; fi
+          jq --arg v "$VER" '.version = $v | .packages |= map(.version = $v)' src/AiRaccoon/.mcp/server.json > "$RUNNER_TEMP/server.json"
+          jq -e --arg n "$REGISTRY_SERVER_NAME" --arg id "$PACKAGE_ID" '.name == $n and (.packages | length) == 1 and .packages[0].identifier == $id' "$RUNNER_TEMP/server.json" > /dev/null
+          echo "VER=$VER" >> "$GITHUB_ENV"
+      - name: Wait for the version on nuget.org
+        # The registry reads the package README from nuget.org, so the version must be
+        # indexed first. Bounded: 30 tries x 20 s = 10 min, then the job fails and can be rerun.
+        run: |
+          for try in $(seq 1 30); do
+            if curl --fail --silent --show-error "https://api.nuget.org/v3-flatcontainer/$PACKAGE_ID/index.json" 2>/dev/null \
+              | jq -e --arg v "$VER" '.versions | index($v)' > /dev/null; then
+              echo "$PACKAGE_ID $VER is indexed (try $try)"
+              exit 0
+            fi
+            echo "try $try/30: $PACKAGE_ID $VER not indexed yet"
+            sleep 20
+          done
+          echo "::error::$PACKAGE_ID $VER did not appear on nuget.org within 10 minutes." >&2
+          exit 1
+      - name: Validate server.json
+        run: ./mcp-publisher validate "$RUNNER_TEMP/server.json"
+      - name: Authenticate to MCP Registry
+        run: ./mcp-publisher login github-oidc
+      - name: Publish server to MCP Registry
+        run: ./mcp-publisher publish "$RUNNER_TEMP/server.json"
