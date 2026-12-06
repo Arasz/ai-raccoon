@@ -4,7 +4,7 @@ Changing the memory embedding engine makes every stored vector stale. ADR-0076 h
 **transactional outbox**: one transaction commits the new settings *and* the durable record of the
 work they owe, and a relay drains it afterwards. This document traces that flow through the code —
 verified current as of 1.49.1 — and answers the question the design keeps provoking — *why does
-every tool call open the bank?* It covers the **memory** engine only (`ai-raccoon model embedding
+every tool call open the bank?* It covers the **memory** engine only (`racmem model embedding
 set ...`); `model code set` invalidates the code corpus in one plain transaction with no outbox, no
 lock, and no `ToolGate` involvement (see [Configure embedding
 engines](../how-to/configure-embedding-engines.md#recipe-5-activate-the-code-corpuss-embedding-engine)).
@@ -66,7 +66,7 @@ examined and rejected:
 sequenceDiagram
     autonumber
     actor U as You
-    participant CLI as ai-raccoon CLI
+    participant CLI as racmem CLI
     participant S as Server (settings endpoint)
     participant DB as memory.db
     participant G as ToolGate

@@ -233,7 +233,7 @@ digest-gated DDL block (no `CurrentVersion` bump — the metrics-table precedent
   activated engine declares, vec-code-unfix-dim) with `ctx = project_id` directly (no
   `ContextKeyExpression` branching, since code is project-scoped only). `embed_state` UPDATE
   triggers keep it in sync with `code_entries`, mirroring `vec_entries`. Since ADR-0108,
-  `ai-raccoon model code set default` activates the same bundled granite-embedding-small-english-r2
+  `racmem model code set default` activates the same bundled granite-embedding-small-english-r2
   engine memory uses (384 dims, nothing downloaded); `model code set local <dir>` still accepts
   any other manifest model and dimension.
 
@@ -243,7 +243,7 @@ sweeps, carries no TTL, and never promotes to the shared tier. Losing it costs a
 from disk, not knowledge — the opposite of `entries`.
 
 **Its own embedding engine and drain, deliberately simpler than the memory engine's:**
-`ai-raccoon model code set default` (the bundled engine, nothing downloaded) or
+`racmem model code set default` (the bundled engine, nothing downloaded) or
 `model code set local <dir>` writes `embedding.codeModel`/`embedding.codeEngine`
 and marks every currently-embedded code row `pending`, in one transaction — the
 `vec_code_pending` trigger empties `vec_code` at that same commit, so there is no
@@ -383,7 +383,7 @@ code directory still lands in `entries`. A hidden or ignored file is skipped sil
 neither pipeline claims, a binary file, or a claimed file that yields no chunks is skipped with a
 `SkipReason` (`unsupported-type`, `binary`, `unparseable`): it is never fingerprinted, so it is
 retried on the next catch-up, and the watcher lists it in `get_watch_status` and
-`ai-raccoon watch status`. Every new memory or code chunk lands `embed_state = 'pending'` — no chunk is
+`racmem watch status`. Every new memory or code chunk lands `embed_state = 'pending'` — no chunk is
 embedded inline as part of ingest, whether or not an engine is configured (`FileIngestor` does
 not hold an embedder reference at all). The caller enqueues the corpus's `EmbedDrainRequest` on
 the shared embed topic once it is safe to (after any wrapping transaction commits), and
@@ -874,7 +874,7 @@ every tool call — deny or not — additionally passes through the `ToolRefusal
 [`docs/reference/agent-memory-server.md#error-shapes`](../reference/agent-memory-server.md#error-shapes)
 for the full refusal-prefix table.
 
-The global default is `rw`. It is set with `ai-raccoon settings access default set {ro|rw|full}`
+The global default is `rw`. It is set with `racmem settings access default set {ro|rw|full}`
 (`access.mode.global` in the settings table); unset rows resolve to `rw`. A per-project
 override (`access.mode.project:<id>`) takes precedence over the global setting.
 
@@ -1060,7 +1060,7 @@ src/AiRaccoon/              Thin MCP server — tool definitions, transport, DI
                             WatchTools, WorkspaceTools), no business logic
   Access/MemoryAccessGuard  Enforces access modes at the tool boundary
   Setup/McpServerSetup.cs   launch routing (bare runs proxy, `serve` builds the HTTP host)
-  Setup/Cli/                the `ai-raccoon` CLI: command tree, settings/doctor/model/repair verbs
+  Setup/Cli/                the `racmem` CLI: command tree, settings/doctor/model/repair verbs
   Setup/Diagnostics/        `doctor`'s per-corpus engine report (CorpusEngineProbe/Lines)
   Hosting/                  proxy (the default) and serve, moved out of Setup/Serve/ 2026-08-22:
                             Proxy/ (ProxyRunner, ProxyForwarder, BackendLauncher), Node/ (NodeRunner,

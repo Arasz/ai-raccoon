@@ -2,9 +2,9 @@
 
 Two transports behind one duck-typed surface:
 
-- ``stdio`` (default): spawns the ``ai-raccoon`` binary as a child process
+- ``stdio`` (default): spawns the ``racmem`` binary as a child process
   (MCP over stdio). Since ADR-0020 that child is a proxy that relays to an
-  ``ai-raccoon serve`` backend, starting one if none is listening. The data
+  ``racmem serve`` backend, starting one if none is listening. The data
   root comes ONLY from the ``--data-root`` flag (pass it via ``binary_args``)
   — no data-root environment variable is read by the CLI. Isolation (tests,
   scratch banks) is a temp ``--data-root`` plus a leased ``--port`` in
@@ -12,7 +12,7 @@ Two transports behind one duck-typed surface:
   default port, and never a transport flag — the removed stdio in-process recipe
   has no flag-shaped successor.
 - ``http``: connects to a running server's Streamable HTTP endpoint
-  (default ``http://127.0.0.1:7721/mcp``). ``ai-raccoon serve`` gates ``/mcp``
+  (default ``http://127.0.0.1:7721/mcp``). ``racmem serve`` gates ``/mcp``
   behind a loopback token (``McpTokenGate``); this transport reads
   ``token_file`` (default ``~/.ai-raccoon/mcp-token``) at connect and sends it
   as ``X-AiRaccoon-Token`` — only when ``url`` is loopback, so the secret
@@ -171,9 +171,9 @@ class _MCPClient:
 
 
 class StdioClient(_MCPClient):
-    """Spawns ``ai-raccoon`` as a child process and speaks MCP over stdio."""
+    """Spawns ``racmem`` as a child process and speaks MCP over stdio."""
 
-    def __init__(self, binary: str = "ai-raccoon", args: Optional[list] = None) -> None:
+    def __init__(self, binary: str = "racmem", args: Optional[list] = None) -> None:
         super().__init__()
         self._binary = binary
         self._args = list(args or [])
@@ -204,7 +204,7 @@ class HttpClient(_MCPClient):
     """Connects to a running server's Streamable HTTP MCP endpoint.
 
     ``token_file`` (default ``~/.ai-raccoon/mcp-token``) is read at connect time and, when
-    ``url`` targets loopback, sent as ``X-AiRaccoon-Token`` — the header ``ai-raccoon serve``
+    ``url`` targets loopback, sent as ``X-AiRaccoon-Token`` — the header ``racmem serve``
     requires. A missing, unreadable, empty or whitespace-only file just means no header is
     sent, and serve is fail-closed: without the token the endpoint refuses instead of serving
     ungated (the ungated ``--transport http`` posture retired with ADR-0104).

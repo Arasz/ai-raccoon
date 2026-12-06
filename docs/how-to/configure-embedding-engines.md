@@ -3,7 +3,7 @@
 Select, configure, and switch embedding models for vector search.
 
 > **A fresh bank has no memory engine.** Memory search runs keyword-only until you run
-> `ai-raccoon model embedding set local` (Recipe 1, the recommended engine). The `warning`
+> `racmem model embedding set local` (Recipe 1, the recommended engine). The `warning`
 > on a `query` result says so, and `doctor` reports the same state.
 
 ---
@@ -79,7 +79,7 @@ comparison, live in [Embedding benchmark](../reference/embedding-benchmark.md).
 Switch to or restore the bundled ONNX model:
 
 ```bash
-ai-raccoon model embedding set local
+racmem model embedding set local
 ```
 
 *The local model needs no network access and runs in-process via ONNX Runtime.*
@@ -115,18 +115,18 @@ Vulkan loader needs to find it. Since 1.52.3 the tool supplies one for its own p
 case, under `$TMPDIR/ai-raccoon/`, so WebGPU still finds the GPU.
 The opt-in `cuda` device still loads through the plugin mechanism the upstream issue was reported
 against. It ran without aborting on a Tesla T4 (see the CUDA section below), but that is one host; if
-the server dies on the first embed after you set it, run `ai-raccoon settings model device auto`.
+the server dies on the first embed after you set it, run `racmem settings model device auto`.
 
 `settings model device` changes which of these an operator opts into, taking effect on the next
 server restart:
 
 ```bash
-ai-raccoon settings model device auto            # default: the bundled model on the GPU, other models on the CPU
-ai-raccoon settings model device gpu             # every local model on the GPU where the platform has one
-ai-raccoon settings model device cpu             # never the GPU
-ai-raccoon settings model device mlx             # bundled model only, osx-arm64 only — see below
-ai-raccoon settings model device coreml          # bundled model only, osx-arm64 only, Neural Engine — see below
-ai-raccoon settings model device cuda <path>      # every local model, opt-in, needs a provider library — see below
+racmem settings model device auto            # default: the bundled model on the GPU, other models on the CPU
+racmem settings model device gpu             # every local model on the GPU where the platform has one
+racmem settings model device cpu             # never the GPU
+racmem settings model device mlx             # bundled model only, osx-arm64 only — see below
+racmem settings model device coreml          # bundled model only, osx-arm64 only, Neural Engine — see below
+racmem settings model device cuda <path>      # every local model, opt-in, needs a provider library — see below
 ```
 
 `auto` keeps downloaded models on the CPU because a quantized (int8) model produces slightly
@@ -142,7 +142,7 @@ driver, `"CPU (GPU refused: …) (CUDA refused: …)"`. On linux-arm64 the WebGP
 `"this platform's ONNX Runtime core has no WebGPU"`. During construction, a refused GPU
 attempt falls through to the next provider, and the log line says which one was selected and why
 the others were skipped. CUDA inference failures also attempt fallback; if building or running
-that replacement fails, the error propagates. Force the CPU outright with `ai-raccoon settings model device cpu`.
+that replacement fails, the error propagates. Force the CPU outright with `racmem settings model device cpu`.
 
 **`mlx` is opt-in and bundled-engine-only** ([ADR-0110](../adr/0110-opt-in-mlx-execution-provider-for-the-bundled-engine.md)):
 it runs the bundled engine through the onnxruntime MLX plugin execution provider instead of
@@ -163,7 +163,7 @@ warning if the cap could not be set.
 
 #### CoreML (opt-in, osx-arm64 only, the Neural Engine)
 
-`ai-raccoon settings model device coreml` ([ADR-0118](../adr/0118-opt-in-coreml-device-on-the-neural-engine.md))
+`racmem settings model device coreml` ([ADR-0118](../adr/0118-opt-in-coreml-device-on-the-neural-engine.md))
 runs the bundled engine through the CoreML execution provider, on a graph re-exported for the
 Neural Engine (`model_fp16_ane.onnx`, 5.7 MB, shipped next to the CPU and MLX graphs). It applies
 to the bundled model only. A downloaded model ignores it and keeps running on the CPU, the same way
@@ -187,9 +187,9 @@ longer than 1024 tokens run on a plain CPU session, never on a bucket.
 **Cache.** The compiled sessions live under `<data-root>/coreml-cache/`, about 808 MiB across the
 four buckets, with their state in `coreml-cache/status.json`. A tool update reuses it; the first
 start after an update that changes the model compiles once more and deletes the old set.
-`ai-raccoon doctor` reports the device state and cache size: `coreml: <state> ... cache <N> MiB`.
+`racmem doctor` reports the device state and cache size: `coreml: <state> ... cache <N> MiB`.
 
-**Switching back.** `ai-raccoon settings model device auto` (or `gpu`, `cpu`, `mlx`) restores the
+**Switching back.** `racmem settings model device auto` (or `gpu`, `cpu`, `mlx`) restores the
 previous chain on the next restart. The cache stays in place, so switching back to `coreml` later
 skips the compile. No bank re-embeds either way: CoreML's vectors match the CPU's inside the same
 parity bar WebGPU and MLX already meet.
@@ -215,7 +215,7 @@ model, not only the bundled one.
 
    ```powershell
    $env:PATH = "C:\cuda\bin;C:\cudnn\bin;$env:PATH"
-   ai-raccoon serve
+   racmem serve
    ```
 
    A server launched by another application or service needs those directories in that launcher’s
@@ -225,8 +225,8 @@ model, not only the bundled one.
 3. Point the tool at the provider library:
 
    ```bash
-   ai-raccoon settings model device cuda /abs/path/to/libonnxruntime_providers_cuda.so   # Linux
-   ai-raccoon settings model device cuda "C:\path\to\onnxruntime_providers_cuda.dll"     # Windows
+   racmem settings model device cuda /abs/path/to/libonnxruntime_providers_cuda.so   # Linux
+   racmem settings model device cuda "C:\path\to\onnxruntime_providers_cuda.dll"     # Windows
    ```
 
 4. Restart the server with that environment. A session tries CUDA first, falls back to WebGPU,
@@ -253,7 +253,7 @@ abort. The reported Windows RTX PRO 1000 run also matched CPU output with the CU
 folders on `PATH`; without them, its first inference failed to load `cudnn64_9.dll`. These
 measurements do not establish support for every GPU or driver. If it does not work, the session
 falls back to WebGPU or the CPU and the log line names the refusal reason. If the process dies
-on the first embed instead, switch back with `ai-raccoon settings model device auto`. Report anything unexpected on the
+on the first embed instead, switch back with `racmem settings model device auto`. Report anything unexpected on the
 repository.
 
 `win-arm64` and `linux-arm64` have no CUDA provider build; `settings model device cuda <path>`
@@ -268,7 +268,7 @@ Kaggle or Colab notebook (prefix it with `!`) or a Lightning AI Studio. It needs
 and network access:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Arasz/ai-raccoon/main/scripts/gpu-host-probe.py | python3 -
+curl -fsSL https://raw.githubusercontent.com/Arasz/racmem/main/scripts/gpu-host-probe.py | python3 -
 ```
 
 It prints the GPU, driver and Vulkan devices, builds the tests, installs the CUDA 13 runtime
@@ -281,7 +281,7 @@ closing `PROBE SUMMARY` block says which paths ran and, for a WebGPU fallback, w
 Use official OpenAI text embeddings:
 
 ```bash
-ai-raccoon model embedding set openai text-embedding-3-small --api-key "sk-..."
+racmem model embedding set openai text-embedding-3-small --api-key "sk-..."
 ```
 
 ### Recipe 3: Configure Ollama or local LLM server
@@ -289,14 +289,14 @@ ai-raccoon model embedding set openai text-embedding-3-small --api-key "sk-..."
 Point to a local Ollama or LM Studio OpenAI-compatible endpoint:
 
 ```bash
-ai-raccoon model embedding set openai bge-m3 http://localhost:11434/v1 --api-key "ollama"
+racmem model embedding set openai bge-m3 http://localhost:11434/v1 --api-key "ollama"
 ```
 
 Declare the output dimension whenever it is not 384 — sqlite-vec cannot infer it, and
 the vector index has to be rebuilt to match:
 
 ```bash
-ai-raccoon model embedding set openai text-embedding-3-large --api-key "sk-..." --dims 3072
+racmem model embedding set openai text-embedding-3-large --api-key "sk-..." --dims 3072
 ```
 
 `model embedding set` probes the endpoint before it commits. A `--dims` the endpoint contradicts,
@@ -309,9 +309,9 @@ Download a model into `<data-root>/models/<slug>`, verified against the SHA-256 
 Hugging Face publishes as LFS oids, then activate it as a second step:
 
 ```bash
-ai-raccoon model download BAAI/bge-m3 --dry-run   # resolve, print files, sizes and pins
-ai-raccoon model download BAAI/bge-m3 --yes       # >500 MB needs --yes
-ai-raccoon model embedding set local <data-root>/models/bge-m3
+racmem model download BAAI/bge-m3 --dry-run   # resolve, print files, sizes and pins
+racmem model download BAAI/bge-m3 --yes       # >500 MB needs --yes
+racmem model embedding set local <data-root>/models/bge-m3
 ```
 
 The download writes `ai-raccoon.manifest.json` beside the model files, describing its
@@ -328,8 +328,8 @@ Hugging Face's token ids exactly. Community ONNX exports keep several variants s
 pick the one you want with `--file`:
 
 ```bash
-ai-raccoon model download onnx-community/embeddinggemma-300m-ONNX --file onnx/model_quantized.onnx
-ai-raccoon model download onnx-community/Qwen3-Embedding-0.6B-ONNX --file onnx/model_int8.onnx --yes
+racmem model download onnx-community/embeddinggemma-300m-ONNX --file onnx/model_quantized.onnx
+racmem model download onnx-community/Qwen3-Embedding-0.6B-ONNX --file onnx/model_int8.onnx --yes
 ```
 
 Some models were trained with prompts in front of queries and documents. The download copies
@@ -387,7 +387,7 @@ configured independently of everything above — activating it never touches
 `embedding.provider`/`embedding.model`/`embedding.engine`, and vice versa.
 
 ```bash
-ai-raccoon model code set default
+racmem model code set default
 ```
 
 That is the whole recipe. It activates the bundled model (the same one memory uses, so one session
@@ -396,7 +396,7 @@ downloaded. Before 1.47.0 this command downloaded `faxenoff/code-daemon-embed-v1
 on that model keeps it until you run the command again.
 
 It is the one command every surface that can notice a missing code engine quotes: the
-`code engine not configured` search warning, `ai-raccoon doctor`, the MCP server
+`code engine not configured` search warning, `racmem doctor`, the MCP server
 instructions and the `query` tool description all name this exact string
 (`CodeEngineSetup.DefaultModelCommand` — one constant, not six copies).
 
@@ -409,8 +409,8 @@ work out yourself" is a hint people do not complete (#422).
 The long way round still works, and is what you want for a non-default model:
 
 ```bash
-ai-raccoon model download faxenoff/code-daemon-embed-v1
-ai-raccoon model code set local <data-root>/models/faxenoff__code-daemon-embed-v1
+racmem model download faxenoff/code-daemon-embed-v1
+racmem model code set local <data-root>/models/faxenoff__code-daemon-embed-v1
 ```
 
 `faxenoff/code-daemon-embed-v1`'s HF repo ships no `added_tokens_decoder` in its
@@ -442,9 +442,9 @@ degrades to FTS5-only until the `code-reindex` maintenance job re-embeds the pen
 rows on its own cadence.
 
 ```bash
-ai-raccoon settings model show          # includes codeModel/codeEngine when set
-ai-raccoon settings model code reset    # deletes ONLY the code engine rows
-ai-raccoon settings model reset         # the memory engine's reset; never touches code rows
+racmem settings model show          # includes codeModel/codeEngine when set
+racmem settings model code reset    # deletes ONLY the code engine rows
+racmem settings model reset         # the memory engine's reset; never touches code rows
 ```
 
 ---
@@ -475,7 +475,7 @@ sequenceDiagram
     
     participant Relay as Relay (on-demand job)
 
-    Dev->>Server: `ai-raccoon model embedding set ...`
+    Dev->>Server: `racmem model embedding set ...`
     rect rgb(240, 240, 240)
         note over Server,Store: one transaction (ADR-0076)
         Server->>Store: Write the new engine settings

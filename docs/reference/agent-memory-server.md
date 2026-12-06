@@ -1,6 +1,6 @@
 # Agent memory server — reference
 
-The ai-raccoon MCP server's complete agent-facing contract: tools, prompts,
+The racmem MCP server's complete agent-facing contract: tools, prompts,
 environment variables, contexts, and error shapes. Consult this mid-task when
 integrating or debugging; see `docs/work/features-agent-memory/spec-issue-1.md` for the
 design rationale and `docs/work/features-native-memory/spec.json` for the native-store
@@ -22,10 +22,10 @@ Use the exact built-in `projectId="shared"` for supported documents outside a re
 It needs no minted ID or registration. Configure and register its path:
 
 ```sh
-ai-raccoon settings ingest scope add shared /absolute/documents
-ai-raccoon settings watch enable shared true
-ai-raccoon watch add shared /absolute/documents
-ai-raccoon watch status shared
+racmem settings ingest scope add shared /absolute/documents
+racmem settings watch enable shared true
+racmem watch add shared /absolute/documents
+racmem watch status shared
 ```
 
 `add_watch` and `ingest_file`/`ingest_directory` accept the same explicit
@@ -84,7 +84,7 @@ HTTP route, answers with `structuredContent` plus the same JSON as text (null fi
 tools' `outputSchema` requires them), and refuses with the same kind as that route. A refusal is an error
 result whose text is `<kind>: <message>` and whose `structuredContent` is `{"error": {"kind", "message"}}`.
 Range refusals name the inclusive bounds (for example depth 0 to 10). Two further HTTP routes have no tool: `POST /decisions/projects/{projectId}/imports/semantica/preview`
-(read access) and `.../apply` (write access) serve `ai-raccoon decisions import-semantica`; their bodies carry the
+(read access) and `.../apply` (write access) serve `racmem decisions import-semantica`; their bodies carry the
 two files as base64.
 `memory_configure` and `memory_set_structure_alpha` were removed by the CLI-config
 refactor: configuration is no longer an MCP tool — the CLI verbs are the single
@@ -174,7 +174,7 @@ config channel (see [Command-line options](#command-line-options)).
   to the code section too, at the same value passed for memory's (ADR-0088 decision 5; no
   separate `codeRrfK`/etc. namespace). Memory search degrades by configuration state too: with no
   `embedding.provider` configured, it is FTS5-only and carries a `warning`
-  (`"memory engine not configured — the memory section is FTS5-only"`); `ai-raccoon model embedding
+  (`"memory engine not configured — the memory section is FTS5-only"`); `racmem model embedding
   set local` activates the bundled engine. Code search degrades the same way: with no
   `embedding.codeModel` configured, it is FTS5-only and carries its own `warning`
   (`"code engine not configured — the code section is FTS5-only"`); once a code engine is configured
@@ -268,10 +268,10 @@ config channel (see [Command-line options](#command-line-options)).
   can tell "everything queued was already shared" (`skippedDuplicates` > 0, `failures` empty) apart
   from "everything failed" (`failures` covers the whole batch), and can see partial success instead
   of a single pass/fail verdict for the batch.
-- **Embedding engine (CLI, not a tool):** `ai-raccoon model embedding set local [path]` selects
+- **Embedding engine (CLI, not a tool):** `racmem model embedding set local [path]` selects
   the bundled granite-embedding-small-english-r2, fp16 export (in-process, ~97 MB,
   Apache-2.0, SHA-256 pinned, GPU-first where the platform has one — ADR-0108);
-  `ai-raccoon model embedding set openai {model-id} [base-url] [--api-key <key>]`
+  `racmem model embedding set openai {model-id} [base-url] [--api-key <key>]`
   selects any OpenAI-compatible `baseUrl` (default `https://api.openai.com/v1`).
   `model` is the model id for openai or a custom ONNX path for local; it defaults to
   the bundled model for local, is required for openai. A local **directory** must contain
@@ -284,7 +284,7 @@ config channel (see [Command-line options](#command-line-options)).
   vector index first when the dimension differs. The `engine` field in the
   result is the stable fingerprint (`local:bundled`, `openai:text-embedding-3-small@<baseUrl>`,
   etc.) — a change triggers the re-embed.
-- **Downloading a local model (CLI, not a tool):** `ai-raccoon model download {repo-id}`
+- **Downloading a local model (CLI, not a tool):** `racmem model download {repo-id}`
   resolves a Hugging Face repo, downloads the ONNX model + its external data + tokenizer with
   SHA-256 pins captured from the LFS oids BEFORE download (verify-or-delete, no half-installed
   model), runs an ONNX Runtime opset smoke test, and writes `ai-raccoon.manifest.json` into
@@ -292,7 +292,7 @@ config channel (see [Command-line options](#command-line-options)).
   `--dir`, `--dry-run` (resolve + print sizes/oids, download nothing), `--yes` (confirm
   downloads > 500 MB). It never activates the model — `model embedding set local <dir>` is the explicit
   next step (plan `docs/work/2026-08-21-arbitrary-embedding-models-plan.md`, D4/D8).
-- **Code corpus embedding engine (CLI, not a tool):** `ai-raccoon model code set local <dir>`
+- **Code corpus embedding engine (CLI, not a tool):** `racmem model code set local <dir>`
   activates a manifest directory for the code corpus — independent of the memory engine above,
   its own `embedding.codeModel`/`embedding.codeEngine`/`embedding.codeDimensions` settings rows.
   `<dir>` must contain `ai-raccoon.manifest.json`; its declared dimension is accepted as-is and
@@ -307,17 +307,17 @@ config channel (see [Command-line options](#command-line-options)).
   own on-demand
   cadence, rather than re-embedding inline itself; there is no outbox, no relay wait, and memory
   tools are never blocked.
-  `ai-raccoon model code set default` activates the bundled granite-embedding-small-english-r2
+  `racmem model code set default` activates the bundled granite-embedding-small-english-r2
   model — the same files memory uses — for the code corpus; nothing is downloaded (ADR-0108,
   replacing the earlier default of downloading `faxenoff/code-daemon-embed-v1`)
   (`CodeEngineSetup.DefaultModelCommand`, the exact string the search warning, `doctor`, and the
   `query` tool description all quote). For a non-default model, the manual two-step still
-  applies: `ai-raccoon model download {repo-id}` then `ai-raccoon model code
-  set local <dir>`. `ai-raccoon settings model
-  show` includes the `codeModel`/`codeEngine` rows when set; `ai-raccoon settings model reset`
-  never touches them; `ai-raccoon settings model code reset` deletes only them, leaving the
+  applies: `racmem model download {repo-id}` then `racmem model code
+  set local <dir>`. `racmem settings model
+  show` includes the `codeModel`/`codeEngine` rows when set; `racmem settings model reset`
+  never touches them; `racmem settings model code reset` deletes only them, leaving the
   memory engine untouched (`docs/work/2026-08-21-code-search-implementation-plan.md` §3.3).
-- **Structure alpha (CLI, not a tool):** `ai-raccoon settings retrieval alpha set {0..1}`
+- **Structure alpha (CLI, not a tool):** `racmem settings retrieval alpha set {0..1}`
   writes the dual-vector fusion alpha (`retrieval.structureAlpha`, 0..1; default 0.5)
   used by search as `score = alpha × content + (1 − alpha) × heading-path structure`.
   Applies to subsequent searches, no re-embedding.
@@ -363,7 +363,7 @@ config channel (see [Command-line options](#command-line-options)).
 - **Background reaper:** the same sweep also runs unattended on HTTP/S hosts, and it is
   **ON by default** — every 24 h it sweeps each project and *deletes* (never a dry run).
   It is the one background service that destroys data, so it has a kill switch:
-  `ai-raccoon settings sweep disable`. `ai-raccoon settings sweep show` reports the whole policy —
+  `racmem settings sweep disable`. `racmem settings sweep show` reports the whole policy —
   `enabled: True  interval: 24 h  threshold: 0.3` — and `settings sweep interval-hours {1..8760}`
   retunes the cadence live, no server restart needed. The kill switch fails safe: any
   casing of `false` in `sweep.enabled.global` disarms it, and only an explicit `false`
@@ -386,7 +386,7 @@ config channel (see [Command-line options](#command-line-options)).
   project — is refused as `unknown-hash`. Side effect: an entry carrying a TTL leaves
   `trigger_memory_sharing`'s candidate set unless that call passes `includeTtlRows`.
 - **File watching:** watching is enabled per project (or `*`) with
-  `ai-raccoon settings watch enable|disable {project-id|*} {true|false}`, restricted to a scope
+  `racmem settings watch enable|disable {project-id|*} {true|false}`, restricted to a scope
   allowlist (`settings ingest scope add|remove|list`) and a concurrency cap (`settings watch
   concurrency {project-id|*} {1..16}`, default 4) — all CLI-only, except `watch registered`,
   which stays top-level. Quote the `*` wildcard in the
@@ -512,7 +512,7 @@ tool it is (see [ADR-0024](../adr/0024-unknown-id-contract.md)):
   that was never begun.
 - **An unregistered `projectId` is refused on every call, reads included, not silently founded.**
   ADR-0089 decision 3, amended by ADR-0127: a call is refused (`project-not-registered`, see
-  [Error shapes](#error-shapes)) unless the id is registered (`save_project_id_token` or `ai-raccoon project id register <id>`) or the bank already holds rows
+  [Error shapes](#error-shapes)) unless the id is registered (`save_project_id_token` or `racmem project id register <id>`) or the bank already holds rows
   for it (a legacy id, which keeps working with a one-time warning, EventId 433). Reads never
   register an id; until a project-ids repair finishes, a write under an unregistered raw-text id
   still registers it. The only calls that pass without a registered id are `save_project_id_token`,
@@ -555,7 +555,7 @@ nobody pushes the total over cap.
 
 | Prompt | Purpose |
 |---|---|
-| `memory-usage-guide` | Protocol: always pass `project_id`; **search memory first** (2-3 query formulations) and escalate to web/code search only by result, writing findings back; watch setup (`ai-raccoon settings ingest scope add` + `settings watch enable`, then `add_watch`/`status`/`remove`); workspace isolation, promotion via `share_memory`, search scopes, degradation, bulk ingest. |
+| `memory-usage-guide` | Protocol: always pass `project_id`; **search memory first** (2-3 query formulations) and escalate to web/code search only by result, writing findings back; watch setup (`racmem settings ingest scope add` + `settings watch enable`, then `add_watch`/`status`/`remove`); workspace isolation, promotion via `share_memory`, search scopes, degradation, bulk ingest. |
 | `workspace-consolidation-guide` | Ritual: list the outbox, promote durable facts, drop noise. |
 
 ## Contexts
@@ -578,7 +578,7 @@ Three-tier access control (FR-NM-2), enforced at the tool boundary:
 | `full` | ✓ | ✓ | ✓ |
 
 - The **global default** is `rw`.
-- The global default is set with `ai-raccoon settings access default set {ro|rw|full}`
+- The global default is set with `racmem settings access default set {ro|rw|full}`
   (row `access.mode.global` in the settings table; unset resolves to `rw`).
 - A **per-project override** is stored in the settings table under
   `access.mode.project:<id>` — it takes precedence over the global setting.
@@ -610,7 +610,7 @@ never in the environment and never in tracked files.
 
 The server parses its own arguments (System.CommandLine 2.0.10) before the host
 builds. Launch-identity flags are CLI-only; a verb runs a one-shot config command
-against the bank (results to stdout), bare `ai-raccoon` (with optional launch flags)
+against the bank (results to stdout), bare `racmem` (with optional launch flags)
 runs the server. A server-routed verb (`settings …`, `model …`, `watch registered`,
 `noise entries`, `repair`, …) reaches its backend the same way the proxy does:
 attach-or-start behind a cryptographic proof of backend identity
@@ -622,7 +622,7 @@ startup, but valid identity proof can still permit attachment. A shared backend 
 started) is shared and outlives the command under the 4h idle watchdog, so the command
 says so on stderr and names how to stop it:
 `ai-raccoon: the backend on port <n> keeps running after this command exits, under its
-own idle timeout — stop it with ai-raccoon serve --restart --port <n>`.
+own idle timeout — stop it with racmem serve --restart --port <n>`.
 
 | Option | Values | Default |
 |---|---|---|
@@ -639,13 +639,13 @@ because it is no longer unconditionally trusted: a listener earns it by proving
 possession of this root's `identity-key` first (ADR-0106 §D1/D2).
 
 `proxy` is the default and the zero-config path
-([ADR 0020](../adr/0020-always-on-http-stdio-proxy.md)): bare `ai-raccoon`
+([ADR 0020](../adr/0020-always-on-http-stdio-proxy.md)): bare `racmem`
 opens no bank, resolves no encryption key, and loads no embedding model. It probes the
 configured port and, when a listener there proves it holds this root's identity key
 over a bounded `POST /identity/prove` challenge, attaches to it and starts nothing —
 this process never dials `/mcp` on an unproven listener, so a process that merely
 holds the configured port cannot receive the loopback token or a tool payload
-([ADR 0106](../adr/0106-attach-or-start-with-backend-identity-proof.md), F70). Only connection refusal permits starting `ai-raccoon serve --port <configured>`.
+([ADR 0106](../adr/0106-attach-or-start-with-backend-identity-proof.md), F70). Only connection refusal permits starting `racmem serve --port <configured>`.
 The launcher rechecks the three-state probe immediately before starting; an
 inconclusive result is not an absent listener. Failed proof, including failure
 of a listener returned by a new shared start, causes exit `50` (`Server.Unproven`)
@@ -663,7 +663,7 @@ settings verb given one. A separate, earlier refusal applies before any of this:
 — a `--data-root` that resolves to neither the default root nor an existing bank
 refuses before the proxy ever probes a port or spawns a process, with exit `31`
 (`ErrorCode.Bank.NoBank`) and a line naming the typo-check remedy
-(`ai-raccoon: no bank exists at '<path>' — create it with 'ai-raccoon --data-root <path> serve', or check --data-root for a typo`; a project-scope launch adds `--install-scope project` before `serve`);
+(`ai-raccoon: no bank exists at '<path>' — create it with 'racmem --data-root <path> serve', or check --data-root for a typo`; a project-scope launch adds `--install-scope project` before `serve`);
 the default root keeps its unconditional bootstrap. The stdio and https transports were removed outright
 ([ADR-0104](../adr/0104-remove-the-stdio-full-server-mode.md)): on a bare
 launch the removed `stdio` value exits 14 (`Usage.RemovedTransport`) with a
@@ -721,14 +721,14 @@ shared server running under the idle watchdog. Failed identification refuses
 acquisition without creating another backend ([ADR-0128](../adr/0128-refuse-unproven-backend-without-private-fallback.md)).
 This section describes `serve` itself, whether started by the proxy or by hand.
 
-`ai-raccoon serve` is the HTTP mode as a first-class verb: it forces the http
+`racmem serve` is the HTTP mode as a first-class verb: it forces the http
 transport, applies a 4h idle watchdog (`--idle-timeout 90s|30m|4h|1d`, `0`
 disables), prints the bound URL to stdout, and stays in the foreground —
-background it with `ai-raccoon serve > serve.log 2>&1 &` (POSIX). A busy port
+background it with `racmem serve > serve.log 2>&1 &` (POSIX). A busy port
 tries the identity proof before anything else: a listener that proves it
 holds this root's `identity-key` is attached to, and `serve` exits `0`
 without ever opening the bank — the owning process keeps the watchdog. A
-listener that cannot prove — a foreign process, or an ai-raccoon serving
+listener that cannot prove — a foreign process, or an racmem serving
 another root — is refused with exit code `50` (`Server.Unproven`) and a line naming the remedy
 (stop the listener yourself, or pass `--port 0` for a private one); nothing
 is asked to stop and nothing is joined
@@ -743,7 +743,7 @@ the listener, then asks it to stop over `POST /shutdown` (token-guarded,
 POST-only), waits for the port to free, then serves in its place; with
 nothing listening it is a plain `serve`. A listener that cannot prove is
 refused before the token file is even read, with exit 50 (`Server.Unproven`) and a line naming
-the manual stop (`ai-raccoon serve observability pid --port <n>`, then serve
+the manual stop (`racmem serve observability pid --port <n>`, then serve
 again) — never the token it would have sent, and never a flag that no longer
 exists ([ADR-0106](../adr/0106-attach-or-start-with-backend-identity-proof.md)
 D1/D2, reverting F70/K1's `--attach`-shaped trust decision from
@@ -766,7 +766,7 @@ listener before anything else ([ADR-0106](../adr/0106-attach-or-start-with-backe
 D5): one that cannot prove this root's identity key receives only the probe and
 the challenge — no `/observability` read, no token, no shutdown — and is refused
 with exit code 50 (`Server.Unproven`) and a line naming the manual stop. A proven listener that does
-not identify as an ai-raccoon over `/observability` is refused the same way.
+not identify as an racmem over `/observability` is refused the same way.
 
 `/mcp` and `/shutdown` require `X-AiRaccoon-Token` or `Authorization: Bearer
 <token>` (the Bearer envelope added 2026-08-09, see
@@ -798,7 +798,7 @@ on token-gated `serve` hosts (see [SECURITY.md](../../SECURITY.md)).
 entry for the actually-bound URL, now with a `headers` map carrying
 `X-AiRaccoon-Token: ${AIRACCOON_MCP_TOKEN}` alongside the URL — a
 placeholder, never a live token. Keep stderr out of the entry file:
-`ai-raccoon serve --mcp-entry > entry.json 2> serve.log &`. One long-lived
+`racmem serve --mcp-entry > entry.json 2> serve.log &`. One long-lived
 HTTP server replaced the old per-connection stdio processes (removed outright,
 see [ADR-0104](../adr/0104-remove-the-stdio-full-server-mode.md)) and lets the
 background extraction and bank-maintenance hosted services actually
@@ -807,12 +807,12 @@ connection that actually authenticates is the advanced path below.
 
 #### Direct HTTP access (advanced)
 
-Bare `ai-raccoon` (the proxy) is the default, handles the token itself, and
+Bare `racmem` (the proxy) is the default, handles the token itself, and
 needs none of what follows. Connecting a client straight to `serve`'s URL,
 bypassing the proxy, is still genuinely useful for two narrower cases: a
 client that cannot spawn a process at all (a containerised or remote client,
 a gateway reaching in over a tunnel), and bisecting a **proxy** failure.
-When bare `ai-raccoon` itself is what is broken, start a `serve` on a scratch
+When bare `racmem` itself is what is broken, start a `serve` on a scratch
 port and `curl` it directly. That split is the diagnostic you reach for exactly
 when the default is down.
 
@@ -827,7 +827,7 @@ than by care.
 `~/.hermes/.env`, never in `config.yaml`:
 
 ```bash
-ai-raccoon serve > serve.log 2>&1 &
+racmem serve > serve.log 2>&1 &
 hermes mcp add ai-raccoon --url http://127.0.0.1:7721/mcp
 #   "Does this server require authentication?" -> y
 #   "API key / Bearer token"                   -> paste the output of: cat ~/.ai-raccoon/mcp-token
@@ -843,7 +843,7 @@ hand or start from a fresh profile.
 placeholder resolves against:
 
 ```bash
-ai-raccoon serve --mcp-entry > entry.json 2> serve.log &
+racmem serve --mcp-entry > entry.json 2> serve.log &
 echo "AIRACCOON_MCP_TOKEN=$(cat ~/.ai-raccoon/mcp-token)" >> ~/.hermes/.env
 ```
 
@@ -861,7 +861,7 @@ and untracked:
 
 ```bash
 export AIRACCOON_MCP_TOKEN=$(cat ~/.ai-raccoon/mcp-token)
-claude mcp add --transport http --scope user ai-raccoon http://127.0.0.1:7721/mcp \
+claude mcp add --transport http --scope user racmem http://127.0.0.1:7721/mcp \
   --header 'X-AiRaccoon-Token: ${AIRACCOON_MCP_TOKEN}'
 ```
 
@@ -920,74 +920,74 @@ inline; [cli-reference.md](cli-reference.md) is the complete verb tree, includin
 every exit code.
 
 Every family below lives under the top-level `settings` command
-(`ai-raccoon settings <family> …`), with four exceptions that stay top-level because they
+(`racmem settings <family> …`), with four exceptions that stay top-level because they
 either read a table `settings` doesn't own or perform an operation that isn't a settings
-write: `ai-raccoon watch registered` (reads the watches table), `ai-raccoon extract prune`
-(deletes `promotion_queue` rows), `ai-raccoon model embedding set` (starts re-embedding the whole bank in the
-background, ADR-0076), and `ai-raccoon encryption` / `ai-raccoon serve` (unaffected by this split).
+write: `racmem watch registered` (reads the watches table), `racmem extract prune`
+(deletes `promotion_queue` rows), `racmem model embedding set` (starts re-embedding the whole bank in the
+background, ADR-0076), and `racmem encryption` / `racmem serve` (unaffected by this split).
 
 ```bash
 # settings access: who may do what per project
-ai-raccoon settings access default set {ro|rw|full}
-ai-raccoon settings access default show
-ai-raccoon settings access set {project-id|*} {ro|rw|full}
-ai-raccoon settings access unset {project-id|*}
-ai-raccoon settings access list
+racmem settings access default set {ro|rw|full}
+racmem settings access default show
+racmem settings access set {project-id|*} {ro|rw|full}
+racmem settings access unset {project-id|*}
+racmem settings access list
 
 # model: embedding engine selection ('set' stays top-level — it starts re-embedding the whole bank in
 # the background, ADR-0076; 'show'/'reset' move under settings)
-ai-raccoon model embedding set local [path]
-ai-raccoon model embedding set openai {model-id} [base-url] [--api-key <key>]
-ai-raccoon settings model embedding reset
-ai-raccoon settings model embedding show
-ai-raccoon settings model threads {n}       # ORT intra-op thread cap; 0 = ORT default, unset = max(1, logicalCores/2)
-ai-raccoon settings model device {auto|gpu|cpu|mlx|coreml|cuda [path]}   # auto (default) puts only the bundled model on the GPU (ADR-0108); mlx is bundled-engine + osx-arm64 only (ADR-0110); coreml is bundled-engine + osx-arm64 only, the Neural Engine (ADR-0118); cuda needs a path to a CUDA provider library and applies to every local model (ADR-0112)
+racmem model embedding set local [path]
+racmem model embedding set openai {model-id} [base-url] [--api-key <key>]
+racmem settings model embedding reset
+racmem settings model embedding show
+racmem settings model threads {n}       # ORT intra-op thread cap; 0 = ORT default, unset = max(1, logicalCores/2)
+racmem settings model device {auto|gpu|cpu|mlx|coreml|cuda [path]}   # auto (default) puts only the bundled model on the GPU (ADR-0108); mlx is bundled-engine + osx-arm64 only (ADR-0110); coreml is bundled-engine + osx-arm64 only, the Neural Engine (ADR-0118); cuda needs a path to a CUDA provider library and applies to every local model (ADR-0112)
 
 # model code set: the code corpus's own engine — independent settings rows, any manifest
 # dimension accepted (vec_code is reconciled to it), no memory-bank re-embed
-ai-raccoon model code set default   # activates the bundled granite-embedding-small-english-r2 model — the same one memory uses; downloads nothing (ADR-0108)
-ai-raccoon model code set local <dir>
-ai-raccoon settings model code reset
-ai-raccoon settings model code show
+racmem model code set default   # activates the bundled granite-embedding-small-english-r2 model — the same one memory uses; downloads nothing (ADR-0108)
+racmem model code set local <dir>
+racmem settings model code reset
+racmem settings model code show
 
 # settings retrieval: hybrid-search blend weight and per-call tuning defaults (full list, docs/reference/search-parameters.md)
-ai-raccoon settings retrieval alpha set {0..1}
-ai-raccoon settings retrieval alpha show
+racmem settings retrieval alpha set {0..1}
+racmem settings retrieval alpha show
 
 # settings sweep: the background reaper — ON by default, deletes expired entries on its
 # cadence (default every 24 h). 'sweep disable' is the kill switch; 'sweep show'
 # reports the whole policy (enabled, interval, threshold). Interval changes apply
 # live, no server restart needed.
-ai-raccoon settings sweep enable
-ai-raccoon settings sweep disable
-ai-raccoon settings sweep interval-hours {1..8760}
-ai-raccoon settings sweep threshold set {0..1}
-ai-raccoon settings sweep show
+racmem settings sweep enable
+racmem settings sweep disable
+racmem settings sweep interval-hours {1..8760}
+racmem settings sweep threshold set {0..1}
+racmem settings sweep show
 
 # settings sync: cloud snapshot sync
-ai-raccoon settings sync add s3 {url} --bucket {name} [--region {name}] [--object-key {key}] [--cli]
-ai-raccoon settings sync add azure {container} [--object-key {key}] [--cli --account {name}]
-ai-raccoon settings sync remove
-ai-raccoon settings sync show
+racmem settings sync add s3 {url} --bucket {name} [--region {name}] [--object-key {key}] [--cli]
+racmem settings sync add azure {container} [--object-key {key}] [--cli --account {name}]
+racmem settings sync remove
+racmem settings sync show
 
 # watch: file-watcher configuration (registers happen via add_watch).
 # 'watch registered' stays top-level — it reads the watches table, not settings.
-ai-raccoon settings watch enable {project-id|*} {true|false}
-ai-raccoon settings watch disable {project-id|*} {true|false}
-ai-raccoon settings ingest scope add {project-id|*} {path}
-ai-raccoon settings ingest scope remove {project-id|*} {path}
-ai-raccoon settings ingest scope list {project-id|*}
-ai-raccoon settings watch concurrency {project-id|*} {1..16}
-ai-raccoon settings watch list
-ai-raccoon watch registered [{project-id}]
-ai-raccoon settings watch remove {project-id|*}
+racmem settings watch enable {project-id|*} {true|false}
+racmem settings watch disable {project-id|*} {true|false}
+racmem settings ingest scope add {project-id|*} {path}
+racmem settings ingest scope remove {project-id|*} {path}
+racmem settings ingest scope list {project-id|*}
+racmem settings watch concurrency {project-id|*} {1..16}
+racmem settings watch list
+racmem watch registered [{project-id}]
+racmem settings watch remove {project-id|*}
 
 # encryption: bank key source (unaffected — the bootstrap path stays on the CLI)
-ai-raccoon encryption bitwarden [-t <token>]
-ai-raccoon encryption 1password
-ai-raccoon encryption show
-ai-raccoon encryption unset
-ai-raccoon encryption migrate
+racmem encryption bitwarden [-t <token>]
+racmem encryption 1password
+racmem encryption show
+racmem encryption unset
+racmem encryption migrate
 
 # extract: background shared-extraction (serve hosts only — the loop needs a
 # long-lived host; default interval 30 min;
@@ -996,16 +996,16 @@ ai-raccoon encryption migrate
 # promotion_queue rows orphaned by a deleted or re-chunked entries row (ADR-0023) —
 # read-only by default, --apply removes, idempotent). 'extract prune' stays
 # top-level — it deletes promotion_queue rows, not a settings write.
-ai-raccoon settings extract enable {true|false}
-ai-raccoon settings extract mode {propose|promote}
-ai-raccoon settings extract interval {minutes}
-ai-raccoon settings extract capacity {capacity}
-ai-raccoon settings extract auto-promote-threshold {score|off}
-ai-raccoon settings extract exclude add {prefix}
-ai-raccoon settings extract exclude remove {prefix}
-ai-raccoon settings extract exclude list
-ai-raccoon settings extract list
-ai-raccoon extract prune [--apply]
+racmem settings extract enable {true|false}
+racmem settings extract mode {propose|promote}
+racmem settings extract interval {minutes}
+racmem settings extract capacity {capacity}
+racmem settings extract auto-promote-threshold {score|off}
+racmem settings extract exclude add {prefix}
+racmem settings extract exclude remove {prefix}
+racmem settings extract exclude list
+racmem settings extract list
+racmem extract prune [--apply]
 
 # settings maintenance: bank housekeeping (every process checkpoints the WAL at startup
 # and shutdown; the periodic timer runs on serve hosts,
@@ -1013,10 +1013,10 @@ ai-raccoon extract prune [--apply]
 # embed-rows-per-run bounds the embed topic's single consumer's rows per drain
 # pass, for both corpora, default 128, range 64-4096; config changes apply live,
 # no server restart needed)
-ai-raccoon settings maintenance interval {minutes}
-ai-raccoon settings maintenance vacuum-interval {days}
-ai-raccoon settings maintenance embed-rows-per-run {rows}
-ai-raccoon settings maintenance list
+racmem settings maintenance interval {minutes}
+racmem settings maintenance vacuum-interval {days}
+racmem settings maintenance embed-rows-per-run {rows}
+racmem settings maintenance list
 ```
 
 **Encryption key sources.** Default: `AIRACCOON_DB_PASSPHRASE` (env). Alternative:
@@ -1138,7 +1138,7 @@ print to **stderr**; help and version exit 0, argv outside the grammar exits 11
 (`Usage.Unparseable`), a missing value exits 12 (`Usage.MissingValue`), and an invalid
 value exits 10 (`Usage.InvalidValue`). Generic host flags (`--environment`,
 `--contentRoot`, `--applicationName`) are accepted hidden and ignored. A zero-config
-`.mcp.json` entry is just `{"mcpServers": {"ai-raccoon": {"command": "ai-raccoon"}}}`;
+`.mcp.json` entry is just `{"mcpServers": {"ai-raccoon": {"command": "racmem"}}}`;
 registry installs (`.mcp/server.json`) pass no args (`packageArguments: []`).
 
 When a client points `command` at the repo instead of the installed tool (e.g. VS Code's
@@ -1171,7 +1171,7 @@ config, never in a shared or tracked file:
 {
   "mcpServers": {
     "ai-raccoon": {
-      "command": "ai-raccoon",
+      "command": "racmem",
       "env": {
         "AIRACCOON_DB_PASSPHRASE": "change-me"
       }
@@ -1185,8 +1185,8 @@ config, never in a shared or tracked file:
 Local embeddings run in-process on ONNX Runtime over granite-embedding-small-english-r2,
 fp16 export (dimension 384, pools through the graph's own `sentence_embedding` output)
 **bundled inside the tool package** as a manifest model directory —
-`ai-raccoon model embedding set local` needs no sidecar, server process or download.
-It is also the code corpus's default engine (`ai-raccoon model code set default`
+`racmem model embedding set local` needs no sidecar, server process or download.
+It is also the code corpus's default engine (`racmem model code set default`
 activates the same bundled files for code — see [ADR-0108](../adr/0108-one-bundled-engine-granite-small-fp16-on-the-gpu.md)).
 Sessions try the GPU first where the platform's ONNX Runtime build has one — WebGPU on macOS
 (built in) and on Windows and Linux x64 (a WebGPU-enabled core bundled in the package, [ADR-0115](../adr/0115-bundle-onnxruntimes-webgpu-core-for-windows-and-linux-x64.md); linux-arm64 stays on the CPU),
@@ -1201,14 +1201,14 @@ scripts/download-embedding-model.py          # -> src/AiRaccoon/Models/granite-e
                                               #    (model_fp16.onnx, model_fp16.onnx_data, tokenizer.json, ai-raccoon.manifest.json, …)
 ```
 
-A custom model overrides the bundled one via `ai-raccoon model embedding set local <dir>`
-(a manifest directory) or, for the legacy single-file path, `ai-raccoon model embedding
+A custom model overrides the bundled one via `racmem model embedding set local <dir>`
+(a manifest directory) or, for the legacy single-file path, `racmem model embedding
 set local /path/to/model.onnx` — the same download script also fetches the
 all-MiniLM-L6-v2 `vocab.txt` that lone-file path still tokenizes with.
 
 ## Embedding configuration matrix
 
-The embedding engine (configured via `ai-raccoon model …`) resolves exactly two engines:
+The embedding engine (configured via `racmem model …`) resolves exactly two engines:
 
 | Engine | `provider` | `model` | `baseUrl` | Key | Notes |
 |---|---|---|---|---|---|
@@ -1231,23 +1231,23 @@ source of truth; a test cross-checks this table against it.
 
 | Prefix | Condition | Example message |
 |---|---|---|
-| `path-outside-scope` | Ingest/watch path falls outside the project's declared ingest scope | `path-outside-scope: Path '<path>' is outside the ingest scope. Run 'ai-raccoon settings ingest scope add <projectId|*> <path>' to allow it.` |
+| `path-outside-scope` | Ingest/watch path falls outside the project's declared ingest scope | `path-outside-scope: Path '<path>' is outside the ingest scope. Run 'racmem settings ingest scope add <projectId|*> <path>' to allow it.` |
 | `path-not-found` | Ingest/watch path does not exist | `path-not-found: Path '<path>' does not exist.` |
 | `unknown-workspace` | `workspaceId` does not exist, or is not active, for the project | `unknown-workspace: Workspace '<id>' does not exist for project '<project>'.` |
 | `unknown-hash` | `hash` (e.g. passed to `share_memory`) does not exist in the project's scope | `unknown-hash: No entry with hash '<hash>' in project '<project>'.` |
 | `not-a-memory-entry` | `set_memory_ttl` was asked to set or clear (`ttlDays: null`) a TTL on an entry of the caller's project that is not a Memory entry (a File entry, or one with no kind); a hash another project owns stays `unknown-hash` | `not-a-memory-entry: Entry '<hash>' in project '<project>' is not a memory entry; only memory entries take a TTL.` |
-| `schema-version-unsupported` | The bank's stored schema version is newer than this binary supports (issue #200) | `schema-version-unsupported: bank schema v<n> is newer than this binary supports (v<m>); update ai-raccoon` |
-| `watching-disabled` | Watching is disabled for the project | `watching-disabled: Watching is disabled for project '<project>'. Run 'ai-raccoon settings watch enable <projectId|*> true' to enable it.` |
+| `schema-version-unsupported` | The bank's stored schema version is newer than this binary supports (issue #200) | `schema-version-unsupported: bank schema v<n> is newer than this binary supports (v<m>); update racmem` |
+| `watching-disabled` | Watching is disabled for the project | `watching-disabled: Watching is disabled for project '<project>'. Run 'racmem settings watch enable <projectId|*> true' to enable it.` |
 | `watch-overlap` | `add_watch`'s path is already covered by an existing watch (no overlapping watches — the broader watch wins; adding a broader watch instead prunes the narrower ones rather than refusing) | `watch-overlap: Path '<path>' is already covered by watch '<covering-path>'.` |
-| `sync-not-configured` | No sync credentials configured | `sync-not-configured: Memory sync is not configured or its connection string is invalid. Run 'ai-raccoon sync add s3 <url> --bucket <name>' or 'ai-raccoon sync add azure <container>' and enter the credentials when prompted.` |
-| `sync-auth-failed` | Sync credentials missing/invalid, or a 401/403 from the cloud provider | `sync-auth-failed: Azure auth failed — run 'az login' (or set AZURE_TENANT_ID/AZURE_CLIENT_ID/AZURE_CLIENT_SECRET for headless use).` (Azure) / `sync-auth-failed: AWS auth failed — run 'aws configure' or 'aws sso login', or verify the keys with 'ai-raccoon sync show'.` (S3) |
+| `sync-not-configured` | No sync credentials configured | `sync-not-configured: Memory sync is not configured or its connection string is invalid. Run 'racmem sync add s3 <url> --bucket <name>' or 'racmem sync add azure <container>' and enter the credentials when prompted.` |
+| `sync-auth-failed` | Sync credentials missing/invalid, or a 401/403 from the cloud provider | `sync-auth-failed: Azure auth failed — run 'az login' (or set AZURE_TENANT_ID/AZURE_CLIENT_ID/AZURE_CLIENT_SECRET for headless use).` (Azure) / `sync-auth-failed: AWS auth failed — run 'aws configure' or 'aws sso login', or verify the keys with 'racmem sync show'.` (S3) |
 | `sync-conflict` | Remote snapshot kept changing mid-merge, past the 3 re-pull/re-merge/re-push retries | `sync-conflict: <detail>` |
 | `sync-alias-conflict` | The pull found a `project_id_aliases` row whose alias the local bank already maps to a different winner (or kind) — first-writer-wins keeps the local row and the merge aborts before entries move, naming the alias and both winners for a human to reconcile | `sync-alias-conflict: <detail>` |
 | `sync-network` | Network-level failure during sync push/pull. A missing bucket/container (404) on **push** also lands here; on **pull** a 404 means "no remote snapshot yet" and returns null instead — it is not a refusal | `sync-network: <detail>` |
 | `sync-corrupt-file` | `PRAGMA quick_check` failed on the pulled remote snapshot — the local DB is not replaced | `sync-corrupt-file: <detail>` |
 | `sync-tampered-remote` | The pulled remote snapshot's embedded HMAC authenticity tag does not match its bytes, **or** the blob has no tag at all for an objectKey this bank has previously verified one for (checked before `PRAGMA quick_check` and before `ATTACH`) — the local DB is not replaced. An encrypted bank keys the tag from its own passphrase via `HKDF`; a headerless remote is accepted with a logged warning only the first time this objectKey is ever seen (trust-on-first-use). An encrypted bank synced by ≥1.31 cannot be pulled by <1.31 — upgrade both ends of an encrypted sync pair together | `sync-tampered-remote: <detail>` |
-| `access-denied` | The resolved access mode (`ro`/`rw`/`full`) does not permit the attempted operation; the refusal names the `settings access` remedy | `access-denied: <tool> requires mode <required> (current <mode>); run 'ai-raccoon settings access set <project> <required>' to raise this project's mode, or 'ai-raccoon settings access default set <required>' for all projects` |
-| `project-not-registered` | A call, read or write, named a `projectId` with no registry row and no existing rows either (ADR-0089, ADR-0127). A legacy id the bank already holds rows for keeps working, with a one-time warning, instead of this refusal | `project-not-registered: Project '<id>' is not registered. Look up this repository's id with get_project_id, mint a new one with save_project_id_token, or register an id you already use with 'ai-raccoon project id register <id>'.` |
+| `access-denied` | The resolved access mode (`ro`/`rw`/`full`) does not permit the attempted operation; the refusal names the `settings access` remedy | `access-denied: <tool> requires mode <required> (current <mode>); run 'racmem settings access set <project> <required>' to raise this project's mode, or 'racmem settings access default set <required>' for all projects` |
+| `project-not-registered` | A call, read or write, named a `projectId` with no registry row and no existing rows either (ADR-0089, ADR-0127). A legacy id the bank already holds rows for keeps working, with a one-time warning, instead of this refusal | `project-not-registered: Project '<id>' is not registered. Look up this repository's id with get_project_id, mint a new one with save_project_id_token, or register an id you already use with 'racmem project id register <id>'.` |
 | `project-retired` | A call, read or write, named a `projectId` the project-ids repair dropped with a tombstone; it is refused with the repair attribution, also while a repair request is open. An alias loser folds to its winner instead of refusing | `project-retired: Project '<id>' is retired: the project-ids repair attributed it as dropped test residue and deleted its rows with a tombstone. Calls under a retired id are refused — use the canonical project id instead.` |
 | `project-not-found` | `get_project_id` found no project registered under that exact, case-sensitive name. Nothing is registered; mint one with `save_project_id_token` | `project-not-found: No project is registered under the name '<name>'. Call save_project_id_token with this name to mint and register one.` |
 | `project-name-ambiguous` | `get_project_id` found several projects registered under that exact name; the message lists every id so a human can pick one | `project-name-ambiguous: 2 projects are registered under the name '<name>': <id1>, <id2>. Ask the user which one to use and pass that id as projectId.` |
@@ -1260,14 +1260,14 @@ source of truth; a test cross-checks this table against it.
 | `bank-busy` | A transient write-lock loss: SQLITE_BUSY (5) / SQLITE_LOCKED (6) anywhere in the exception chain (WP12's write-lock convoy — another writer holds the bank's write lock past the busy timeout). Special-cased in `ToolRefusals.Filter` rather than tabled by exception type, because the same `SqliteException` also carries non-transient faults (26, `file is not a database`) that stay unmapped. The call did not happen; retry it. The search's access-rating bump is best-effort on top of this: `query` returns its results and logs one Warning instead (EventId 897) when only that bookkeeping write loses the race | `bank-busy: the bank is busy (another writer holds the lock); retry the call` |
 | `model-migration-in-progress` | Every bank operation is refused for the duration of an embedding-model migration (`model embedding set`, ADR-0076) — a bank whose rows are half old-model and half new-model vectors is not detectably broken, it just retrieves worse, so the migration locks the bank rather than serving through it | `model-migration-in-progress: ai-raccoon: a model migration is in progress; try again once it finishes (add_memory)` |
 | `embedding-install-replaced` | The bundled embedding model/vocab could not be resolved because the install this server process started from (`AppContext.BaseDirectory`) no longer exists on disk — replaced or removed out from under a still-running server (e.g. `dotnet tool update` moving the outgoing version into `.store/.stage` and deleting it; already-mapped assemblies keep the process serving MCP calls even though its own install root is gone). A plain `InvalidOperationException` from the same lookup still means the asset is genuinely missing next to a live install and stays unmapped — only this replaced-install case is refused. As of 1.52.1 (ADR-0116) a restart is no longer a manual step: `InstallWatchdog` notices the same missing directory within 20 seconds and shuts the server down on its own, so the next MCP call's proxy forward starts the new install | `embedding-install-replaced: Bundled embedding model 'model_fp16.onnx' could not be resolved: the install this server started from ('<dir>') no longer exists, likely replaced by a tool update (e.g. 'dotnet tool update'). Restart the MCP server (or its host) to pick up the new install.` |
-| `code-engine-unloadable` | A code engine IS configured (`embedding.codeModel`) but its manifest or model/tokenizer files fail to load at search time (missing files, a dimension mismatch, a corrupt asset) — distinct from "no engine configured" (which degrades to FTS5-only with a section warning, no refusal). Affects queries including `entryType=code` only; selections without Code are unaffected, since the memory and code engines are independent settings rows | `code-engine-unloadable: The configured code engine at '<dir>' could not be loaded: <detail> Run 'ai-raccoon model code set local <dir>' to reconfigure it, or clear it with 'ai-raccoon settings model code reset'.` |
+| `code-engine-unloadable` | A code engine IS configured (`embedding.codeModel`) but its manifest or model/tokenizer files fail to load at search time (missing files, a dimension mismatch, a corrupt asset) — distinct from "no engine configured" (which degrades to FTS5-only with a section warning, no refusal). Affects queries including `entryType=code` only; selections without Code are unaffected, since the memory and code engines are independent settings rows | `code-engine-unloadable: The configured code engine at '<dir>' could not be loaded: <detail> Run 'racmem model code set local <dir>' to reconfigure it, or clear it with 'racmem settings model code reset'.` |
 | `unknown-tool` | The call named a tool this server does not have. A name the 2.0.0 rename took away is answered with the name to call instead (ADR-0140); any other name gets the general message. The SDK's own answer to such a call is a JSON-RPC `-32602` with no hint, which the caller cannot act on — the MCP protocol says a tool error belongs in the result, where a model can read it and call again | `unknown-tool: 'memory_search' was renamed to 'query' in 2.0.0 — call 'query' instead.` |
 | `decision-not-found` | A decision tool named a task, decision or edge this project does not hold (another project's id looks the same: not found). HTTP 404 | `decision-not-found: Decision was not found in this project.` |
 | `decision-conflict` | A decision write's `expectedVersion` or `expectedProjectRevision` is stale, and the message carries the current value; or a link repeats a live edge with a different reason or task (an identical repeat returns the existing edge). HTTP 409 | `decision-conflict: <detail> (currentVersion=2)` |
 | `decision-request-conflict` | A decision write reused a `requestId` for a different command. HTTP 409 | `decision-request-conflict: This requestId already identifies a different command. Use a new requestId.` |
 | `decision-invalid-transition` | The decision status change, amend or supersession is not allowed from the current state. HTTP 409 | `decision-invalid-transition: Cannot transition from Proposed to Deprecated.` |
 | `decision-invalid-link` | The edge would link a decision to itself or close a `depends_on` or `supersedes` cycle. HTTP 409 | `decision-invalid-link: <detail>` |
-| `decision-export-too-large` | `export_decisions` over MCP would return more than 1 MiB; nothing is returned. HTTP export is not capped | `decision-export-too-large: The export is <n> bytes, over the 1048576-byte MCP limit, so nothing was returned. Run 'ai-raccoon decisions export --project-id <id>' with the same selector to stream it in full.` |
+| `decision-export-too-large` | `export_decisions` over MCP would return more than 1 MiB; nothing is returned. HTTP export is not capped | `decision-export-too-large: The export is <n> bytes, over the 1048576-byte MCP limit, so nothing was returned. Run 'racmem decisions export --project-id <id>' with the same selector to stream it in full.` |
 | `decision-import-too-large` | A Semantica import file is over 10 MiB, or the request body hit the server limit. HTTP 413. Not an MCP tool refusal | `decision-import-too-large: <detail>` |
 | `decision-import-blocked` | Import apply refused because the preview reports blockers. Run the preview and fix the mapping. HTTP 409. Not an MCP tool refusal | `decision-import-blocked: <n> blockers; run the preview.` |
 
@@ -1279,7 +1279,7 @@ replaces it with the bare string `"An error occurred invoking '<tool>'."` (measu
 live server; see `docs/adr/0019-forward-version-write-guard.md`). So a call that hits, say, the
 embeddings service's plain `InvalidOperationException`
 (`src/AiRaccoon.Infrastructure/Embedding/EmbeddingService.cs` —
-`"OpenAI-compatible embeddings require an API key: run 'ai-raccoon model embedding set openai <model>
+`"OpenAI-compatible embeddings require an API key: run 'racmem model embedding set openai <model>
 --api-key <key>'."`, thrown from whichever tool needed the embedding engine — `add_memory`,
 `query`, `ingest_file/directory`, `embed_deferred_entries`) does not get that text on
 the wire at all: the caller sees only `"An error occurred invoking '<tool>'."`, logged at `Error`,

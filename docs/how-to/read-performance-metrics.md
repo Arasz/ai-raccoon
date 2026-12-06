@@ -114,7 +114,7 @@ A few things worth knowing before reading a report:
   different jobs: `correlation_id` joins a per-query row back to `search_quality`'s usefulness grade,
   and `trace_id` (32 lowercase hex, `Activity.Current.TraceId` stamped at record time) joins a row to
   the `log_entries` rows written by the same call. `get_engine_statistics` exposes neither; the raw
-  rows are read with `ai-raccoon logs dump --trace-id <hex>`, which prints the metrics rows sharing
+  rows are read with `racmem logs dump --trace-id <hex>`, which prints the metrics rows sharing
   a failing entry's trace id (see [Read back the bank's error log](read-error-logs.md)).
 
 ## Reading `search.*` series
@@ -154,7 +154,7 @@ Some of what the owner-elicited spec describes is deferred past this first phase
 [the implementation plan](../plans/2026-08-15-performance-metrics-implementation.md) §5 for the
 full list and why each is safe to defer:
 
-- No `ai-raccoon performance` CLI verb — `get_engine_statistics` (the MCP tool) is the only read
+- No `racmem performance` CLI verb — `get_engine_statistics` (the MCP tool) is the only read
   surface today.
 - No checkpoint rollups — the `metrics` table holds a rolling window (default 28 days,
   best-effort), not a year of summarized history pinned to a release commit/version/timestamp.
