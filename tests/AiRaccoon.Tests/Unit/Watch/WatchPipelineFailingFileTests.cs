@@ -9,6 +9,7 @@ namespace AiRaccoon.Tests.Unit.Watch;
 
 /// <summary>A file whose digest keeps failing is set aside as skipped, so it cannot loop the watch (ADR-0160).</summary>
 [Trait(TestCategories.Category, TestCategories.Unit)]
+[Trait(TestCategories.Speed, TestCategories.Fast)]
 public sealed class WatchPipelineFailingFileTests : IDisposable
 {
     private const string Project = "acme";
