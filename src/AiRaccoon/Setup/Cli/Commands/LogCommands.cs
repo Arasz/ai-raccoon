@@ -10,7 +10,7 @@ using Microsoft.Data.Sqlite;
 namespace AiRaccoon.Setup.Cli.Commands;
 
 /// <summary>
-///     The bank's error log (ADR-0156): <c>{CommandName}</c> reads it, <c>logs prune</c> sheds it.
+///     The bank's error log (ADR-0156): <c>logs dump</c> reads it, <c>logs prune</c> sheds it.
 ///     <para>
 ///         <c>dump</c> opens the bank read-only, exactly like <see cref="DoctorCommands" /> and
 ///         <c>OpenSnapshotReadOnly</c>, and never runs <c>MemorySchema.EnsureAsync</c> — a read must
@@ -82,7 +82,7 @@ public sealed partial class LogCommands(
 
     private const string SelectSettingsSql = "SELECT key AS Key, value AS Value FROM settings ORDER BY key";
     private const string AppName = "ai-raccoon";
-    private const string CommandName = "{CommandName}";
+    private const string CommandName = "logs dump";
 
     public async Task<int> DumpAsync(ParseResult parseResult, StandardStreams streams, CancellationToken cancellationToken)
     {
@@ -239,7 +239,7 @@ public sealed partial class LogCommands(
     {
         if (await IsBelowTheLogSinkVersionAsync(connection, cancellationToken))
         {
-            return await ReportUnmigratedBankAsync(connection, bankPath, "{CommandName}", streams, cancellationToken);
+            return await ReportUnmigratedBankAsync(connection, bankPath, CommandName, streams, cancellationToken);
         }
 
         if (request.ProjectId is { } requestedProjectId)

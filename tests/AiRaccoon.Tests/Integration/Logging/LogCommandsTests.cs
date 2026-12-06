@@ -341,6 +341,7 @@ public sealed class LogCommandsTests : IDisposable
             // A refused request names the flag that was wrong. It must never answer "no entries":
             // an impossible request and a quiet bank are different facts, and conflating them hides
             // the typo the operator actually made.
+            err.ShouldContain("logs dump:", customMessage: "the refusal names the command that rejected the request");
             err.ShouldContain(flags[0], customMessage: $"the refusal names the flag that was wrong: {err}");
             outp.ShouldNotContain("no log entries matched",
                 customMessage: "a refused request is not an empty page");
@@ -448,6 +449,8 @@ public sealed class LogCommandsTests : IDisposable
         // A raw SQLite message is not a remedy.
         err.ShouldNotContain("no such table");
         err.ShouldNotContain("SqliteException");
+        err.ShouldContain("ai-raccoon:  logs dump:");
+        err.ShouldNotContain("{CommandName}");
         err.ShouldContain("ai-raccoon serve");
         err.ShouldContain("upgrade");
         err.ShouldContain("v25");
