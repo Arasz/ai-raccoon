@@ -3,6 +3,7 @@
   "notesRef": ".ai-badger/status-notes.json",
   "historyRef": ".ai-badger/status-history.json",
   "completedTasks": [
+    {"id":"airint-white-counts-haiku-bench-checklists","title":"Arasz/racmem-integrations: white status-line counts (#25), require-ci ruleset, test-coverage gate, per-integration checklists with a first Claude run and planner benchmark (#26); Hermes checks here (#1005).","pr":1005,"finished":"2026-12-06"},
     {"id":"air-integrations-claude-pi-ready","title":"Arasz/ai-raccoon-integrations: Claude and pi parts ready. PRs #3-#17 merged, incl. #11 (six deferred findings fixed), #16 (Haiku planner mod, plan handoff, used count, raccoon-rag 0.2.0), #17 (planner measure: 14/14 both, ceiling effect). Open: pi removal PR in pi-badger-integration, ai-badger PR 689, stats status line never seen live, Stop-hook used count never above 0 live","pr":16,"finished":"2026-12-06"},
     {
       "id": "air-fix-log-sink-review-findings",
