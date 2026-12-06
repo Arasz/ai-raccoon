@@ -29,23 +29,8 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Logging;
 
 /// <summary>
-///     The join ADR-0156 exists for, proven as one run rather than as four independently green
-///     pieces: a failure raised by the real producer (<see cref="ToolRefusals" />'s EventId 912, the
-///     Error record for an exception nothing maps) is written by the real flusher pass and read back
-///     out of the bank with its stack, its app version, its settings snapshot, and a trace id that
-///     <c>metrics</c> shares — then printed by <c>logs dump</c> through the real CLI runner.
-///     <para>
-///         One test, because each half can be green while the join is broken: a stack without a
-///         snapshot is not the answer the owner asked for, and a trace id nothing shares is not a
-///         correlation. The last phase is the falsification — with the trace context reset and no
-///         ambient activity the same correlation assertion fails, so it cannot be true by
-///         construction.
-///     </para>
-///     <para>
-///         The producer is driven through its filter, not through <c>ToolTelemetry</c>: that filter only
-///         adds an Activity event and never writes a log line, so a test built on it would have to log
-///         the exception itself.
-///     </para>
+///     Sends an unmapped tool failure through the host, flusher, bank, and CLI. It checks the stored
+///     stack, version, settings snapshot, shared trace id, and the case with no trace.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Slow)]
@@ -89,10 +74,8 @@ public sealed class ErrorLogEndToEndTests : IAsyncLifetime
     private IAsyncDisposable? _envGate;
 
     /// <summary>
-    ///     Holds the env gate as a reader (docs/adr/0066): this class stands up the real host, whose DI
-    ///     graph registers <c>EnvEncryptionKeyProvider</c>, so it reads the process-global
-    ///     AIRACCOON_DB_PASSPHRASE whether it means to or not. The same hold serialises the Console
-    ///     redirect below with the other classes that redirect it.
+    ///     Holds the environment gate as a reader while host setup may read the process passphrase.
+    ///     The gate also serializes this class's console redirect with other tests.
     /// </summary>
     public async ValueTask InitializeAsync() =>
         _envGate = await TestData.HoldEnvGateAsync(TestContext.Current.CancellationToken);
@@ -116,8 +99,7 @@ public sealed class ErrorLogEndToEndTests : IAsyncLifetime
         // availability probe meets a v25 bank rather than an empty file.
         await TestData.SeedBankAsync(options, ct);
 
-        // Quiet is the host shape that matters (ADR-0156 (c)): it calls ClearProviders() before the
-        // bank sink is registered, so this run also proves the sink survives the hostile ordering.
+        // Quiet mode clears providers before the bank provider is added.
         using var host = McpServerSetup.CreateServerHost(new ServerConfig(DefaultOptions.Port, McpTransport.Http, options));
         var bank = host.Services.GetRequiredService<ISqliteConnectionFactory>();
         var pump = host.Services.GetRequiredService<ILogBuffer>();
@@ -136,8 +118,7 @@ public sealed class ErrorLogEndToEndTests : IAsyncLifetime
                 cancellationToken: ct));
         }
 
-        // ADR-0156 (e): the always-on listener is what makes Activity.Current non-null wherever the
-        // product's own source exists. Installed here as the host installs it (ToolCallMetrics would).
+        // Register the host listener so the product's activity source creates an ambient activity.
         var traceContext = (TraceContext)host.Services.GetRequiredService<ITraceContext>();
         traceContext.EnsureRegistered();
         using var source = new ActivitySource(OtlpNames.MemoryToolsScope);
@@ -220,7 +201,7 @@ public sealed class ErrorLogEndToEndTests : IAsyncLifetime
 
         // ── (2) The trace id is the parent's, and metrics shares it. ──
         IsTraceId(correlated.TraceId).ShouldBeTrue(
-            $"ADR-0156 (e): 32 lowercase hex digits, got '{correlated.TraceId ?? "null"}'");
+            $"expected 32 lowercase hex digits, got '{correlated.TraceId ?? "null"}'");
         correlated.TraceId.ShouldBe(expectedTraceId,
             "the sink reads Activity.Current at log time, so the parent activity's id is what lands");
         correlated.SpanId.ShouldNotBeNullOrEmpty();
@@ -280,19 +261,14 @@ public sealed class ErrorLogEndToEndTests : IAsyncLifetime
             "the printed snapshot is secret-free: a secret row keeps its key and a hash of its value, never the value");
     }
 
-    /// <summary>
-    ///     One failing tool call inside a live trace, exactly as the product shapes it: the parent
-    ///     activity comes from the product's own source, so the run proves the ADR-0156 (e) listener
-    ///     is installed — without it <c>StartActivity</c> returns null and nothing is ambient.
-    /// </summary>
+    /// <summary>Starts a failing tool call under the host's trace listener.</summary>
     private static async Task<(string TraceId, string CallerText)> FailingCallUnderAParentActivityAsync(
         ActivitySource source, IMeasurementRecorder recorder, IServiceProvider services, CancellationToken ct)
     {
         using var parent = source.StartActivity("tool-call add_memory", ActivityKind.Server);
 
-        // Shouldly's ShouldNotBeNull does not narrow, so the local carries the proof for the analyzer too.
         var activity = parent.ShouldNotBeNull(
-            "ADR-0156 (e): the host's TraceContext listener samples this source, so Activity.Current is non-null when the sink stamps the row");
+            "the host listener must sample this source so the sink receives the activity");
 
         // What a failing call leaves in the measurement buffer, under the same ambient activity.
         recorder.Record(new Measurement(MetricsConfigKeys.McpRequestDurationMetricName, MeasurementKind.Histogram,
@@ -334,7 +310,7 @@ public sealed class ErrorLogEndToEndTests : IAsyncLifetime
         }
     }
 
-    /// <summary>ADR-0156 (e)'s shape gate, as the store applies it: exactly 32 lowercase hex digits.</summary>
+    /// <summary>Returns true for a 32-character lowercase hexadecimal trace id.</summary>
     private static bool IsTraceId(string? value) =>
         value is { Length: 32 } && value.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
 

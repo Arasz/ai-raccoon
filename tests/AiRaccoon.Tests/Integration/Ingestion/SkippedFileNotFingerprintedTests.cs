@@ -38,7 +38,7 @@ public sealed class SkippedFileNotFingerprintedTests : IDisposable
         var first = await store.ReplaceIfFileChangedAsync("acme", file, "same-hash", TestContext.Current.CancellationToken);
 
         first.Skipped.ShouldBe(SkipReason.UnsupportedType);
-        (await StoredHashAsync(provider, file)).ShouldBe(MemorySql.SkippedFileHashPrefix + "same-hash",
+        (await StoredHashAsync(provider, file)).ShouldBe($"{MemorySql.SkippedFileHashPrefix}same-hash",
             "a skip keeps a skip-marked stamp, never the real hash that would hash-skip the unchanged file");
         var second = await store.ReplaceIfFileChangedAsync("acme", file, "same-hash", TestContext.Current.CancellationToken);
         second.Replaced.ShouldBeTrue("the skip marker matches no real hash, so a digest of the unchanged file runs again");
@@ -63,7 +63,7 @@ public sealed class SkippedFileNotFingerprintedTests : IDisposable
         var turned = await store.ReplaceIfFileChangedAsync("acme", file, "hash-b", TestContext.Current.CancellationToken);
 
         turned.Skipped.ShouldBe(SkipReason.Binary);
-        (await StoredHashAsync(provider, file)).ShouldBe(MemorySql.SkippedFileHashPrefix + "hash-b",
+        (await StoredHashAsync(provider, file)).ShouldBe($"{MemorySql.SkippedFileHashPrefix}hash-b",
             "the old hash must not outlive the content it described");
         (await CountChunksAsync(provider, file)).ShouldBe(0);
 

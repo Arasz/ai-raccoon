@@ -1,4 +1,4 @@
-# ADR-0157: Remove structural query scoring
+# ADR-0158: Remove structural query scoring
 
 **This document records a decision. It does not describe the running system.**
 

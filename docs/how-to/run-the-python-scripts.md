@@ -4,7 +4,7 @@ Run the Python tools from the repository root with `uv`.
 
 ## Prerequisites
 
-<!-- trust:trustchecked kind=claim id=u-0157-python-version date=2026-12-06 evidence="pyproject.toml:5" -->
+<!-- trust:trustchecked kind=claim id=u-0158-python-version date=2026-12-06 evidence="pyproject.toml:5" -->
 - Python 3.12 or newer (`pyproject.toml`'s `requires-python`).
 - [`uv`](https://docs.astral.sh/uv/). If it isn't already on your machine and
   `pip install --user uv` refuses with "externally-managed-environment" (PEP 668), install it in
@@ -18,10 +18,13 @@ uv sync                                    # creates .venv/, installs the pinned
 uv run python3 scripts/<script-name>.py    # run any script through the managed venv
 ```
 
-<!-- trust:trustchecked kind=claim id=u-0157-python-dependencies date=2026-12-06 evidence="pyproject.toml:6" -->
+<!-- trust:trustchecked kind=claim id=u-0158-python-dependencies date=2026-12-06 evidence="pyproject.toml:6" -->
 The Python project declares its direct dependencies in `pyproject.toml`.
-<!-- trust:trustchecked kind=claim id=u-0157-python-lock date=2026-12-06 evidence="uv.lock:14" -->
+<!-- trust:trustchecked kind=claim id=u-0158-python-lock date=2026-12-06 evidence="uv.lock:14" -->
 The lockfile contains the resolved dependency set.
+
+Each script documents its own usage (arguments, what it does, any prerequisites specific to it) in
+its module docstring — read that before running one.
 
 ## Run the test suite
 

@@ -8,12 +8,8 @@ using Microsoft.Extensions.Logging;
 namespace AiRaccoon.Infrastructure.Logging;
 
 /// <summary>
-///     The only component that writes log rows (ADR-0156 (d)). It never drains while the store is
-///     unavailable — a failing pass that has already drained consumes the entries and loses them, and
-///     the startup failures are the ones worth keeping. A pass is bounded by
-///     <see cref="LogConfigKeys.PassRowCap" /> and <see cref="LogConfigKeys.PassDeadlineSeconds" />; a
-///     store failure is caught, counted on stderr and in the measurement buffer (never through the
-///     store that failed) and never re-queued.
+///     Drains the log buffer in bounded passes and writes rows to the bank. It reports failures without
+///     stopping the host or re-queuing rows that the store did not write.
 /// </summary>
 public sealed partial class LogFlusher(
     ILogBuffer buffer,
@@ -38,6 +34,7 @@ public sealed partial class LogFlusher(
     private static readonly LogLevel FallbackMinimumLevel = LogLevel.Warning;
 
     private long _droppedRows;
+    private long _reportedRefusals;
 
     /// <summary>Where a loss is reported; stderr in the product, a StringWriter in tests.</summary>
     internal TextWriter StandardError { get; init; } = Console.Error;
@@ -61,10 +58,7 @@ public sealed partial class LogFlusher(
             }
             catch (Exception ex)
             {
-                // Nothing leaves the loop. BackgroundServiceExceptionBehavior is unconfigured and
-                // therefore StopHost, so an escaping exception ends the MCP server — the exact
-                // opposite of what this sink is for (ADR-0156 (d)). The pass already counted
-                // whatever it lost; the loop keeps its next tick.
+                // Keep a failed pass from stopping the host. The next tick can retry.
                 Log.PassFailed(logger, ex);
             }
 
@@ -83,7 +77,13 @@ public sealed partial class LogFlusher(
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
         try
         {
-            await FlushOnceAsync(linkedCts.Token);
+            // A pass is capped, so repeat while the buffer still shrinks.
+            long queued;
+            do
+            {
+                queued = buffer.QueuedCount;
+                await FlushOnceAsync(linkedCts.Token);
+            } while (buffer.QueuedCount > 0 && buffer.QueuedCount < queued && !linkedCts.IsCancellationRequested);
         }
         catch (OperationCanceledException)
         {
@@ -106,10 +106,10 @@ public sealed partial class LogFlusher(
         await base.StopAsync(cancellationToken);
     }
 
-    /// <summary>Completed once the periodic timer is armed; test seam (ADR-0062).</summary>
+    /// <summary>Signals when the periodic timer is armed.</summary>
     internal TickSignal TimerArmed { get; } = new();
 
-    /// <summary>Completed after each flush pass, whatever its outcome; test seam (ADR-0062).</summary>
+    /// <summary>Signals after each flush pass.</summary>
     internal TickSignal Flushes { get; } = new();
 
     /// <summary>One flush pass. Test seam: the periodic loop and shutdown both go through it.</summary>
@@ -117,6 +117,7 @@ public sealed partial class LogFlusher(
     {
         using var pass = telemetry.Begin(OperationName);
         await RefreshMinimumLevelSafeAsync(cancellationToken);
+        ReportPumpRefusals();
 
         using var deadlineCts = new CancellationTokenSource(PassDeadline, timeProvider);
         using var passCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadlineCts.Token);
@@ -199,7 +200,8 @@ public sealed partial class LogFlusher(
     {
         // One number for every row the sink lost: this write's failures plus whatever the pump itself
         // refused at its cap, which the pump counted on its own.
-        var total = Interlocked.Add(ref _droppedRows, rows) + buffer.DroppedCount;
+        var refused = buffer.DroppedCount;
+        var total = Interlocked.Add(ref _droppedRows, rows) + refused;
         try
         {
             Log.FlushFailed(logger, exception, rows);
@@ -211,17 +213,7 @@ public sealed partial class LogFlusher(
 
         WriteStandardError(
             $"ai-raccoon: dropped {rows} log {(rows == 1 ? "entry" : "entries")} — the bank log sink write failed ({exception.GetType().Name}: {exception.Message}); {total} lost since start");
-        try
-        {
-            recorder.Record(new Measurement(LogConfigKeys.DroppedMetricName, MeasurementKind.Counter, total,
-                "count", timeProvider.GetUtcNow(), MetricsConfigKeys.SelfMetricsProjectId));
-        }
-        catch (Exception ex)
-        {
-            // Recording is best-effort diagnostics: the stderr line above is already the record of the loss.
-            WriteStandardError(
-                $"ai-raccoon: the loss count could not be recorded in the measurement buffer ({ex.GetType().Name}: {ex.Message})");
-        }
+        RecordDroppedTotal(total, refused);
     }
 
     /// <summary>
@@ -231,7 +223,8 @@ public sealed partial class LogFlusher(
     /// </summary>
     private void CountAbandonedAtShutdown(int rows)
     {
-        var total = Interlocked.Add(ref _droppedRows, rows) + buffer.DroppedCount;
+        var refused = buffer.DroppedCount;
+        var total = Interlocked.Add(ref _droppedRows, rows) + refused;
         try
         {
             Log.ShutdownAbandoned(logger, rows);
@@ -243,6 +236,41 @@ public sealed partial class LogFlusher(
 
         WriteStandardError(
             $"ai-raccoon: dropped {rows} log {(rows == 1 ? "entry" : "entries")} at shutdown — the sink could not write them; {total} lost since start");
+        RecordDroppedTotal(total, refused);
+    }
+
+    /// <summary>Entries the full pump refused since the last report; a healthy store never surfaces them otherwise.</summary>
+    private void ReportPumpRefusals()
+    {
+        var refused = buffer.DroppedCount;
+        var fresh = refused - ClaimRefusals(refused);
+        if (fresh <= 0)
+        {
+            return;
+        }
+
+        var total = Interlocked.Read(ref _droppedRows) + refused;
+        WriteStandardError(
+            $"ai-raccoon: the bank log buffer was full and refused {fresh} entries; {total} lost since start");
+        RecordDroppedTotal(total, refused);
+    }
+
+    /// <summary>Raises the reported watermark to <paramref name="refused" />, never lowers it; returns the old one.</summary>
+    private long ClaimRefusals(long refused)
+    {
+        long seen;
+        do
+        {
+            seen = Interlocked.Read(ref _reportedRefusals);
+        } while (refused > seen && Interlocked.CompareExchange(ref _reportedRefusals, refused, seen) != seen);
+
+        return seen;
+    }
+
+    /// <summary><paramref name="refused" /> is the refusal count <paramref name="total" /> was built from.</summary>
+    private void RecordDroppedTotal(long total, long refused)
+    {
+        ClaimRefusals(refused);
         try
         {
             recorder.Record(new Measurement(LogConfigKeys.DroppedMetricName, MeasurementKind.Counter, total,
@@ -250,7 +278,7 @@ public sealed partial class LogFlusher(
         }
         catch (Exception ex)
         {
-            // Recording is best-effort diagnostics: the stderr line above is already the record of the loss.
+            // Recording is best-effort diagnostics: the stderr line is already the record of the loss.
             WriteStandardError(
                 $"ai-raccoon: the loss count could not be recorded in the measurement buffer ({ex.GetType().Name}: {ex.Message})");
         }

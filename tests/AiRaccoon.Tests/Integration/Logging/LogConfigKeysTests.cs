@@ -8,7 +8,7 @@ namespace AiRaccoon.Tests.Integration.Logging;
 /// <summary>
 ///     LogConfigKeys' contract: the pump is bounded twice (a 2,048 default under a 16,384 ceiling),
 ///     each knob falls back to its documented default when the setting is absent or unusable, and the
-///     sink's own loss counter has one name (ADR-0156 (c) and (d)).
+///     sink's loss counter has one name.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]

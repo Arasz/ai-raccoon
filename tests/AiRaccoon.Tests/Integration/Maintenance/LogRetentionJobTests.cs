@@ -6,6 +6,8 @@ using Dapper;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Shouldly;
 using Xunit;
 using xRetry.v3;
@@ -13,11 +15,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Maintenance;
 
 /// <summary>
-///     The log sink's reaper (ADR-0156 (f)). The transaction makes "a crash leaves both untouched"
-///     true for any statement order, so these tests assert the order as well: at the between-point
-///     the aggregate already holds the roll-up and the live rows are still there. A reaper is only
-///     tested once it has run against a non-empty table — <c>app_version</c> is NOT NULL in
-///     <c>log_aggregates</c>, so a roll-up SELECT that omits it throws on the first real pass.
+///     Tests log retention, roll-up order, and rollback behavior against a non-empty bank.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]
@@ -272,6 +270,25 @@ public sealed class LogRetentionJobTests : IDisposable
         var runCount = await connection.ExecuteScalarAsync<long?>(
             "SELECT run_count FROM maintenance_jobs WHERE name = @name", new { name = LogRetentionJob.JobName });
         runCount.ShouldBe(1);
+    }
+
+    [RetryFact]
+    public async Task RunAsync_OverTheCeiling_ReportsHowManyRowsTheTableHeld()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = await OpenAsync();
+        await SetSettingAsync(connection, LogConfigKeys.MaxRowsGlobal, "5");
+        for (var i = 0; i < 11; i++)
+        {
+            await SeedAsync(connection, Now.AddMinutes(-i));
+        }
+
+        var logger = new FakeLogger<LogRetentionJob>();
+        await new LogRetentionJob(new LogRetentionService(_time), logger).RunAsync(connection, ct);
+
+        logger.Collector.GetSnapshot().Where(record => record.Id.Id == 981)
+            .Select(record => record.Message)
+            .ShouldContain(message => message.StartsWith("log_entries held 11 rows"));
     }
 
     private async Task<LogRetentionReport> ReapAsync(SqliteConnection connection) =>

@@ -59,21 +59,19 @@ internal static class McpServerSetup
         builder.Configuration.AddInMemoryCollection(
             Environment.GetEnvironmentVariables()
                 .Cast<DictionaryEntry>()
-                .Select(entry => new KeyValuePair<string, string?>(entry.Key.ToString() ?? "", entry.Value?.ToString()))
-                .Where(kv => !string.IsNullOrEmpty(kv.Key) && kv.Key.StartsWith("OTEL_", StringComparison.Ordinal))
-                .ToDictionary(kv => kv.Key, kv => kv.Value));
+                .Select(static entry => new KeyValuePair<string, string?>(entry.Key.ToString() ?? "", entry.Value?.ToString()))
+                .Where(static kv => !string.IsNullOrEmpty(kv.Key) && kv.Key.StartsWith("OTEL_", StringComparison.Ordinal))
+                .ToDictionary(static kv => kv.Key, static kv => kv.Value));
 
         builder.Services.RegisterMemoryServices(serverConfig.Options);
         builder.Services.AddOtlpExport(serverConfig.Options);
         builder.Services.AddSingleton(timeProvider);
         builder.Services.AddProblemDetails(DecisionEndpoint.KindBindingFailures);
         HostLogging.Configure(builder.Logging, serverConfig.Options);
-        // ADR-0156 (c): the bank sink's provider is registered AFTER quiet/loud logging, because
-        // QuietLogging.Configure calls ClearProviders() and silently discards anything added before it.
         builder.Services.AddSingleton<ILoggerProvider, BankLogLoggerProvider>();
 
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, serverConfig.Port));
-        builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = ShutdownEndpoint.DrainWindow);
+        builder.Services.Configure<HostOptions>(static options => options.ShutdownTimeout = ShutdownEndpoint.DrainWindow);
         builder.Services.RegisterWatchdogServices(serverConfig);
 
         builder.ConfigureMcpServer();
@@ -99,29 +97,22 @@ internal static class McpServerSetup
 
             webApplication.MapMcp("/mcp");
             webApplication.MapObservability();
-            // ADR-0106 D2: the one pre-token route. A listener proves it holds this root's
-            // identity key before a client hands over the token; the signer is read (never
-            // minted) and cached here for the host's lifetime.
             webApplication.MapIdentityProof(new IdentityKeyFile(config.Options));
-            if (gated is not null)
+            if (gated is null)
             {
-                webApplication.MapShutdown();
-                // Carries sync credentials and the embedding API key, so it is mapped only on a
-                // token-guarded host, like /shutdown.
-                webApplication.MapSettings();
-                // ADR-0075 amendment: repair reaches the server entirely, same token-guarded host.
-                webApplication.MapRepair();
-                // ADR-0075 amendment: extract prune and settings maintenance list reach the server
-                // entirely too, same token-guarded host.
-                webApplication.MapPromotionQueuePrune();
-                webApplication.MapMaintenanceStats();
-                // ADR-0075 amendment: noise entries and watch registered reach the server entirely too.
-                webApplication.MapNoiseSummary();
-                webApplication.MapWatchRegistered();
-                webApplication.MapWatch();
-                webApplication.MapDecisions();
-                webApplication.MapProjects();
+                return webApplication;
             }
+
+            webApplication.MapShutdown();
+            webApplication.MapSettings();
+            webApplication.MapRepair();
+            webApplication.MapPromotionQueuePrune();
+            webApplication.MapMaintenanceStats();
+            webApplication.MapNoiseSummary();
+            webApplication.MapWatchRegistered();
+            webApplication.MapWatch();
+            webApplication.MapDecisions();
+            webApplication.MapProjects();
 
             return webApplication;
         }
@@ -157,17 +148,15 @@ internal static class McpServerSetup
     {
         private IMcpServerBuilder ConfigureMcpTransport()
         {
-            // The web host is the sole surviving host shape, always HTTP, so the transport
-            // wiring is unconditional rather than selected from a set.
-            mcpServerBuilder.Services.Configure<McpServerOptions>(options => options.ServerInstructions = McpServerInstructions.Text);
+            mcpServerBuilder.Services.Configure<McpServerOptions>(static options => options.ServerInstructions = McpServerInstructions.Text);
             return mcpServerBuilder
-                .WithRequestFilters(f => f
+                .WithRequestFilters(static f => f
                     .AddCallToolFilter(ToolRefusals.Filter)
                     .AddCallToolFilter(ToolTelemetry.Filter)
                     .AddCallToolFilter(DecisionTools.UnknownArgumentFilter))
                 .HandleHttpTransport();
         }
 
-        private IMcpServerBuilder HandleHttpTransport() => mcpServerBuilder.WithHttpTransport(options => { options.Stateless = true; });
+        private IMcpServerBuilder HandleHttpTransport() => mcpServerBuilder.WithHttpTransport(static options => { options.Stateless = true; });
     }
 }

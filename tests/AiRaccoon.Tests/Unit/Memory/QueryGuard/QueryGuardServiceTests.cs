@@ -121,6 +121,7 @@ public class QueryGuardServiceTests
         {
             { CleanQuery, false, QueryGuardTier.Clean, null },
             { WarnQuery, false, QueryGuardTier.Warn, null },
+            { WarnQuery, true, QueryGuardTier.Clean, QueryGuardTier.Warn },
             { RefuseQuery, false, QueryGuardTier.Refuse, null },
             { RefuseQuery, true, QueryGuardTier.Clean, QueryGuardTier.Refuse }
         };

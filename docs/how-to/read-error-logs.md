@@ -22,7 +22,7 @@ decisions behind the design are in
 
 | Table | Holds | Bounded by |
 |---|---|---|
-| `log_entries` | One row per Warning/Error/Critical line: `level`, `event_id`, `category`, `message`, the full `exception_text` (message, inner exceptions, every stack frame), `project_id`, `trace_id`, `span_id`, the `app_version` that emitted it and `snapshot_id` | A **14-day** live window and a hard row ceiling, `logs.max-rows.global` (default **50,000**), enforced at admission and again by the reaper |
+| `log_entries` | One row per Warning/Error/Critical line: `level`, `event_id`, `category`, `message`, the full `exception_text` (message, inner exceptions, every stack frame), `project_id`, `trace_id`, `span_id`, the `app_version` that emitted it and `snapshot_id` | A **14-day** live window and a hard row ceiling, `logs.max-rows.global` (default **50,000**), enforced at admission and again by the reaper; both count a row into `log_aggregates` before they delete it |
 | `log_aggregates` | The roll-up: one row per hour bucket × level × category × event id × exception type, with `count`, `first_seen_at`, `last_seen_at`, `app_version` and a sample trace id. **No stack text** — the aggregate has to stay bounded after the live row it summarises is gone | A **365-day** aggregate window, and **no row cap**: unlike `log_entries`, this table has no row ceiling at all — its only bound is the window, so a storm of distinct categories inside 365 days grows it |
 | `log_settings_snapshots` | The settings in force when those rows were written, written once per distinct configuration: `hash`, `captured_at`, `body` | Nothing: no retention pass deletes a snapshot, so the `snapshot_id` a log row names always resolves |
 
@@ -44,10 +44,13 @@ so lowering it takes effect on the next pass, with no restart. It is independent
 file log's level: that one is fixed before the host starts (see
 [Configure and run the AiRaccoon server](configure-ai-raccoon-server.md)).
 
+`--log-level` sets the level of the console or quiet file only; it does not change what reaches the
+bank.
+
 Entries queue in a capped buffer (default **2,048**, ceiling **16,384**, key
 `logs.buffer-capacity.global`) and `LogFlusher` drains it every 30 s (`logs.flush-interval-seconds.global`),
 at most 2,000 rows and 8 seconds per pass. The writer never drains while the store is unavailable,
-and never re-queues a failed batch. What it loses is counted, never silent: `logs.dropped` and
+and never re-queues a failed batch. What it loses is counted: `logs.dropped` (best-effort, a full measurement buffer can refuse it) and
 `metrics.abandoned` in the measurement buffer, plus one line on stderr.
 
 ## `logs dump`
@@ -70,9 +73,11 @@ ai-raccoon logs dump --project-id acme --until 2026-12-05T12:00:00Z
 | `--since` | A span back from now (`30m`, `24h`, `7d`) or an instant (`2026-12-05T12:00:00Z`, `2026-12-05`) | no lower bound |
 | `--until` | The same two forms | no upper bound |
 | `--level` | `Warning`, `Error` or `Critical` | every level stored (Warning and above) |
-| `--project-id` | A project id | every project |
+| `--project-id` | The project id the bank stores the call under. The filter folds GUID spellings and bank aliases, then matches any member that is the canonical id or one of its aliases, so rows written before an alias existed are found too. Lines logged outside a tool call have none | every project |
 | `--trace-id` | 32 lowercase hex characters | every trace |
 | `--limit` | 1 to 10,000 | 100 |
+
+Log rows store folded project IDs as a JSON array. A comma inside one ID stays part of that ID, whether a call names one project or several.
 
 `--limit` bounds **entries**, not the metric rows they name. Per trace, at most 200 `metrics` rows
 print, and one line names the rest — a dense trace cannot make a diagnostic verb walk most of the

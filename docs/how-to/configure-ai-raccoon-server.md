@@ -319,14 +319,14 @@ ai-raccoon noise entries              # summarize what has been rejected — rea
 
 ### Read-path query guard
 
-<!-- trust:trustchecked kind=claim id=u-0157-queryguard-refuse date=2026-12-06 evidence="src/AiRaccoon.Core/Memory/QueryGuard/QueryGuardPolicy.cs:52" -->
+<!-- trust:trustchecked kind=claim id=u-0158-queryguard-refuse date=2026-12-06 evidence="src/AiRaccoon.Core/Memory/QueryGuard/QueryGuardPolicy.cs:52" -->
 Refuses a query that is itself machine output.
-<!-- trust:trustchecked kind=claim id=u-0157-queryguard-warn date=2026-12-06 evidence="src/AiRaccoon.Core/Memory/QueryGuard/QueryGuardPolicy.cs:57" -->
+<!-- trust:trustchecked kind=claim id=u-0158-queryguard-warn date=2026-12-06 evidence="src/AiRaccoon.Core/Memory/QueryGuard/QueryGuardPolicy.cs:57" -->
 Annotates a query that contains log-like content ([ADR-0040](../adr/0040-read-path-query-guard.md)).
-<!-- trust:trustchecked kind=claim id=u-0157-queryguard-default date=2026-12-06 evidence="src/AiRaccoon.Core/Memory/QueryGuard/QueryGuardConfigKeys.cs:13" -->
+<!-- trust:trustchecked kind=claim id=u-0158-queryguard-default date=2026-12-06 evidence="src/AiRaccoon.Core/Memory/QueryGuard/QueryGuardConfigKeys.cs:13" -->
 The guard is armed by default.
 
-<!-- trust:trustchecked kind=claim id=u-0157-queryguard-status date=2026-12-06 evidence="src/AiRaccoon/Setup/Cli/Commands/SettingsCommands.cs:763" -->
+<!-- trust:trustchecked kind=claim id=u-0158-queryguard-status date=2026-12-06 evidence="src/AiRaccoon/Setup/Cli/Commands/SettingsCommands.cs:763" -->
 ```bash
 ai-raccoon settings queryguard show             # enabled: True  shadow: False
 ai-raccoon settings queryguard disable          # every query runs untouched

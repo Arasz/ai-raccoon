@@ -4,11 +4,8 @@ using AiRaccoon.Infrastructure.Sqlite;
 namespace AiRaccoon.Setup.Logging;
 
 /// <summary>
-///     Quiet mode's logging destination (owner ruling 2026-08-09, amended by ADR-0156 on 2026-12-05):
-///     Warning and above go to one file beside the bank, nothing reaches stdout/stderr, and
-///     <c>--log-level</c> / <c>AIRACCOON_LOG_LEVEL</c> lower the floor on request. No rotation (D5,
-///     owner-approved) — the file accumulates across the installation's lifetime, since every
-///     Hermes-spawned connection appends to the same path.
+///     Writes warning-and-higher records to one file beside the bank. The configured log level can
+///     lower the floor, and the file does not rotate.
 /// </summary>
 internal static class QuietLogging
 {
@@ -18,8 +15,7 @@ internal static class QuietLogging
     {
         loggingBuilder.ClearProviders();
         loggingBuilder.SetMinimumLevel(options.LogLevel ?? LogLevelSetting.Default);
-        // The file never rotates (D5), so a 10-second framework heartbeat is unbounded growth:
-        // DefaultHttpClientFactory logs a cleanup cycle at Debug whether or not a client is used.
+        // Suppress the unused-client cleanup heartbeat to limit growth in the non-rotating file.
         loggingBuilder.AddFilter("Microsoft.Extensions.Http", LogLevel.Warning);
         loggingBuilder.AddProvider(new QuietFileLoggerProvider(LogFilePath(options)));
     }

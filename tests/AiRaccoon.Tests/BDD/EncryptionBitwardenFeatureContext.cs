@@ -221,7 +221,7 @@ public sealed class EncryptionBitwardenFeatureContext : MemoryFeatureContext
         // BankKeyMismatchException (ADR-0111, once a sidecar exists to give a confident verdict) —
         // both are the same "wrong key" case this probe reports, just with a different exception
         // shape depending on whether the bank has opened successfully before in this scenario.
-        catch (Exception ex) when (ex is BankKeyMismatchException || (ex is SqliteException { SqliteErrorCode: 26 }))
+        catch (Exception ex) when (ex is BankKeyMismatchException or SqliteException { SqliteErrorCode: 26 })
         {
             return $"Failed to open encrypted bank with {resolved.SourceName} encryption source key: {ex.Message}";
         }

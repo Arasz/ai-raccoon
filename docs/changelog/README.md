@@ -12,6 +12,7 @@ What's new list.
 Newest first; add each release's line in the same PR that adds its file.
 
 - [3.0.0 — Remove structural query scoring](3.0.0-remove-structural-query-scoring.md)
+- [2.11.3 — error-log fixes: counted shedding, project ids, --log-level, shutdown warnings](2.11.3-log-sink-review-fixes.md)
 - [2.11.2 — ModelContextProtocol 2.4.1; wire shape unchanged](2.11.2-mcp-sdk-2.4.1.md)
 - [2.11.1 — dependency updates; System.CommandLine 3.0.0; ONNX Runtime and Tokenizers held](2.11.1-dependency-updates.md)
 - [2.11.0 — the bank keeps its error log, joined to the metrics of the failing call on one trace id](2.11.0-error-log-sink-and-correlation.md)

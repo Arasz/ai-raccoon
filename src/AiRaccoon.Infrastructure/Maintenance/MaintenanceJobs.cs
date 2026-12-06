@@ -175,18 +175,14 @@ public sealed class MetricsRetentionJob(TimeProvider timeProvider) : IMaintenanc
 }
 
 /// <summary>
-///     Bounds the bank's log sink (ADR-0156 (c) and (f)) on the job list: rows past the 14-day live
-///     window are rolled up into `log_aggregates` and then deleted, in that order and in one
-///     transaction, and a live table past `logs.max-rows` sheds its oldest rows the same way so a
-///     failure storm cannot fill the bank inside the window. The pass itself lives in
-///     <see cref="LogRetentionService" />, which `logs prune` calls too.
+///     Runs the log retention service on a schedule. It rolls up expired or excess rows before deletion.
 /// </summary>
-public sealed partial class LogRetentionJob(LogRetentionService retention, ILogger<LogRetentionJob> logger) : IMaintenanceJob
+public sealed partial class LogRetentionJob(ILogRetentionService retention, ILogger<LogRetentionJob> logger) : IMaintenanceJob
 {
     public const string JobName = "log-retention";
 
     /// <summary>The retention pass this job runs: the container's, the same one `logs prune` calls.</summary>
-    internal LogRetentionService Retention => retention;
+    internal ILogRetentionService Retention => retention;
 
     public string Name => JobName;
 
@@ -201,7 +197,8 @@ public sealed partial class LogRetentionJob(LogRetentionService retention, ILogg
         Log.Pruned(logger, report.LiveRowsDeleted, report.AggregateRowsWritten, report.AggregatesPruned);
         if (report.OverflowRows > 0)
         {
-            Log.CeilingEnforced(logger, report.LiveRowsDeleted, report.MaxRows, report.OverflowRows);
+            // Overflow is what the table held beyond the ceiling, so their sum is the count before the pass.
+            Log.CeilingEnforced(logger, report.MaxRows + report.OverflowRows, report.MaxRows, report.OverflowRows);
         }
 
         // A reaper only deletes; it never leaves a row needing an embedding.

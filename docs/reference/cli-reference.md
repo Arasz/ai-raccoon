@@ -187,7 +187,7 @@ retired id exits 18 and writes nothing. An alias writes its winner's settings, a
 | `settings noise show` (alias `list`) | Whether pre-write noise rejection is enabled |
 | `settings queryguard enable` / `disable` | Read-path query guard kill switch, armed by default |
 | `settings queryguard shadow enable` / `disable` | Shadow mode: records verdicts without acting on them (off by default) |
-| `settings queryguard show` (alias `list`) | Whether the guard and shadow mode are enabled <!-- trust:trustchecked kind=claim id=u-0157-queryguard-cli date=2026-12-06 evidence="src/AiRaccoon/Setup/Cli/CliCommandTree.cs:368" --> |
+| `settings queryguard show` (alias `list`) | Whether the guard and shadow mode are enabled <!-- trust:trustchecked kind=claim id=u-0158-queryguard-cli date=2026-12-06 evidence="src/AiRaccoon/Setup/Cli/CliCommandTree.cs:368" --> |
 | `settings sync add s3 <url> --bucket <name> [--region <name>] [--object-key <key>] [--cli]` | Configures S3-compatible cloud sync |
 | `settings sync add azure <container> [--object-key <key>] [--cli --account <name>]` | Configures Azure Blob cloud sync |
 | `settings sync remove` (aliases `reset`, `unset`) | Back to sync off |

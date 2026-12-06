@@ -14,19 +14,11 @@ public sealed record LogRetentionReport(
     int MaxRows,
     int AggregatesPruned);
 
-/// <summary>
-///     Bounds the bank's log sink (ADR-0156 (f)): roll up, then delete, in one transaction. A crash
-///     between the two statements rolls both back, so a row is never deleted before it is rolled up
-///     and a retry never counts it twice; the order is asserted by a test hook because one
-///     transaction makes "both untouched" true for any statement order.
-///     <para>
-///         The live table is bounded twice: the 14-day window, and a hard row ceiling
-///         (<c>logs.max-rows</c>) applied in the same pass, because a failure storm is not bounded by
-///         time. Both predicates name the same rows in the roll-up and in the delete, so the shed rows
-///         are summarised before they go. The same service is what <c>logs prune</c> calls.
-///     </para>
-/// </summary>
-public sealed class LogRetentionService(TimeProvider timeProvider)
+/// <summary>What one shed did: the aggregate rows it wrote and the live rows it deleted.</summary>
+public readonly record struct ShedResult(int AggregateRows, int DeletedRows);
+
+/// <inheritdoc />
+public sealed class LogRetentionService(TimeProvider timeProvider) : ILogRetentionService
 {
     /// <summary>The hour a row's bucket starts at: the floor its roll-up groups on.</summary>
     private const string BucketStart = "recorded_at - (recorded_at % 3600)";
@@ -87,14 +79,10 @@ public sealed class LogRetentionService(TimeProvider timeProvider)
     /// </summary>
     private const int MaxAttempts = 2;
 
-    /// <summary>
-    ///     One retention pass, and the entry point <c>logs prune</c> calls. Reads the ceiling from
-    ///     <c>logs.max-rows</c>; the two windows are <see cref="LogConfigKeys.LiveRetentionDays" /> and
-    ///     <see cref="LogConfigKeys.AggregateRetentionDays" />.
-    /// </summary>
     /// <summary>Passes this instance has run, so a test can tell which instance a caller used.</summary>
     internal int PruneCalls { get; private set; }
 
+    /// <inheritdoc />
     public async Task<LogRetentionReport> PruneAsync(SqliteConnection connection,
         CancellationToken cancellationToken = default)
     {
@@ -135,6 +123,21 @@ public sealed class LogRetentionService(TimeProvider timeProvider)
             overflow
         };
 
+        var shed = await RollUpAndDeleteAsync(
+            connection, transaction, parameters.liveCutoff, overflow, cancellationToken);
+        var prunedAggregates = await connection.ExecuteAsync(new CommandDefinition(
+            DeleteExpiredAggregatesSql, parameters, transaction, cancellationToken: cancellationToken));
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return new LogRetentionReport(shed.DeletedRows, shed.AggregateRows, overflow, maxRows, prunedAggregates);
+    }
+
+    /// <inheritdoc />
+    public async Task<ShedResult> RollUpAndDeleteAsync(SqliteConnection connection,
+        DbTransaction transaction, long liveCutoff, int overflow, CancellationToken cancellationToken)
+    {
+        var parameters = new { liveCutoff, overflow };
         var aggregateRows = await connection.ExecuteAsync(new CommandDefinition(
             RollUpSql, parameters, transaction, cancellationToken: cancellationToken));
 
@@ -146,12 +149,7 @@ public sealed class LogRetentionService(TimeProvider timeProvider)
 
         var deletedRows = await connection.ExecuteAsync(new CommandDefinition(
             DeleteLiveRowsSql, parameters, transaction, cancellationToken: cancellationToken));
-        var prunedAggregates = await connection.ExecuteAsync(new CommandDefinition(
-            DeleteExpiredAggregatesSql, parameters, transaction, cancellationToken: cancellationToken));
-
-        await transaction.CommitAsync(cancellationToken);
-
-        return new LogRetentionReport(deletedRows, aggregateRows, overflow, maxRows, prunedAggregates);
+        return new ShedResult(aggregateRows, deletedRows);
     }
 
     private static long Seconds(int days) => (long)TimeSpan.FromDays(days).TotalSeconds;

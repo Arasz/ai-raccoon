@@ -3,7 +3,7 @@
 Date: 2026-08-14
 
 ## Status
-Superseded by ADR-0157.
+Superseded by ADR-0158.
 
 ## Context
 ADR-0040 shipped a two-tier read-path query guard: an unambiguous-prefix refuse tier and a

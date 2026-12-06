@@ -31,7 +31,7 @@ public sealed class LogRetentionJobInjectsItsServiceTests : IDisposable
         var job = provider.GetRequiredService<IReadOnlyList<IMaintenanceJob>>()
             .OfType<LogRetentionJob>()
             .ShouldHaveSingleItem();
-        var service = provider.GetRequiredService<LogRetentionService>();
+        var service = (LogRetentionService)provider.GetRequiredService<ILogRetentionService>();
 
         job.Retention.ShouldBeSameAs(service,
             "the reaper must use the registered instance, not a constructor call inside RunAsync");
