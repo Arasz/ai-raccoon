@@ -1,8 +1,7 @@
 namespace AiRaccoon.Core.Memory;
 
 /// <summary>
-///     Settings keys and bounds for the bank log sink (ADR-0156 (c) and (d)): the pump's cap, the
-///     sink's own floor, the retention windows and the bounds one flush pass may spend.
+///     Settings keys and bounds for the bank log sink.
 /// </summary>
 public static class LogConfigKeys
 {
@@ -20,7 +19,7 @@ public static class LogConfigKeys
     /// </summary>
     public const int MaxBufferCapacity = 16_384;
 
-    /// <summary>The bank sink's own floor (ADR-0156 (c)); independent of the quiet-mode file log's level.</summary>
+    /// <summary>The bank sink's minimum level, independent of the quiet-mode file log's level.</summary>
     public const string MinimumLevelGlobal = "logs.minimum-level.global";
 
     /// <summary>What an absent, blank or unreadable floor resolves to — Information is unrepresentable in the sink.</summary>
@@ -36,8 +35,7 @@ public static class LogConfigKeys
     public const int AggregateRetentionDays = 365;
 
     /// <summary>
-    ///     Hard ceiling on live rows, enforced at admission and by the reaper (ADR-0156 (c)). At 2-6 KB
-    ///     a row this bounds the live table near 100-300 MB; the 14-day window normally keeps far fewer.
+    ///     Hard ceiling on live rows, enforced at admission and by the reaper.
     /// </summary>
     public const int MaxLiveRows = 50_000;
 
@@ -53,10 +51,6 @@ public static class LogConfigKeys
     /// </summary>
     public const int PassDeadlineSeconds = 8;
 
-    /// <summary>
-    ///     Rows the sink lost — to the pump's cap, to a failed write, or to shutdown. Recorded into the
-    ///     measurement buffer, never written through the store that failed (ADR-0156 (d)).
-    /// </summary>
     /// <summary>Prefix of every metric series the sink records (its settings keys live under the same "logs." namespace).</summary>
     public const string MetricPrefix = "logs.";
 

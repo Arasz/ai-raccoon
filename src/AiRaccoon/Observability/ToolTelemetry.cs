@@ -10,7 +10,7 @@ namespace AiRaccoon.Observability;
 
 /// <summary>
 ///     The one place a tool call is timed, traced and counted: a CallToolFilter registered inside
-///     <see cref="ToolRefusals" /> so it still sees the raw exception (docs/work/2026-08-09-otlp-fix-plan.md D1).
+///     <see cref="ToolRefusals" /> so it can observe the original exception.
 /// </summary>
 internal static class ToolTelemetry
 {
@@ -60,7 +60,7 @@ internal static class ToolTelemetry
     /// <summary>
     ///     Times one invocation and records it once it has returned — success only after the result
     ///     exists, so a failure while producing it counts as an error. <paramref name="recorder" /> is
-    ///     the WP8 tool-level measurement hook — best-effort, so a null recorder just skips it.
+    ///     optional; when it is absent, no tool-level measurement is recorded.
     /// </summary>
     internal static async ValueTask<CallToolResult> RecordAsync(ToolCallMetrics metrics, string toolName,
         IDictionary<string, JsonElement>? arguments,
@@ -97,7 +97,7 @@ internal static class ToolTelemetry
     /// <summary>
     ///     A refusal is what <see cref="ToolRefusals" /> already calls one — no second list of what
     ///     counts — plus a live-connection cancellation, which <c>ToolRefusals</c> answers the same
-    ///     way: caller-triggered and cheap to emit in bulk, so the counter stays bounded (WP9).
+    ///     way, so the counter stays bounded.
     ///     <see cref="ToolRefusals.PrefixFor" /> itself stays exact-type.
     /// </summary>
     private static bool Refused(Exception exception) => ToolRefusals.PrefixFor(exception) is not null || exception is McpException || exception is OperationCanceledException;

@@ -5,9 +5,7 @@ using AiRaccoon.Core.Observability;
 namespace AiRaccoon.Infrastructure.Logging;
 
 /// <summary>
-///     The capped in-memory log pump the bank sink's provider enqueues into and
-///     <see cref="LogFlusher" /> drains (ADR-0156 (c)). Beyond capacity an enqueue drops and counts the
-///     drop, rather than blocking or growing.
+///     Buffers log entries up to its configured capacity. The flusher drains entries in FIFO order.
 /// </summary>
 public interface ILogBuffer
 {

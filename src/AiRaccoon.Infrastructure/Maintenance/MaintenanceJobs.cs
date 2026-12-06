@@ -175,11 +175,7 @@ public sealed class MetricsRetentionJob(TimeProvider timeProvider) : IMaintenanc
 }
 
 /// <summary>
-///     Bounds the bank's log sink (ADR-0156 (c) and (f)) on the job list: rows past the 14-day live
-///     window are rolled up into `log_aggregates` and then deleted, in that order and in one
-///     transaction, and a live table past `logs.max-rows` sheds its oldest rows the same way so a
-///     failure storm cannot fill the bank inside the window. The pass itself lives in
-///     <see cref="LogRetentionService" />, which `logs prune` calls too.
+///     Runs the log retention service on a schedule. It rolls up expired or excess rows before deletion.
 /// </summary>
 public sealed partial class LogRetentionJob(LogRetentionService retention, ILogger<LogRetentionJob> logger) : IMaintenanceJob
 {

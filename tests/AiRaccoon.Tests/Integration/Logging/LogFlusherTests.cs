@@ -16,12 +16,7 @@ using LogEntry = AiRaccoon.Core.Observability.LogEntry;
 namespace AiRaccoon.Tests.Integration.Logging;
 
 /// <summary>
-///     LogFlusher's contract, all of it ADR-0156 (d): it does not drain while the store is
-///     unavailable, a pass is bounded by a row cap and a deadline, a store failure is swallowed and
-///     counted on stderr and in the measurement buffer — never through the store that failed — and
-///     shutdown counts the rows it abandoned. Written before the implementation, because an
-///     implementation that drains first and catches afterwards passes every assertion that only
-///     counts rows at the end.
+///     Tests availability checks, pass limits, failure reporting, shutdown counts, and the periodic loop.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]
@@ -66,8 +61,6 @@ public sealed class LogFlusherTests
         return buffer;
     }
 
-    // ── AC a1: the availability gate. Draining a failing pass consumes the entries and loses them. ──
-
     [RetryFact]
     public async Task PreOpenEntries_LandOnTheFirstSuccessfulFlush()
     {
@@ -92,8 +85,6 @@ public sealed class LogFlusherTests
         store.Saved.ShouldAllBe(e => e.SnapshotId == ScriptedLogStore.SnapshotId);
         buffer.EnqueuedCount.ShouldBe(3, "nothing was ever re-queued behind the failures");
     }
-
-    // ── AC a2: an always-failing store, counted everywhere but through itself. ──
 
     [RetryFact]
     public async Task StoreFailure_IsSwallowedAndCountedEverywhere()
@@ -127,8 +118,6 @@ public sealed class LogFlusherTests
         buffer.DrainUpTo(int.MaxValue).ShouldBeEmpty("the failed batches were consumed and counted, not put back");
     }
 
-    // ── AC a3: a pass is bounded by a row cap and a deadline. ──
-
     [RetryFact]
     public async Task Pass_StopsAtTheDeadline()
     {
@@ -154,8 +143,6 @@ public sealed class LogFlusherTests
         buffer.DrainUpTo(int.MaxValue).Count.ShouldBe(3_000,
             "what the pass did not take stayed queued for the next pass");
     }
-
-    // ── AC a4: shutdown counts what it abandoned. ──
 
     [RetryFact]
     public async Task StopAsync_MidFlush_CountsWhatItAbandoned()
@@ -203,10 +190,7 @@ public sealed class LogFlusherTests
     }
 
     /// <summary>
-    ///     ADR-0156 (d): "StopAsync does one bounded final flush and counts what it abandoned". When the
-    ///     store is unavailable that pass returns before draining, so every queued entry died with the
-    ///     process unrecorded. The queue is counted where the store cannot swallow it: stderr and the
-    ///     measurement buffer.
+    ///     Counts queued entries that remain when the final flush cannot reach the store.
     /// </summary>
     [RetryFact]
     public async Task StopAsync_StoreUnavailable_CountsWhatStayedQueued()
@@ -228,10 +212,7 @@ public sealed class LogFlusherTests
     }
 
     /// <summary>
-    ///     ADR-0156 (d)'s hardest half: the sink cannot take the process down. A store failure is
-    ///     already caught, but the loss report itself writes to stderr, and a closed or broken pipe
-    ///     throws there — inside the catch, outside every guard. Nothing that escapes a pass may leave
-    ///     the flush loop, because <c>BackgroundServiceExceptionBehavior</c> defaults to `StopHost`.
+    ///     Keeps a write failure or a stderr failure from escaping the flush pass.
     /// </summary>
     [RetryFact]
     public async Task APassWhoseStandardErrorThrows_DoesNotEscapeThePass()
@@ -261,8 +242,7 @@ public sealed class LogFlusherTests
         var flusher = CreateFlusher(buffer, store, time: time, standardError: new BrokenPipeWriter());
 
         await flusher.StartAsync(ct);
-        // ADR-0062: wait for the observable, never for the clock. Advancing before the timer is
-        // armed drops the tick, and the test then waits forever for a pass that was never due.
+        // Wait for the timer signal before advancing fake time, or the tick can be missed.
         await flusher.TimerArmed.WaitAsync(1, ct);
         time.Advance(TimeSpan.FromSeconds(LogConfigKeys.DefaultFlushIntervalSeconds));
         (await flusher.Flushes.WaitAsync(1, TimeSpan.FromSeconds(10), ct))
@@ -280,8 +260,6 @@ public sealed class LogFlusherTests
         await flusher.StopAsync(ct);
     }
 
-    // ── AC a4: NoteWork exactly once on a pass that drained, never on an empty one. ──
-
     [RetryFact]
     public async Task Pass_NotesWorkOnlyWhenItDrained()
     {
@@ -298,8 +276,6 @@ public sealed class LogFlusherTests
         probe.Spans.ShouldHaveSingleItem("an empty pass records its measurements but stays quiet on purpose");
         probe.Passes.Count.ShouldBe(2);
     }
-
-    // ── AC a5: the bank sink's floor, read once per pass so a change needs no restart. ──
 
     [RetryFact]
     public async Task MinimumLevel_IsReadEveryPass_SoTheBankSinkCanChangeWithoutARestart()

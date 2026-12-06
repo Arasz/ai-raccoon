@@ -1,8 +1,7 @@
 namespace AiRaccoon.Core.Observability;
 
 /// <summary>
-///     The bank side of the log sink (ADR-0156 (b)), mirroring <c>IMetricsStore</c>: one batch write,
-///     one write-once settings snapshot, and an availability probe the flusher gates its drain on.
+///     Persists log entries and settings snapshots, and checks store availability.
 /// </summary>
 public interface ILogStore
 {
@@ -28,7 +27,6 @@ public interface ILogStore
 }
 
 /// <summary>
-///     One save call's outcome, the shape <c>MetricsSaveResult</c> proved: a chunk that fails leaves the
-///     earlier chunks committed, so the caller drops only the unwritten remainder, never the batch.
+///     Reports the committed rows and failure from one batch save.
 /// </summary>
 public readonly record struct LogSaveResult(int Committed, Exception? Failure);

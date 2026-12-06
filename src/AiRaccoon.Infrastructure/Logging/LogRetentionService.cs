@@ -18,16 +18,8 @@ public sealed record LogRetentionReport(
 internal readonly record struct ShedResult(int AggregateRows, int DeletedRows);
 
 /// <summary>
-///     Bounds the bank's log sink (ADR-0156 (f)): roll up, then delete, in one transaction. A crash
-///     between the two statements rolls both back, so a row is never deleted before it is rolled up
-///     and a retry never counts it twice; the order is asserted by a test hook because one
-///     transaction makes "both untouched" true for any statement order.
-///     <para>
-///         The live table is bounded twice: the 14-day window, and a hard row ceiling
-///         (<c>logs.max-rows</c>) applied in the same pass, because a failure storm is not bounded by
-///         time. Both predicates name the same rows in the roll-up and in the delete, so the shed rows
-///         are summarised before they go. The same service is what <c>logs prune</c> calls.
-///     </para>
+///     Rolls up and deletes expired or excess log rows in one transaction. The CLI prune command uses
+///     this service.
 /// </summary>
 public sealed class LogRetentionService(TimeProvider timeProvider)
 {

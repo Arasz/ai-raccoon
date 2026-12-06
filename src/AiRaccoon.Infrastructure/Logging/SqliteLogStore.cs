@@ -11,14 +11,8 @@ using Microsoft.Data.Sqlite;
 namespace AiRaccoon.Infrastructure.Logging;
 
 /// <summary>
-///     Writes the bank's log rows (ADR-0156 (b), (c), (g), (h)): one multi-row INSERT per 500-row chunk,
-///     one transaction per chunk — the shape <c>SqliteMetricsStore</c> proved — with the live ceiling
-///     applied at admission, oldest row first. The settings snapshot
-///     is derived at write time: serialise the current settings ordered by key, hash them in C#,
-///     insert only when that hash is absent, and resolve the id with a SELECT afterwards, never
-///     <c>last_insert_rowid()</c> (stale on the conflict path). Secret-valued rows store the key plus
-///     a hash of the value, and secret values are scrubbed out of <c>message</c> and
-///     <c>exception_text</c> before insert.
+///     Writes log rows in bounded transactions and records the settings snapshot for each batch.
+///     Secret values are removed from stored messages and exception text.
 /// </summary>
 public sealed class SqliteLogStore(
     ISqliteConnectionFactory factory,
@@ -75,8 +69,7 @@ public sealed class SqliteLogStore(
             body
         }, cancellationToken: cancellationToken));
 
-        // Never last_insert_rowid(): ON CONFLICT(hash) DO NOTHING leaves it naming a previous
-        // insert, so the resolved id would belong to another snapshot (ADR-0156 (g)).
+        // Resolve by hash because an ignored insert leaves last_insert_rowid() stale.
         return await connection.ExecuteScalarAsync<long>(
             new CommandDefinition(SelectSnapshotIdSql, new { hash }, cancellationToken: cancellationToken));
     }
@@ -119,9 +112,7 @@ public sealed class SqliteLogStore(
             }
             catch (Exception ex)
             {
-                // The chunks before this one stay committed: the caller counts the unwritten remainder
-                // only. Retrying the whole batch would duplicate every row that already landed, and
-                // log_entries has no unique key to refuse them.
+                // Keep earlier chunks committed. The caller counts only the unwritten remainder.
                 return new LogSaveResult(committed, ex);
             }
         }

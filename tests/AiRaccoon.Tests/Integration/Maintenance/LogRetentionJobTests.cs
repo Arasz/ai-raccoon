@@ -15,11 +15,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Maintenance;
 
 /// <summary>
-///     The log sink's reaper (ADR-0156 (f)). The transaction makes "a crash leaves both untouched"
-///     true for any statement order, so these tests assert the order as well: at the between-point
-///     the aggregate already holds the roll-up and the live rows are still there. A reaper is only
-///     tested once it has run against a non-empty table — <c>app_version</c> is NOT NULL in
-///     <c>log_aggregates</c>, so a roll-up SELECT that omits it throws on the first real pass.
+///     Tests log retention, roll-up order, and rollback behavior against a non-empty bank.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]

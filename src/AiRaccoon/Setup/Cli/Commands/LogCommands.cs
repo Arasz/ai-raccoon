@@ -10,19 +10,7 @@ using Microsoft.Data.Sqlite;
 namespace AiRaccoon.Setup.Cli.Commands;
 
 /// <summary>
-///     The bank's error log (ADR-0156): <c>logs dump</c> reads it, <c>logs prune</c> sheds it.
-///     <para>
-///         <c>dump</c> opens the bank read-only, exactly like <see cref="DoctorCommands" /> and
-///         <c>OpenSnapshotReadOnly</c>, and never runs <c>MemorySchema.EnsureAsync</c> — a read must
-///         not stamp a schema version, and on an unmigrated bank it names the remedy instead. Each
-///         entry prints with its stack, its app version, its settings snapshot and the metrics rows
-///         sharing its <c>trace_id</c>; that join is the reason the sink exists.
-///     </para>
-///     <para>
-///         <c>prune</c> is a separate verb because a read-only verb that deletes is a trap, and it
-///         calls <see cref="LogRetentionService.PruneAsync" /> rather than reimplementing the roll-up
-///         and its windows — a second implementation would be a second definition of the rule.
-///     </para>
+///     Reads log entries without changing the bank and prunes them through the shared retention service.
 /// </summary>
 public sealed partial class LogCommands(
     ISqliteConnectionFactory bankConnectionFactory,

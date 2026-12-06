@@ -29,25 +29,15 @@ using Xunit;
 namespace AiRaccoon.Tests.Integration.Logging;
 
 /// <summary>
-///     `logs dump` and `logs prune` (ADR-0156 (h) and its Consequences). Driven end-to-end through
-///     real argv and <see cref="ConfigCommands" />, against a real temp-dir bank, the way
-///     <c>DoctorCommandsTests</c> drives `doctor`.
-///     <para>
-///         Four properties are pinned here, and each one is a defect a plausible implementation
-///         ships: a read-only verb that migrates the bank (row counts alone cannot see it, so the
-///         test asserts <c>user_version</c>, the object inventory and the WAL size), a dump that
-///         leaks a secret it was never told about (<c>embedding.apiKey</c> ends in neither
-///         "accessKey" nor "secretKey"), a dump that prints a raw <c>no such table</c> on an
-///         unmigrated bank, and a roll-up reimplemented a second time instead of calling
-///         <see cref="LogRetentionService" />.
-///     </para>
+///     Tests <c>logs dump</c> and <c>logs prune</c> against temporary banks. It checks read-only
+///     behavior, secret redaction, metric joins, and use of the shared retention service.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Slow)]
 [Collection(ProjectIdAliasDefaultCollection.Name)]
 public sealed class LogCommandsTests : IDisposable
 {
-    /// <summary>ADR-0156 (e)'s own shape: 32 lowercase hex digits, as <c>Activity.TraceId</c> produces.</summary>
+    /// <summary>The 32 lowercase hexadecimal form produced by <c>Activity.TraceId</c>.</summary>
     private const string TraceId = "4bf92f3577b34da6a3ce929d0e0e4736";
 
     private const string OtherTraceId = "0af7651916cd43dd8448eb211c80319c";
@@ -206,10 +196,8 @@ public sealed class LogCommandsTests : IDisposable
     }
 
     /// <summary>
-    ///     The join is the point of the task (ADR-0156 (e)): one printed line per entry carries the
-    ///     entry, its stack, its app version and its snapshot id, and the metrics rows sharing its
-    ///     trace id are printed beside it — while a metric under another trace id stays out of that
-    ///     block.
+    ///     Prints each entry with its stack, app version, snapshot, and metrics for the same trace.
+    ///     Metrics from another trace must stay out of the entry's block.
     /// </summary>
     [RetryFact]
     public async Task Dump_PrintsEachEntryWithItsMetricsRows()

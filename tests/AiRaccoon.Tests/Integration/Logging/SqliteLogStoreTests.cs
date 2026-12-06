@@ -15,10 +15,7 @@ using LogEntry = AiRaccoon.Core.Observability.LogEntry;
 namespace AiRaccoon.Tests.Integration.Logging;
 
 /// <summary>
-///     SqliteLogStore's write path, all of it ADR-0156 (b), (g) and (h): a write-once settings
-///     snapshot resolved with a SELECT and never <c>last_insert_rowid()</c> (stale on the conflict
-///     path), no plaintext secret in the snapshot body or in a stored message, and every log row
-///     naming a snapshot that exists.
+///     Tests settings snapshots, secret removal, and snapshot references in stored log rows.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Slow)]
@@ -86,9 +83,7 @@ public sealed class SqliteLogStoreTests : IDisposable
         second.ShouldNotBe(first, "a settings change is a distinct state and gets its own snapshot");
         (await CountSnapshotsAsync(ct)).ShouldBe(2);
 
-        // Back to the FIRST state: the lookup is by the settings hash, so this must resolve the
-        // ORIGINAL row. A resolver that answers "the newest snapshot" is indistinguishable from a
-        // correct one until an older state is asked for a second time — which is ADR-0156 (g).
+        // Resolve the original snapshot when settings return to an earlier state.
         await SetSettingAsync(EmbeddingSettingsKeys.Model, "model-one", ct);
 
         var reverted = await _store.GetOrCreateSnapshotAsync(ct);
@@ -116,11 +111,8 @@ public sealed class SqliteLogStoreTests : IDisposable
     }
 
     /// <summary>
-    ///     The <c>last_insert_rowid()</c> trap (ADR-0156 (g)): after <c>INSERT ... ON CONFLICT DO
-    ///     NOTHING</c> the rowid still names a previous insert on that connection, so a store that
-    ///     read it would stamp the wrong id — or 0 on a fresh connection. Two settings states exist and
-    ///     every racer asks for the OLDER one, so an answer taken from the newest row, or from a pooled
-    ///     connection's stale rowid, names the newer state: only a hash-keyed SELECT returns A's id.
+    ///     Resolves an existing snapshot by settings hash, including when concurrent writers request
+    ///     an older state.
     /// </summary>
     [RetryFact]
     public async Task Snapshot_OnAConcurrentRepeatedFlush_ResolvesTheExistingId()
@@ -155,10 +147,7 @@ public sealed class SqliteLogStoreTests : IDisposable
     }
 
     /// <summary>
-    ///     ADR-0156 (g)/(h): <c>sync.accessKey</c>, <c>sync.secretKey</c>,
-    ///     <c>sync.connectionString</c> and <c>embedding.apiKey</c> are stored as the key plus a hash
-    ///     of the value — the last one ends in neither "accessKey" nor "secretKey", so suffix matching
-    ///     alone would miss it.
+    ///     Stores secret settings as keys and value hashes, without plaintext values.
     /// </summary>
     [RetryFact]
     public async Task Snapshot_StoresNoPlaintextSecret()
@@ -196,8 +185,7 @@ public sealed class SqliteLogStoreTests : IDisposable
     }
 
     /// <summary>
-    ///     ADR-0156 (h): redaction by key alone cannot reach a secret value embedded in a message or a
-    ///     stack trace — a connection string inside a SqliteException is the case that motivated it.
+    ///     Removes secret values embedded in log messages and exception text.
     /// </summary>
     [RetryFact]
     public async Task Message_CarryingASecretValue_IsScrubbed()
@@ -267,11 +255,7 @@ public sealed class SqliteLogStoreTests : IDisposable
     }
 
     /// <summary>
-    ///     ADR-0156 (c) promises the ceiling is enforced <b>at admission</b>, not only by the reaper.
-    ///     The arithmetic is why: a pass admits 2,000 rows every 30 s and the reaper runs every two
-    ///     hours, so a sink that only counted on the reaper's schedule would hold up to ~480,000 live
-    ///     rows — nine times the 50,000-row ceiling — before the ceiling was ever applied. The oldest
-    ///     rows go first, so the failure that just happened is the one that survives.
+    ///     Enforces the live-row ceiling during admission and sheds the oldest rows first.
     /// </summary>
     [RetryFact]
     public async Task SaveBatchAsync_AtTheCeiling_ShedsTheOldestRowsAndKeepsTheNewestBatch()

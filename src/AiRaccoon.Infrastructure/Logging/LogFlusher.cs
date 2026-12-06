@@ -8,12 +8,8 @@ using Microsoft.Extensions.Logging;
 namespace AiRaccoon.Infrastructure.Logging;
 
 /// <summary>
-///     The only component that writes log rows (ADR-0156 (d)). It never drains while the store is
-///     unavailable — a failing pass that has already drained consumes the entries and loses them, and
-///     the startup failures are the ones worth keeping. A pass is bounded by
-///     <see cref="LogConfigKeys.PassRowCap" /> and <see cref="LogConfigKeys.PassDeadlineSeconds" />; a
-///     store failure is caught, counted on stderr and in the measurement buffer (never through the
-///     store that failed) and never re-queued.
+///     Drains the log buffer in bounded passes and writes rows to the bank. It reports failures without
+///     stopping the host or re-queuing rows that the store did not write.
 /// </summary>
 public sealed partial class LogFlusher(
     ILogBuffer buffer,
@@ -62,10 +58,7 @@ public sealed partial class LogFlusher(
             }
             catch (Exception ex)
             {
-                // Nothing leaves the loop. BackgroundServiceExceptionBehavior is unconfigured and
-                // therefore StopHost, so an escaping exception ends the MCP server — the exact
-                // opposite of what this sink is for (ADR-0156 (d)). The pass already counted
-                // whatever it lost; the loop keeps its next tick.
+                // Keep a failed pass from stopping the host. The next tick can retry.
                 Log.PassFailed(logger, ex);
             }
 
@@ -113,10 +106,10 @@ public sealed partial class LogFlusher(
         await base.StopAsync(cancellationToken);
     }
 
-    /// <summary>Completed once the periodic timer is armed; test seam (ADR-0062).</summary>
+    /// <summary>Signals when the periodic timer is armed.</summary>
     internal TickSignal TimerArmed { get; } = new();
 
-    /// <summary>Completed after each flush pass, whatever its outcome; test seam (ADR-0062).</summary>
+    /// <summary>Signals after each flush pass.</summary>
     internal TickSignal Flushes { get; } = new();
 
     /// <summary>One flush pass. Test seam: the periodic loop and shutdown both go through it.</summary>
