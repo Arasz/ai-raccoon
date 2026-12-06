@@ -73,7 +73,7 @@ speculatively — know the project name first.
 - `sqlite3 <data-root>/memory.db` — plain open works; the `-readonly` CLI flag can fail on macOS with `unable to open database file (14)` even when the file is readable. For someone else's bank use `PRAGMA query_only=1` after a plain open,
   or `?mode=ro` URI.
 - **A fresh `--data-root` bank inherits NO settings** — `SELECT key, value FROM settings`
-  has few/no rows, so code defaults govern (fusion reorder off, structural detector off, noise/query-guard on). A VACUUM-copy bank inherits the live settings. Before blaming or crediting any settings-gated feature, read the settings table
+  has few/no rows, so code defaults govern (fusion reorder off, noise/query-guard on). A VACUUM-copy bank inherits the live settings. Before blaming or crediting any settings-gated feature, read the settings table
   and name which state you measured.
 - **vec0 virtual tables are unreadable to system sqlite** (no vec0 module). Read the shadow table `vec_entries_vector_chunks00`: ONE row per 1024-vector block, `vectors`
   BLOB of float32 LE, 384 dims/vector, slot = entry rowid - 1 (0-based). Unused slots are all-zero — check the mapping before claiming an entry was never embedded (an off-by-one slice misreads a healthy bank as unembedded).
@@ -88,8 +88,7 @@ against your own scratch server. Port 0 is serve-only; the settings/model/etc. v
 To test whether a settings-gated component explains a behaviour: toggle it on the SAME bank, re-run the SAME queries, then confirm the flag ENGAGED via its own telemetry before trusting the comparison (e.g. fusion writes
 `search.fusion.top1_changed` /
 `top1_rank_delta` / `top5_moved` gauge rows only when enabled — nonzero rows = the enabled path ran, zero rows on the disabled side = the A/B is valid). Settings toggles:
-`ai-raccoon --port <p> settings retrieval fusion enable|disable|show`, `settings
-queryguard structural enable|disable`, `settings noise enable|disable`.
+`ai-raccoon --port <p> settings retrieval fusion enable|disable|show`, `settings noise enable|disable`.
 
 ## Known behavioural facts (re-derive from source before relying)
 

@@ -131,7 +131,7 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
         code.GetProperty("entryKind").GetString().ShouldBe("code");
         foreach (var data in new[] { memory, file, code })
         {
-            data.GetProperty("entryType").GetString().ShouldBe(data.GetProperty("corpus").GetString());
+            data.TryGetProperty("entryType", out _).ShouldBeFalse();
         }
     }
 
@@ -154,13 +154,13 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
         var code = (await _tools.GetEntry("acme", "hash-1", "code", TestContext.Current.CancellationToken)).Data!;
 
         memory.Value.ShouldBe("memory value");
-        memory.EntryType.ShouldBe("memory");
+        memory.Corpus.ShouldBe("memory");
         memory.EntryKind.ShouldBe("memory");
         file.Value.ShouldBe("file value");
-        file.EntryType.ShouldBe("memory");
+        file.Corpus.ShouldBe("memory");
         file.EntryKind.ShouldBe("file");
         code.Value.ShouldBe("code value");
-        code.EntryType.ShouldBe("code");
+        code.Corpus.ShouldBe("code");
         code.EntryKind.ShouldBe("code");
     }
 

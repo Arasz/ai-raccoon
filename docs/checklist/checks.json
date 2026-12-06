@@ -74,7 +74,7 @@
   },
   {
    "item": "read-path-query-guard",
-   "expected-result": "the refuse and annotate tiers behave as ADR-0040 describes; the structural detector is off until `queryguard structural enable` and only ever annotates (ADR-0041)",
+   "expected-result": "the refuse and annotate tiers behave as ADR-0040 describes",
    "anchor": "docs/adr/0040-read-path-query-guard.md"
   },
   {

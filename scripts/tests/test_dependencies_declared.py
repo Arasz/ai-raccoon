@@ -23,7 +23,6 @@ PYPROJECT = SCRIPTS_ROOT.parent / "pyproject.toml"
 # Import name -> PyPI distribution name, only for the handful of packages
 # where they differ (pyproject.toml declares distribution names).
 _IMPORT_TO_DISTRIBUTION = {
-    "sklearn": "scikit-learn",
     "llama_index": "llama-index",
     "sqlite_vec": "sqlite-vec",
 }

@@ -8,7 +8,7 @@ namespace AiRaccoon.Tests.Unit.Memory.QueryGuard;
 /// <summary>
 ///     WP2 (docs/plans/2026-08-16-bank-open-cost-implementation.md): <see cref="QueryGuardService" />
 ///     must make exactly one <see cref="ISettingsStore" /> call per <c>EvaluateAsync</c>, down from
-///     2 (typical) or 4 (structural-enabled, non-clean). Defines its own counting double rather than
+///     2 (typical). Defines its own counting double rather than
 ///     extending a shared fake, per the plan's lane rule (no caller outside this file needs it).
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Unit)]
@@ -16,7 +16,7 @@ namespace AiRaccoon.Tests.Unit.Memory.QueryGuard;
 public class QueryGuardServiceTests
 {
     // A real stack-trace paste (search_quality-shaped): trips QueryGuardPolicy's Warn regex tier
-    // directly, so the structural detector never runs.
+    // directly.
     private const string WarnQuery =
         """
         info: System.Net.Http.HttpClient.ServerProbe.LogicalHandler[100]
@@ -33,13 +33,6 @@ public class QueryGuardServiceTests
         """;
 
     private const string CleanQuery = "why did the auth build start failing";
-
-    // model-score-fixture.json id 1a747f2e00f313, score 0.9995419257364978 — well above the
-    // shipped default threshold (0.98939822280316, docs/adr/0041). Matches neither regex tier
-    // (no "at " stack frame, no console log-level prefix), so it reaches the structural detector
-    // and the detector scores it Warn — the only query shape that exercises all four settings
-    // reads on the pre-WP2 code path.
-    private const string StructurallyDetectedQuery = "/api/offers -> 403";
 
     [Fact]
     public async Task EvaluateAsync_WhenDisabled_ReadsSettingsStoreOnce()
@@ -90,15 +83,17 @@ public class QueryGuardServiceTests
     }
 
     [Fact]
-    public async Task EvaluateAsync_ForAStructurallyDetectedQuery_ReadsSettingsStoreOnce()
+    public async Task EvaluateAsync_IgnoresLegacyStructuralSettings()
     {
         var store = new CountingSettingsStore();
-        store.Set(QueryGuardConfigKeys.StructuralEnabledGlobal, "true");
+        store.Set("queryGuard.structural.enabled.global", "true");
+        store.Set("queryGuard.structural.threshold.global", "0.0");
         var service = new QueryGuardService(store);
 
-        await service.EvaluateAsync("project", StructurallyDetectedQuery, TestContext.Current.CancellationToken);
+        var outcome = await service.EvaluateAsync("project", "/api/offers -> 403",
+            TestContext.Current.CancellationToken);
 
-        store.CallCount.ShouldBe(1);
+        outcome.Verdict.Tier.ShouldBe(QueryGuardTier.Clean);
     }
 
     /// <summary>
@@ -107,11 +102,10 @@ public class QueryGuardServiceTests
     /// </summary>
     [Theory]
     [MemberData(nameof(VerdictCases))]
-    public async Task EvaluateAsync_VerdictsUnchanged(string query, bool structuralEnabled,
-        bool shadow, QueryGuardTier expectedTier, QueryGuardTier? expectedShadowedTier)
+    public async Task EvaluateAsync_VerdictsUnchanged(string query, bool shadow, QueryGuardTier expectedTier,
+        QueryGuardTier? expectedShadowedTier)
     {
         var store = new CountingSettingsStore();
-        store.Set(QueryGuardConfigKeys.StructuralEnabledGlobal, structuralEnabled ? "true" : "false");
         store.Set(QueryGuardConfigKeys.ShadowGlobal, shadow ? "true" : "false");
         var service = new QueryGuardService(store);
 
@@ -122,15 +116,14 @@ public class QueryGuardServiceTests
         shadowedTier.ShouldBe(expectedShadowedTier);
     }
 
-    public static TheoryData<string, bool, bool, QueryGuardTier, QueryGuardTier?> VerdictCases =>
+    public static TheoryData<string, bool, QueryGuardTier, QueryGuardTier?> VerdictCases =>
         new()
         {
-            { CleanQuery, false, false, QueryGuardTier.Clean, null },
-            { WarnQuery, false, false, QueryGuardTier.Warn, null },
-            { RefuseQuery, false, false, QueryGuardTier.Refuse, null },
-            { RefuseQuery, false, true, QueryGuardTier.Clean, QueryGuardTier.Refuse },
-            { StructurallyDetectedQuery, true, false, QueryGuardTier.Warn, null },
-            { StructurallyDetectedQuery, false, false, QueryGuardTier.Clean, null }
+            { CleanQuery, false, QueryGuardTier.Clean, null },
+            { WarnQuery, false, QueryGuardTier.Warn, null },
+            { WarnQuery, true, QueryGuardTier.Clean, QueryGuardTier.Warn },
+            { RefuseQuery, false, QueryGuardTier.Refuse, null },
+            { RefuseQuery, true, QueryGuardTier.Clean, QueryGuardTier.Refuse }
         };
 
     [Fact]
