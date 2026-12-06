@@ -42,6 +42,7 @@ from pathlib import Path
 from . import scopes
 from retrieval_tuning import repo_data
 from retrieval_tuning.mcp import MCPClient
+from tool_binary import DEFAULT_BINARY
 
 EVAL_LIMIT = repo_data.KNOBS["EVAL_LIMIT"]
 
@@ -649,7 +650,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="parent directory for per-repeat scratch data roots")
     parser.add_argument("--repeats", type=int, default=1,
                         help="N independent runs, each from a fresh copy of --scratch-base")
-    parser.add_argument("--binary", default="ai-raccoon")
+    parser.add_argument("--binary", default=DEFAULT_BINARY)
     parser.add_argument("--out", required=True, help="results.json target")
     parser.add_argument("--limit-queries", type=int, default=None)
     parser.add_argument("--offline", action="store_true",

@@ -16,7 +16,7 @@ BUNDLED_FILES = (
     ("config.json", _BUNDLED_REPO + "config.json", "1a1710c20911da8c96179716bf44058e54cca6fa7952cce77be83ef05edae3ee"),
     ("tokenizer_config.json", _BUNDLED_REPO + "tokenizer_config.json", "ce06781b38bb393db68c9e0709bddd31ef5d88f2c6fbb3fd9f369778fb85e451"),
 )
-# Written by `ai-raccoon model download`, committed beside the model; verified, never fetched.
+# Written by `racmem model download`, committed beside the model; verified, never fetched.
 BUNDLED_MANIFEST = ("ai-raccoon.manifest.json", "ef600cb98e973722d33646a86640270a2a6a968f4842f55f60f7cd52d9e6a502")
 
 # ADR-0110: the opt-in MLX execution provider's rewritten graph — attention as standard ops, Range

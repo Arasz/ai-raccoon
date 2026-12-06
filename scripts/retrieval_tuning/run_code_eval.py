@@ -56,6 +56,7 @@ _RE_ASPIRE = _word("aspire")
 
 BUSY_PATTERNS: tuple[tuple[str, Callable[[str], bool]], ...] = (
     ("ai-raccoon serve", lambda cmd: "ai-raccoon" in cmd and _RE_SERVE.search(cmd) is not None),
+    ("racmem serve", lambda cmd: "racmem" in cmd and _RE_SERVE.search(cmd) is not None),
     ("aspire", lambda cmd: _RE_ASPIRE.search(cmd) is not None),
     ("dotnet test", lambda cmd: _RE_DOTNET.search(cmd) is not None and _RE_TEST.search(cmd) is not None),
 )

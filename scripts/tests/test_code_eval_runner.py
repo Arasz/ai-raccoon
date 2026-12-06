@@ -144,6 +144,15 @@ class TestBusyProcessRefusal:
         runner = _load_runner()
         assert runner.find_busy_processes(self.PS_IDLE_SERVE) == []
 
+    def test_a_busy_racmem_serve_is_found(self):
+        runner = _load_runner()
+        ps_output = (
+            self.PS_HEADER
+            + "\n"
+            + "  557  95.0 /usr/local/bin/racmem --data-root /home/me/bank serve --port 7721\n"
+        )
+        assert [row["label"] for row in runner.find_busy_processes(ps_output)] == ["racmem serve"]
+
     def test_clean_ps_output_finds_nothing(self):
         runner = _load_runner()
         assert runner.find_busy_processes(self.PS_CLEAN) == []

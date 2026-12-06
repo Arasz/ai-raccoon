@@ -17,6 +17,7 @@ from __future__ import annotations
 import shutil
 from contextlib import contextmanager
 from pathlib import Path
+from tool_binary import DEFAULT_BINARY
 
 __all__ = ["ScratchRefused", "fresh_scratch_copy", "scratch_server"]
 
@@ -40,7 +41,7 @@ def fresh_scratch_copy(base_db: Path, data_root: Path) -> Path:
 
 
 @contextmanager
-def scratch_server(base_db: Path, data_root: Path, *, binary: str = "ai-raccoon",
+def scratch_server(base_db: Path, data_root: Path, *, binary: str = DEFAULT_BINARY,
                    before_start=None, idle_timeout=None):
     """Fresh copy -> `before_start(db)` -> started scratch server, in that order.
 
