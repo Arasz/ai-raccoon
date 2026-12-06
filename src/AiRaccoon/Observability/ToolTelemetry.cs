@@ -68,10 +68,7 @@ internal static class ToolTelemetry
         IMeasurementRecorder? recorder = null, TimeProvider? timeProvider = null, HttpContext? requestContext = null)
     {
         var project = ProjectFor(toolName, arguments);
-        var aliasMap = ProjectIdAliasMap.Default;
-        var bankProjectIds = project.MetricId == MultiProjectId
-            ? FoldEach(arguments, ProjectIdsArgument, aliasMap)
-            : [aliasMap.Fold(project.SpanId)];
+        var bankProjectIds = BankProjectIds(project, arguments);
         var bankProjectId = string.Join(',', bankProjectIds);
         using var activity = new ToolExecutionActivity(metrics, toolName, project.SpanId, project.MetricId, recorder,
             timeProvider, bankProjectId, requestContext, bankProjectIds);
@@ -86,6 +83,18 @@ internal static class ToolTelemetry
             activity.RecordError(exception, Refused(exception) ? RefusedProjectId : null);
             throw;
         }
+    }
+
+    /// <summary>The folded project ids one call names, as the bank stores them.</summary>
+    internal static string[] BankProjectIds(string toolName, IDictionary<string, JsonElement>? arguments) =>
+        BankProjectIds(ProjectFor(toolName, arguments), arguments);
+
+    private static string[] BankProjectIds(ToolProject project, IDictionary<string, JsonElement>? arguments)
+    {
+        var aliasMap = ProjectIdAliasMap.Default;
+        return project.MetricId == MultiProjectId
+            ? FoldEach(arguments, ProjectIdsArgument, aliasMap)
+            : [aliasMap.Fold(project.SpanId)];
     }
 
     /// <summary>The project ids this call names: the span keeps what the caller sent, the counter keeps a bounded value.</summary>

@@ -1,3 +1,5 @@
+using AiRaccoon.Observability;
+using AiRaccoon.Setup.Logging;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -160,6 +162,7 @@ internal static partial class ToolRefusals
         async (request, cancellationToken) =>
         {
             var started = Stopwatch.GetTimestamp();
+            using var projectScope = BeginProjectScope(request);
             try
             {
                 return await next(request, cancellationToken);
@@ -229,6 +232,12 @@ internal static partial class ToolRefusals
                 return Unexpected(request, ex);
             }
         };
+
+    /// <summary>Names the call's projects to log lines written here, outside the tool's own activity.</summary>
+    private static IDisposable? BeginProjectScope(RequestContext<CallToolRequestParams> request) =>
+        request.Services?.GetService<ILoggerFactory>()?.CreateLogger("AiRaccoon.Tools.ToolRefusals")
+            .BeginScope(new LogProjectScope(
+                ToolTelemetry.BankProjectIds(request.Params?.Name ?? "", request.Params?.Arguments)));
 
     /// <summary>
     ///     What the caller is told about an exception nothing maps: the type, and nothing else. The
