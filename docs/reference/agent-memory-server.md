@@ -710,9 +710,7 @@ launch, with a hint, instead of a server (exit 11, `Usage.Unparseable`, when it 
 over stdio through the proxy and needs no extra args. Going back, that same bare
 spawn works against any server from 1.6.0 on, the release that made bare launches
 proxy ([ADR-0020](../adr/0020-always-on-http-stdio-proxy.md)). Older servers predate
-the proxy and cannot serve a flagless child. The hermes provider plugin ships in
-this repo in lockstep with the server, so both of its floors are that same
-removal release.
+the proxy and cannot serve a flagless child.
 
 ### Serve mode
 

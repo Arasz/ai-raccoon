@@ -235,3 +235,9 @@ scripts/ README.md` hits only history (`docs/adr/0020*`, `docs/plans/`,
 `docs/work/`, `docs/reviews`) and this record's removal account. (`src/` keeps
 the parse-rejected members and the P5-owned exit-6 line until that pass lands;
 that tree is outside the grep's paths by design.)
+
+## Update 2026-12-07: the Hermes provider plugin is removed
+
+By owner ruling, `integrations/hermes/` and `scripts/hermes-provider-setup.py` no longer ship in this
+repository, so the plugin floors above no longer bind anything here. Hermes can still use the server
+as an ordinary MCP client. The last copy is in git history.
