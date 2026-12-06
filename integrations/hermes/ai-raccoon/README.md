@@ -62,7 +62,7 @@ plugins:
     transport: stdio      # stdio | http
     url: http://127.0.0.1:7721/mcp   # http mode
     token_file: ~/.ai-raccoon/mcp-token   # http mode; read at connect, never copied into config.yaml
-    binary: ai-raccoon    # stdio mode (resolved on PATH)
+    binary: racmem    # stdio mode (resolved on PATH)
     binary_args: []       # extra spawn args, e.g. ["--data-root", "/tmp/bank", "--port", "54321"] for an isolated temp bank
     quiet: true           # spawn the server with --quiet (all logs to a file, none on stdout/stderr)
     status_words: true    # one-word stderr cue per call ("searching", "remembering", …)
@@ -72,9 +72,9 @@ plugins:
     scope: all
 ```
 
-- **stdio (default):** the provider spawns the installed `ai-raccoon` binary as a child
+- **stdio (default):** the provider spawns the installed `racmem` binary as a child
   process and speaks MCP over stdio. Since ADR-0020 that child is a *proxy*, not a
-  server: it probes the configured port, starts `ai-raccoon serve` when nothing
+  server: it probes the configured port, starts `racmem serve` when nothing
   answers, and relays every message to it. So this mode does use a port, and the bank is
   held by a separate long-lived backend process that outlives the provider. For isolation
   (tests, scratch banks), give the child a temp bank on a leased port via `binary_args`:

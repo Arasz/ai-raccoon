@@ -1,7 +1,7 @@
 # Releases and publishing
 
 A GitHub release tag and a nuget.org package are two separate systems that never check each
-other. A tag existing does **not** mean `dotnet tool install -g ai-raccoon --version X.Y.Z`
+other. A tag existing does **not** mean `dotnet tool install -g racmem --version X.Y.Z`
 will resolve.
 
 ## Release tags (automatic)
@@ -27,7 +27,7 @@ version is installable**, and nothing retries a failed publish automatically.
 
 ## Check what's actually installable
 
-- `dotnet tool search ai-raccoon` — lists the versions nuget.org currently serves.
-- <https://www.nuget.org/packages/ai-raccoon> — the package page, with every published version.
-- `dotnet tool install -g ai-raccoon --version X.Y.Z` fails with a clear error for a version
+- `dotnet tool search racmem` — lists the versions nuget.org currently serves.
+- <https://www.nuget.org/packages/racmem> — the package page, with every published version.
+- `dotnet tool install -g racmem --version X.Y.Z` fails with a clear error for a version
   that was never published.

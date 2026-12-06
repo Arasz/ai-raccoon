@@ -45,32 +45,32 @@ Set the passphrase variable before launching:
 
 ```bash
 export AIRACCOON_DB_PASSPHRASE="your-secure-passphrase"
-ai-raccoon
+racmem
 ```
 
 When encrypted, FTS5 and vec0 virtual tables stay encrypted on disk without breaking hybrid search.
 
 ### Key the bank from 1Password
 
-If your SSH keys live in 1Password, `ai-raccoon encryption 1password` derives the bank key from one of them instead of a passphrase in the environment. It needs the [1Password CLI](https://www.1password.dev/cli) (`op`) on `PATH`.
+If your SSH keys live in 1Password, `racmem encryption 1password` derives the bank key from one of them instead of a passphrase in the environment. It needs the [1Password CLI](https://www.1password.dev/cli) (`op`) on `PATH`.
 
 1. In 1Password, create an **SSH Key** item and generate an **ed25519** key. Other key types are refused.
-2. Build the secret reference for its private key in OpenSSH format: `op://<vault>/<item>/private key?ssh-format=openssh`. Without `?ssh-format=openssh`, `op` returns a format ai-raccoon cannot parse.
+2. Build the secret reference for its private key in OpenSSH format: `op://<vault>/<item>/private key?ssh-format=openssh`. Without `?ssh-format=openssh`, `op` returns a format racmem cannot parse.
 3. Authenticate `op`. For a server nobody sits in front of, export `OP_SERVICE_ACCOUNT_TOKEN`. Service accounts cannot read the Personal or Private vaults, so keep the item in a shared vault. With several accounts, set `OP_ACCOUNT`. Interactively you can use the desktop-app integration instead, which may show an approval prompt; a server that no one can answer needs the token.
 4. Run the command and give it the reference when prompted:
 
 ```bash
 export OP_SERVICE_ACCOUNT_TOKEN="..."   # headless; omit to use the desktop app
-ai-raccoon encryption 1password
+racmem encryption 1password
 # secret reference [op://example-vault/example-item/private key?ssh-format=openssh]: op://team/bank-key/private key?ssh-format=openssh
 # encryption source set to 1password
 ```
 
-Set `AIRACCOON_1PASSWORD_REFERENCE` to change the prompt's default. A reference that does not start with `op://` is refused with exit code `10` (`Usage.InvalidValue`) before `op` runs. The command rekeys the bank to the derived key, so stop any running server first. `ai-raccoon encryption show` prints `source: 1password` and the `reference:`; `ai-raccoon encryption unset` rekeys back to `AIRACCOON_DB_PASSPHRASE` (which must be set).
+Set `AIRACCOON_1PASSWORD_REFERENCE` to change the prompt's default. A reference that does not start with `op://` is refused with exit code `10` (`Usage.InvalidValue`) before `op` runs. The command rekeys the bank to the derived key, so stop any running server first. `racmem encryption show` prints `source: 1password` and the `reference:`; `racmem encryption unset` rekeys back to `AIRACCOON_DB_PASSPHRASE` (which must be set).
 
 There is no `-t` option, unlike `encryption bitwarden`. A token on the command line is readable through `ps` by any process of the same user, so `op` reads `OP_SERVICE_ACCOUNT_TOKEN` from the environment and nothing else. The server opens the bank at start-up through the same `op read`, so `op` must be reachable there, with the token in the server's own environment.
 
-Rotating the key in 1Password without rekeying locks the bank. Rotate the key and run `ai-raccoon encryption 1password` again together. See [ADR 0132](../adr/0132-1password-cli-as-a-second-bank-key-source.md).
+Rotating the key in 1Password without rekeying locks the bank. Rotate the key and run `racmem encryption 1password` again together. See [ADR 0132](../adr/0132-1password-cli-as-a-second-bank-key-source.md).
 
 ---
 
@@ -82,7 +82,7 @@ In serve mode (or default proxy mode), the background server authenticates loopb
 sequenceDiagram
     autonumber
     participant Client as MCP Client / Proxy
-    participant Server as ai-raccoon serve
+    participant Server as racmem serve
     participant TokenFile as Bank state directory
     
     Server->>TokenFile: Mint random token + identity-key (0600 permissions)
@@ -102,7 +102,7 @@ listener only after it proves it holds this root's identity key over the bounded
 
 ### Backend launch: attach-or-start behind the identity proof
 
-`serve`, a bare `ai-raccoon` proxy launch, and server-routed settings commands
+`serve`, a bare `racmem` proxy launch, and server-routed settings commands
 check the configured `--port`. A listener that proves it holds this data root's
 identity key can be reused. Automatic startup requires connection refusal, the
 `NotListening` verdict that confirms the port is free.
@@ -122,25 +122,25 @@ remains an unrecognized argument (exit `11`, `Usage.Unparseable`).
 A `--data-root` that resolves to neither the default root nor an existing bank refuses
 before any of this — a client auto-launch never mints a bank at a typo'd path (F39,
 `ErrorCode.Bank.NoBank` = `31`), with a line naming the fix:
-`ai-raccoon: no bank exists at '<path>' — create it with 'ai-raccoon --data-root <path> serve', or check --data-root for a typo` (a project-scope launch adds `--install-scope project` before `serve`).
+`ai-raccoon: no bank exists at '<path>' — create it with 'racmem --data-root <path> serve', or check --data-root for a typo` (a project-scope launch adds `--install-scope project` before `serve`).
 
 ### Idle watchdog
 
-By default, `ai-raccoon serve` shuts down after 4 hours without traffic to free memory:
+By default, `racmem serve` shuts down after 4 hours without traffic to free memory:
 
 ```bash
 # Custom idle timeout (e.g. 30 minutes)
-ai-raccoon serve --idle-timeout 30m
+racmem serve --idle-timeout 30m
 
 # Disable idle watchdog (run indefinitely)
-ai-raccoon serve --idle-timeout 0
+racmem serve --idle-timeout 0
 ```
 
 A one-shot CLI settings command that attaches to a proven listener, or finds none and
 starts one, leaves that shared backend running under this watchdog — deliberately
 shared and long-lived. The command discloses that on stderr (`ai-raccoon: the backend
 on port <n> keeps running after this command exits, under its own idle timeout …`) and
-names the stop: `ai-raccoon serve --restart --port <n>`.
+names the stop: `racmem serve --restart --port <n>`.
 An unproven listener makes the command refuse without starting another server.
 A shared backend also outlives a proxy that started it; proxy exit closes its MCP
 sessions and leaves backend lifetime to the idle watchdog.
@@ -166,11 +166,11 @@ Updating the global tool replaces the binary on disk, but the running server kee
 sequenceDiagram
     autonumber
     participant Dev as Developer / Script
-    participant NewServer as New Binary (ai-raccoon serve --restart)
+    participant NewServer as New Binary (racmem serve --restart)
     participant OldServer as Running Server Process
     
-    Dev->>NewServer: Run `dotnet tool update -g ai-raccoon`
-    Dev->>NewServer: Run `ai-raccoon serve --restart`
+    Dev->>NewServer: Run `dotnet tool update -g racmem`
+    Dev->>NewServer: Run `racmem serve --restart`
     NewServer->>OldServer: POST /shutdown (Authenticated via token)
     OldServer-->>NewServer: Drain in-flight calls (up to 10s)...
     OldServer->>OldServer: Exit 0
@@ -181,13 +181,13 @@ Command sequence:
 
 ```bash
 # 1. Update global tool binary
-dotnet tool update -g ai-raccoon
+dotnet tool update -g racmem
 
 # 2. Trigger graceful restart
-ai-raccoon serve --restart > serve.log 2>&1 &
+racmem serve --restart > serve.log 2>&1 &
 
 # 3. Verify new server PID and version
-ai-raccoon serve observability pid
+racmem serve observability pid
 curl -s http://127.0.0.1:7721/observability
 ```
 
@@ -197,7 +197,7 @@ curl -s http://127.0.0.1:7721/observability
 
 If your agent environment cannot spawn processes directly, connect over HTTP:
 
-1. Launch server: `ai-raccoon serve --port 7721`
+1. Launch server: `racmem serve --port 7721`
 2. Read loopback token from `~/.ai-raccoon/mcp-token`
 3. Send HTTP requests directly:
 
@@ -212,7 +212,7 @@ curl -X POST http://127.0.0.1:7721/mcp \
 
 ## Who writes to the bank
 
-**The server is the only process that writes to the bank** (ADR-0075). Every `ai-raccoon settings …`
+**The server is the only process that writes to the bank** (ADR-0075). Every `racmem settings …`
 command you type below runs in the CLI, but the write itself is performed by the server.
 
 **This is invisible in normal use, with one thing worth knowing: a settings command starts the
@@ -227,7 +227,7 @@ Two commands are exceptions and still act directly:
 | `serve` | it *is* the server |
 | `encryption …` | it rekeys the bank file itself, and moving it is tracked separately |
 
-`ai-raccoon model set` used to be a third exception. It is not any more — it routes through the
+`racmem model set` used to be a third exception. It is not any more — it routes through the
 server like everything else, so `encryption` is now the only command that writes the bank directly.
 
 ### Changing the embedding model
@@ -311,10 +311,10 @@ Rejects machine-generated content before it reaches the bank; the rejected text 
 noise store rather than discarded ([ADR-0039](../adr/0039-noise-learning-substrate-and-shadow-mode.md)).
 
 ```bash
-ai-raccoon settings noise show        # enabled: True
-ai-raccoon settings noise disable     # accept every write, even ones a policy would reject
-ai-raccoon settings noise enable      # the default
-ai-raccoon noise entries              # summarize what has been rejected — reads noise_entries, not settings
+racmem settings noise show        # enabled: True
+racmem settings noise disable     # accept every write, even ones a policy would reject
+racmem settings noise enable      # the default
+racmem noise entries              # summarize what has been rejected — reads noise_entries, not settings
 ```
 
 ### Read-path query guard
@@ -328,9 +328,9 @@ The guard is armed by default.
 
 <!-- trust:trustchecked kind=claim id=u-0158-queryguard-status date=2026-12-06 evidence="src/AiRaccoon/Setup/Cli/Commands/SettingsCommands.cs:763" -->
 ```bash
-ai-raccoon settings queryguard show             # enabled: True  shadow: False
-ai-raccoon settings queryguard disable          # every query runs untouched
-ai-raccoon settings queryguard shadow enable    # record what the guard would have done, without acting on it
+racmem settings queryguard show             # enabled: True  shadow: False
+racmem settings queryguard disable          # every query runs untouched
+racmem settings queryguard shadow enable    # record what the guard would have done, without acting on it
 ```
 
 Shadow mode is the safe way to measure your own traffic before arming anything: verdicts are
@@ -342,32 +342,32 @@ Deletes low-rated, aged project entries on a cadence ([ADR-0025](../adr/0025-the
 On by default; shared-tier entries are exempt, and a project not in `full` access mode is skipped.
 
 ```bash
-ai-raccoon settings sweep show                  # enabled: True  interval: 24 h  threshold: 0.3
-ai-raccoon settings sweep disable               # the kill switch
-ai-raccoon settings sweep interval-hours 168
-ai-raccoon settings sweep threshold set 0.55
+racmem settings sweep show                  # enabled: True  interval: 24 h  threshold: 0.3
+racmem settings sweep disable               # the kill switch
+racmem settings sweep interval-hours 168
+racmem settings sweep threshold set 0.55
 ```
 
 ### Retrieval fusion
 
 ```bash
-ai-raccoon settings retrieval alpha show        # 0.5
-ai-raccoon settings retrieval alpha set 0.7     # 0..1; weights the structure vector against the content vector
+racmem settings retrieval alpha show        # 0.5
+racmem settings retrieval alpha set 0.7     # 0..1; weights the structure vector against the content vector
 ```
 
 #### The no-fusion-regression rule (off by default)
 
 [ADR-0006](../adr/0006-rrf-parameter-optimization.md) declares that the hybrid never ranks the
 expected chunk below the best single modality. It holds across the tuning queries — and
-[#367](https://github.com/Arasz/ai-raccoon/issues/367) found a real bank where it does not: a chunk
+[#367](https://github.com/Arasz/racmem/issues/367) found a real bank where it does not: a chunk
 ranked **1st** by keyword search alone came back **18th** under the default hybrid.
 
 This setting enforces that rule as an ordering. It has **no tunable parameter** — it is on or off:
 
 ```bash
-ai-raccoon settings retrieval fusion show       # enabled: False  (default: False — off serves the baseline fusion)
-ai-raccoon settings retrieval fusion enable
-ai-raccoon settings retrieval fusion disable
+racmem settings retrieval fusion show       # enabled: False  (default: False — off serves the baseline fusion)
+racmem settings retrieval fusion enable
+racmem settings retrieval fusion disable
 ```
 
 **It ships off, deliberately.** The offline query corpus cannot adjudicate a fusion change —
@@ -398,10 +398,10 @@ off — these three settings only tune the writer, not whether it runs.
 | Hot-table retention | `metrics.retention-days.global` (best-effort — holding more is not a violation) | `28` days |
 
 ```bash
-ai-raccoon settings performance list                  # buffer capacity, flush interval, retention — with take-effect timing
-ai-raccoon settings performance buffer-capacity 2000   # takes effect on the next server restart
-ai-raccoon settings performance flush-interval 10      # takes effect on the next flush tick
-ai-raccoon settings performance retention 60           # takes effect on the next maintenance pass
+racmem settings performance list                  # buffer capacity, flush interval, retention — with take-effect timing
+racmem settings performance buffer-capacity 2000   # takes effect on the next server restart
+racmem settings performance flush-interval 10      # takes effect on the next flush tick
+racmem settings performance retention 60           # takes effect on the next maintenance pass
 ```
 
 The three knobs take effect on different cadences, and each command's own output states which:
@@ -432,7 +432,7 @@ every other family, and each is read on its own schedule:
 
 `LogFlusher` re-reads the minimum level and the flush interval once per pass, so both apply with no
 restart; it reads buffer capacity once at startup, like `MetricsFlusher` does; `LogRetentionService`
-reads the ceiling on every maintenance pass and again for `ai-raccoon logs prune`. There is no
+reads the ceiling on every maintenance pass and again for `racmem logs prune`. There is no
 `settings logs` verb yet — every settings write goes through the server
 ([ADR-0075](../adr/0075-only-the-server-writes-to-the-bank.md)) rather than the CLI — so absent a
 row, each key falls back to the default above.
@@ -447,14 +447,14 @@ types or constraints. A bank that diverged unintentionally — an aborted migrat
 partial restore — keeps that shape indefinitely and fails later at query time, far from the cause.
 
 ```bash
-ai-raccoon doctor                          # verifies the configured bank
-ai-raccoon --data-root /path/to/dir doctor # verifies a bank elsewhere (a copy, a restore)
+racmem doctor                          # verifies the configured bank
+racmem --data-root /path/to/dir doctor # verifies a bank elsewhere (a copy, a restore)
 ```
 
 A healthy bank:
 
 ```
-ai-raccoon doctor: /tmp/doctor-demo-healthy/memory.db
+racmem doctor: /tmp/doctor-demo-healthy/memory.db
 user_version: 17 (this binary: 17)
 application_id: 1412756172 (expected: 1412756172)
 memory engine: onnx-community/granite-embedding-small-english-r2-ONNX (/tmp/doctor-demo-healthy/models/granite-embedding-small-english-r2)
@@ -525,8 +525,8 @@ New ingests are correct from 1.23.0 onward. Rows already in your bank are not �
 explicitly:
 
 ```bash
-ai-raccoon repair chunk-index            # dry run: reports what it would change, writes nothing
-ai-raccoon repair chunk-index --apply    # performs the repair
+racmem repair chunk-index            # dry run: reports what it would change, writes nothing
+racmem repair chunk-index --apply    # performs the repair
 ```
 
 **Nothing repairs itself.** This is not in the maintenance job list, so upgrading does not silently
@@ -577,7 +577,7 @@ this repair is not a substitute for it.
 Run it against a **copy** first if you want to see the scale of the change on your own data:
 
 ```bash
-ai-raccoon --data-root /path/to/copy --port 7799 repair chunk-index
+racmem --data-root /path/to/copy --port 7799 repair chunk-index
 ```
 
 ## Re-ingesting files chunk-index repair could only mark unknown
@@ -590,8 +590,8 @@ position. It also re-chunks files whose older rows `repair chunk-index` kept, be
 every file with a row the current chunker cannot reproduce by hash.
 
 ```bash
-ai-raccoon repair reingest            # dry run: reports what it would re-ingest, changes nothing
-ai-raccoon repair reingest --apply    # performs the re-ingest
+racmem repair reingest            # dry run: reports what it would re-ingest, changes nothing
+racmem repair reingest --apply    # performs the re-ingest
 ```
 
 **When to reach for this instead of `repair chunk-index`.** Use `repair chunk-index` first — it is

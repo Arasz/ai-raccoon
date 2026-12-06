@@ -2,7 +2,7 @@
 
 AiRaccoon keeps a project's decisions as typed records in the bank (2.4.0, [ADR-0142](../adr/0142-native-project-decision-graph.md)).
 Each decision has versions, a status and links to other decisions, and each belongs to the task that
-recorded it. Agents use the MCP decision tools. People use `ai-raccoon decisions`, which goes
+recorded it. Agents use the MCP decision tools. People use `racmem decisions`, which goes
 through the running server and never opens the bank itself. Both reach the same records under the
 same project gate.
 
@@ -14,8 +14,8 @@ Every parameter is in the [tool reference](../reference/agent-memory-server.md) 
 The project id must be registered. Find or register it with `get_project_id`, or from a terminal:
 
 ```bash
-ai-raccoon project id check <project-id>
-ai-raccoon project id register <project-id>
+racmem project id check <project-id>
+racmem project id register <project-id>
 ```
 Decision tools never guess the project from the working directory, so pass `projectId` on every call.
 
@@ -25,7 +25,7 @@ Register the task at the start of the work, before its first decision. Export an
 task, and "latest" means the task registered last on the server, not the one edited last.
 
 ```bash
-ai-raccoon decisions task register --project-id <project-id> --task-id fix-sync --title "Fix sync retries"
+racmem decisions task register --project-id <project-id> --task-id fix-sync --title "Fix sync retries"
 ```
 Over MCP, call `register_decision_task` with `projectId`, `taskId`, `sessionId`, `requestId` and `title`.
 
@@ -42,7 +42,7 @@ Write the decision fields to a JSON file and record it under the registered task
  "outcome":"Retry three times with exponential backoff","reasoning":"Transient failures dominate the logs"}
 ```
 ```bash
-ai-raccoon decisions record --project-id <project-id> --task-id fix-sync --input decision.json
+racmem decisions record --project-id <project-id> --task-id fix-sync --input decision.json
 ```
 Over MCP, call `record_decision` with the same fields. A new decision is `proposed` unless you pass
 `status=accepted`. Change it later with `amend_decision` (new content, same status) or
@@ -74,8 +74,8 @@ every task, and `--task-id` names tasks (repeatable). Over MCP pass `selector` w
 `taskIds`. The same selection returns the same records over HTTP, MCP and the CLI.
 
 ```bash
-ai-raccoon decisions preview --project-id <project-id>
-ai-raccoon decisions export --project-id <project-id> --tasks 3 --output decisions.json
+racmem decisions preview --project-id <project-id>
+racmem decisions export --project-id <project-id> --tasks 3 --output decisions.json
 ```
 
 The export is plaintext even for an encrypted bank. `--output` publishes the file only once it is
@@ -91,7 +91,7 @@ memory. Reads work in every mode. Writes (register, record, amend, transition, s
 unlink) need `rw` or `full`.
 
 ```bash
-ai-raccoon settings access set <project-id> ro
+racmem settings access set <project-id> ro
 ```
 In `ro` mode HTTP answers 422 with kind `access-denied`, MCP returns an `access-denied:` tool error,
 and the CLI exits 17 with the same message, and nothing is written. The mode is stored in the bank,
@@ -111,7 +111,7 @@ The native graph does not replace a Semantica setup by itself. Keep the Semantic
 the agent instructions that point to it until you have imported your decisions and checked them.
 Switching the agent framework's instructions to the native tools is a separate change.
 
-`ai-raccoon decisions import-semantica` imports one Semantica 0.7.0 `export_graph` JSON file (the
+`racmem decisions import-semantica` imports one Semantica 0.7.0 `export_graph` JSON file (the
 envelope with `format` and a `data` string holding `entities`, `relationships` and `statistics`).
 No other Semantica shape is supported. Each file may be at most 10 MiB.
 
@@ -132,7 +132,7 @@ No other Semantica shape is supported. Each file may be at most 10 MiB.
    - `edgeKinds` maps a relationship type to `depends_on`, `supports` or `contradicts`. Unlisted types
      are kept verbatim in the import record and are not turned into edges.
    - `title` on a record overrides the decision title when the Semantica text is longer than 200 characters.
-3. Preview: `ai-raccoon decisions import-semantica --project-id <id> --input export.json --mapping mapping.json`.
+3. Preview: `racmem decisions import-semantica --project-id <id> --input export.json --mapping mapping.json`.
    The report goes to stdout. With blockers it exits 17 and writes nothing. A clean report exits 0 and
    prints the exact `--apply` command on stderr, with both digests, the project revision and a request id.
 4. Run that command. Apply writes everything or nothing and raises the project revision by one. Running
@@ -147,19 +147,19 @@ record, including the ones that are not promoted, is kept verbatim in the import
 ## Upgrade and roll back
 
 2.4.0 migrates the bank to schema v23. Older binaries refuse to open it with
-`bank schema v23 is newer than this binary supports (v22); update ai-raccoon`
+`bank schema v23 is newer than this binary supports (v22); update racmem`
 ([ADR-0019](../adr/0019-forward-version-write-guard.md)), and there is no downgrade migration.
 
-Before upgrading, stop every `ai-raccoon` process (close the agent clients, then check `ps`) and copy
+Before upgrading, stop every `racmem` process (close the agent clients, then check `ps`) and copy
 the whole data root, `~/.ai-raccoon` by default. The copy holds `memory.db`, its `-wal` and `-shm`
 files and the key sidecars, so it opens with the same key.
 
-To roll back, stop every `ai-raccoon` process, put the copy back in place of the data root, and
+To roll back, stop every `racmem` process, put the copy back in place of the data root, and
 install the previous tool:
 
 ```bash
-dotnet tool update -g ai-raccoon --version 2.3.0 --allow-downgrade
+dotnet tool update -g racmem --version 2.3.0 --allow-downgrade
 ```
 Memory written after the upgrade, and every native decision, is lost by a rollback. Export the
-decisions first with `ai-raccoon decisions export --project-id <project-id> --all --output <file>` if you need them. The
+decisions first with `racmem decisions export --project-id <project-id> --all --output <file>` if you need them. The
 Semantica configuration you kept still works with 2.3.0.

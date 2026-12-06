@@ -8,7 +8,7 @@ Set how many pending rows one embed-drain pass takes, and know what the number c
 
 | Where | What |
 |---|---|
-| The command | `ai-raccoon settings maintenance embed-rows-per-run <rows>` |
+| The command | `racmem settings maintenance embed-rows-per-run <rows>` |
 | The setting it writes | `maintenance.embed-rows-per-run.global` |
 | Where that lands | the `settings` table of the bank (`memory.db`), one row: `key` holds the setting name, `value` holds the number |
 | Who reads it | the embed drain, on every pass, for the memory corpus and the code corpus alike |
@@ -23,7 +23,7 @@ visible in the bank's `settings` table. The reasoning behind the range is
 ## Set the value
 
 ```bash
-ai-raccoon settings maintenance embed-rows-per-run 512
+racmem settings maintenance embed-rows-per-run 512
 ```
 
 The command prints what it stored and exits 0:
@@ -39,7 +39,7 @@ creates one. Point it at the wrong root and it says so instead of quietly starti
 
 ```
 ai-raccoon: no bank exists at '/tmp/demo/memory.db' — create it with
-'ai-raccoon --data-root /tmp/demo serve', or check --data-root for a typo
+'racmem --data-root /tmp/demo serve', or check --data-root for a typo
 ```
 
 And the write is routed through the server that owns the data root. The CLI will not fall back to
@@ -48,12 +48,12 @@ writing the bank itself, because the server is the only process that writes to i
 CLI has to *prove* the listener on the port serves this data root. When the proof fails, the
 command refuses (exit 50) and starts nothing. When the CLI does start a backend for you, it
 tells you that the backend keeps running afterwards, under its own idle timeout; stop it with
-`ai-raccoon serve --restart --port <port>`.
+`racmem serve --restart --port <port>`.
 
 A value outside the range is refused, and nothing is written:
 
 ```
-$ ai-raccoon settings maintenance embed-rows-per-run 0
+$ racmem settings maintenance embed-rows-per-run 0
 ai-raccoon: embed rows per run must be an integer between 64 and 4096
 ```
 
@@ -81,7 +81,7 @@ a number in an old record is not necessarily the number you get now.
 ## Read the value back
 
 ```bash
-ai-raccoon settings maintenance list
+racmem settings maintenance list
 ```
 
 ```
@@ -112,7 +112,7 @@ Writing 128 restores the default behaviour: a value of 128 is exactly what an ab
 so the stored value becomes indistinguishable from the default the drain would have used anyway.
 
 ```bash
-ai-raccoon settings maintenance embed-rows-per-run 128
+racmem settings maintenance embed-rows-per-run 128
 ```
 
 No verb removes the row, and that follows from the shape of the settings tree. Each subsystem's

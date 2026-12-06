@@ -7,7 +7,7 @@
 Report privately through GitHub's [private vulnerability reporting][pvr] (the
 **Security -> Report a vulnerability** tab) once this repository is hosted there. If
 private reporting is unavailable, email **araszkiewiczrafal@gmail.com** with
-`ai-raccoon security` in the subject.
+`racmem security` in the subject.
 
 ### What to include
 
@@ -34,7 +34,7 @@ network surface beyond an optional localhost HTTP endpoint. The honest threat mo
 
 | Surface                    | What it does                                                                                                                                                                            | Who controls the input                        |
 |----------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------|
-| proxy transport (default)  | Reads MCP JSON-RPC from the client's stdin and forwards every message to a running ai-raccoon server over loopback HTTP: a **proven** listener on the configured port is attached to, confirmed connection refusal permits startup on that port, and an unproven listener causes refusal without another backend (ADR-0128). Opens no bank, mints no identity key, runs no tool. The only stdio shape left is this proxy wire: the `stdio` transport value was removed outright (ADR-0104) | The MCP client that launched the process      |
+| proxy transport (default)  | Reads MCP JSON-RPC from the client's stdin and forwards every message to a running racmem server over loopback HTTP: a **proven** listener on the configured port is attached to, confirmed connection refusal permits startup on that port, and an unproven listener causes refusal without another backend (ADR-0128). Opens no bank, mints no identity key, runs no tool. The only stdio shape left is this proxy wire: the `stdio` transport value was removed outright (ADR-0104) | The MCP client that launched the process      |
 | `serve` HTTP endpoint (autostarted) | Serves MCP over Streamable HTTP at `/mcp` on `localhost`. **Guarded by a loopback token** read from the bank state directory (`<data-root>/mcp-token`, or `<data-root>/.ai-raccoon/mcp-token` for a project-scope install; 0600 — ADR-0106/F49), presented as `X-AiRaccoon-Token` or `Authorization: Bearer`; on the default **proxy path** the proxy supplies it itself, so no client config carries a secret there — a client connected **directly** to this endpoint, bypassing the proxy, does carry one (e.g. in `~/.claude.json` or `~/.hermes/.env`) | Any local process that can read the token file |
 | `/identity/prove` endpoint (HTTP mode) | Pre-token challenge-response on the same loopback port as `/mcp` (ADR-0106, wire v1). The caller sends a fresh 32-byte nonce, the root fingerprint it expects and the key id; the listener answers only if it holds this root's `identity-key` (ECDSA P-256, bank state directory, 0600), signing a bounded transcript that binds nonce, key id, root and the port the caller actually dialled. Allowlisted through the token gate by design — it discloses a signature, never a secret — and a root mismatch is refused without signing or echoing the fingerprint. Bounded and rate-limited (8 KB bodies, 4 in flight, 503 beyond) | Any process that can reach the listening port |
 | bare `--transport http` | Parses but launches the proxy like any bare run (ADR-0104). There is no ungated direct launch anymore | The MCP client that launched the process |
@@ -45,7 +45,7 @@ network surface beyond an optional localhost HTTP endpoint. The honest threat mo
 | NuGet package / local feed | Ships the built tool via `dotnet pack` and the local `.nupkg-local/` feed                                                                                                               | The pack/push commands and feed contents      |
 | Embedded ONNX model        | Runs `granite-embedding-small-english-r2` (fp16) inference in-process for local embeddings, serving both the memory and code corpora (~97 MB, bundled; ADR-0108, GPU-first where available) | The model file shipped with the binary        |
 | Cloud sync (opt-in)        | Pushes/pulls VACUUM snapshots to/from a cloud object store (S3-compatible or Azure Blob)                                                                                                | Credentials from the bank's settings table    |
-| SQLite encryption (opt-in) | Transparent page-level encryption via SQLite3MC (SQLite3MC.PCLRaw bundle, default cipher chacha20/sqleet); FTS5 and vec0 work unchanged                                              | Passphrase from `AIRACCOON_DB_PASSPHRASE`, or an ed25519 SSH key from Bitwarden Secrets Manager via `ai-raccoon encryption bitwarden` (HKDF-derived; ADR 0012) |
+| SQLite encryption (opt-in) | Transparent page-level encryption via SQLite3MC (SQLite3MC.PCLRaw bundle, default cipher chacha20/sqleet); FTS5 and vec0 work unchanged                                              | Passphrase from `AIRACCOON_DB_PASSPHRASE`, or an ed25519 SSH key from Bitwarden Secrets Manager via `racmem encryption bitwarden` (HKDF-derived; ADR 0012) |
 
 **The dangerous direction is the client that launches the process.** The proxy child
 inherits the privileges of whatever starts it and trusts the protocol messages it reads —
@@ -112,7 +112,7 @@ cannot carry a custom header without a preflight, and that preflight fails. It g
 the same `FixedTimeEquals` comparison as `/mcp`, answers every unauthorised call identically whether
 the header is absent, the wrong length or simply wrong, and is **not mapped at all** on a
 host with no token. `serve --restart` itself no longer reads or sends that token to a
-listener that merely answers `/observability` with the ai-raccoon name: the join review
+listener that merely answers `/observability` with the racmem name: the join review
 measured the handover. Since ADR-0106 a bare cycle requires the listener to prove its
 per-root identity first — a different root's server is refused — and an unproven holder
 gets no token and earns exit `50` (`Server.Unproven`) with a line naming the manual stop.
@@ -146,7 +146,7 @@ server reads it with its own privileges — without containment, a malicious cli
 read any file the process can and turn it into searchable memory that cloud sync may then
 push. All three refuse a path outside `ingest.scope.<project>` (falling back to
 `ingest.scope.global`), and the scope is **empty by default**, so a project refuses every
-path until an operator declares one with `ai-raccoon settings ingest scope add`. Containment is
+path until an operator declares one with `racmem settings ingest scope add`. Containment is
 enforced in the store, not in the tool layer, so the CLI and the file watcher are bound by
 it too.
 
@@ -197,7 +197,7 @@ shared team or third-party vendor collector.
 
 For completeness: `project_id` already appears in plaintext in the server's own
 stderr log (`serve.log`, when redirected per the README's
-`ai-raccoon serve > serve.log 2>&1 &` pattern) regardless of whether OTLP export is
+`racmem serve > serve.log 2>&1 &` pattern) regardless of whether OTLP export is
 on — e.g. `PromotionQueueService.Log.Proposed`
 (`src/AiRaccoon.Infrastructure/Promotion/PromotionQueueService.cs:179`,
 `"Propose for {ProjectId}: ..."`) and `ExtractionHostedService.Log.Pass`
