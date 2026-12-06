@@ -15,6 +15,16 @@ MIGRATION_POLL_SECONDS = 2.0
 MIGRATION_WAIT_SECONDS = 3600.0
 
 
+def _is_invalid(char: str) -> bool:
+    code = ord(char)
+    return 0xD800 <= code <= 0xDFFF or 0xFDD0 <= code <= 0xFDEF or (code & 0xFFFE) == 0xFFFE
+
+
+def _valid_text(text: str) -> str:
+    """The text with unpaired surrogates and Unicode noncharacters replaced by U+FFFD; the server refuses them."""
+    return "".join("\ufffd" if _is_invalid(char) else char for char in text)
+
+
 def _data(payload: Any) -> dict:
     """The tool payload, unwrapped from the `{data, meta}` envelope when present."""
     if isinstance(payload, dict) and isinstance(payload.get("data"), dict):
@@ -45,7 +55,7 @@ class BenchClient(MCPClient):
         return minted["projectId"]
 
     def add_session(self, project_id: str, session_id: str, text: str) -> bool:
-        written = _data(self._call_tool("add_memory", {"projectId": project_id, "content": text, "sourceFile": session_id}))
+        written = _data(self._call_tool("add_memory", {"projectId": project_id, "content": _valid_text(text), "sourceFile": session_id}))
         return bool(written.get("stored"))
 
     def drain(self, project_id: str) -> None:

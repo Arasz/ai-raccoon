@@ -77,3 +77,17 @@ class SearchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AddSessionTextTests(unittest.TestCase):
+    def test_lone_surrogates_are_replaced_before_sending(self):
+        client = CannedClient([_text({"data": {"stored": True}})])
+        client.add_session("p", "s", "ok \ud83d broken \ude00 end")
+        sent = client.calls[0]["arguments"]["content"]
+        sent.encode("utf-8")
+        self.assertEqual(sent, "ok � broken � end")
+
+    def test_noncharacters_are_replaced_before_sending(self):
+        client = CannedClient([_text({"data": {"stored": True}})])
+        client.add_session("p", "s", "a￾b￿c﷐d\U0001fffee")
+        self.assertEqual(client.calls[0]["arguments"]["content"], "a�b�c�d�e")
