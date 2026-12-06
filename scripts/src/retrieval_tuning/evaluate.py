@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Optional
 
 from . import scoring, settings as settings_mod
+from tool_binary import DEFAULT_BINARY
 
 
 def evaluate(
@@ -28,7 +29,7 @@ def evaluate(
         data_root = getattr(server, "data_root", None)
         if data_root is None:
             raise ValueError("evaluate: apply_settings=True requires a server with a data_root")
-        binary = str(binary or getattr(server, "binary", None) or "ai-raccoon")
+        binary = str(binary or getattr(server, "binary", None) or DEFAULT_BINARY)
         settings_mod.apply_settings(
             data_root,
             settings_dict,

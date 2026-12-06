@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manual fresh-install test for the ai-raccoon .NET global tool.
+"""Manual fresh-install test for the racmem .NET global tool (formerly ai-raccoon).
 
 Proves a clean install from nuget.org works perfectly first try: all deps present,
 no missing models, no silent repair. Post-publish complement to the pre-publish pack
@@ -74,6 +74,8 @@ DATAROOT2 = os.path.join(BASE, "data2")
 DATAROOT0 = os.path.join(BASE, "data0")  # zero-config probe
 NUGET_PKGS = os.path.join(BASE, "nuget")
 os.makedirs(TOOLPATH); os.makedirs(NUGET_PKGS)
+# One name is both the NuGet package id and the command; racmem since 4.0.0 (set AI_RACCOON_TOOL=ai-raccoon for the 3.x line).
+TOOL = os.environ.get("AI_RACCOON_TOOL", "racmem")
 PROJECT = f"manual-test-{int(time.time())}"
 CONTENT = f"fresh install verification payload {PROJECT} — the quick brown raccoon vaults over the lazy badger"
 import atexit
@@ -97,7 +99,7 @@ check("no inherited AIRACCOON_DB_PASSPHRASE", had_passphrase is None, f"inherite
 
 print("== step 1: fresh install" + (" from nuget.org" if SOURCE == "nuget" else " from .nupkg-local") + " ==")
 t0 = time.time()
-install_cmd = ["dotnet", "tool", "install", "--tool-path", TOOLPATH, "--version", VERSION, "ai-raccoon"]
+install_cmd = ["dotnet", "tool", "install", "--tool-path", TOOLPATH, "--version", VERSION, TOOL]
 if SOURCE == "local":
     if not os.path.isdir(LOCAL_SOURCE_DIR):
         print(f"FAIL: AI_RACCOON_SOURCE=local but {LOCAL_SOURCE_DIR} missing — build with DOTNET_ENV=local first", file=sys.stderr)
@@ -116,7 +118,7 @@ if not install_ok:
     if "is not found in NuGet feeds" in r.stderr:
         print("Hint: a just-published version reaches api.nuget.org/v3-flatcontainer before the\n"
               "registration index that `dotnet tool install` queries. Check\n"
-              "https://api.nuget.org/v3/registration5-gz-semver2/ai-raccoon/index.json and retry.",
+              "https://api.nuget.org/v3/registration5-gz-semver2/" + TOOL + "/index.json and retry.",
               file=sys.stderr)
     sys.exit(1)
 
@@ -138,14 +140,14 @@ check("model sha256 pinned", sha(model) == MODEL_SHA256, sha(model))
 check("vocab sha256 pinned", sha(vocab) == VOCAB_SHA256, sha(vocab))
 
 print("== steps 3-4: --version / --help (stderr!) ==")
-r = run([os.path.join(TOOLPATH, "ai-raccoon"), "--version"])
+r = run([os.path.join(TOOLPATH, TOOL), "--version"])
 check(f"--version prints {VERSION}", VERSION in (r.stdout + r.stderr), f"stdout={r.stdout!r} stderr={r.stderr!r}")
-r = run([os.path.join(TOOLPATH, "ai-raccoon"), "--help"])
+r = run([os.path.join(TOOLPATH, TOOL), "--help"])
 help_text = r.stdout + r.stderr
 check("--help renders verb tree", all(v in help_text for v in ["access", "model", "retrieval", "sync", "watch", "encryption", "--data-root"]), f"stdout={r.stdout!r}")
 
 print("== step 5: model embedding set local (bundled engine) ==")
-r = run([os.path.join(TOOLPATH, "ai-raccoon"), "--data-root", DATAROOT, "model", "embedding", "set", "local"])
+r = run([os.path.join(TOOLPATH, TOOL), "--data-root", DATAROOT, "model", "embedding", "set", "local"])
 check("model embedding set local exits 0", r.returncode == 0, r.stderr[-300:])
 check("model embedding set local prints confirmation", "local" in (r.stdout + r.stderr).lower(), (r.stdout + r.stderr).strip())
 
@@ -214,7 +216,7 @@ class MCP:
         return "".join(self.stderr_lines)
 
 print("== steps 6-9: MCP round trip (proxy child, fresh bank) ==")
-mcp = MCP(os.path.join(TOOLPATH, "ai-raccoon"), DATAROOT, _lease_port())
+mcp = MCP(os.path.join(TOOLPATH, TOOL), DATAROOT, _lease_port())
 t0 = time.time()
 init_id = mcp.send("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "manual-test", "version": "1.0"}})
 init = mcp.read_response(init_id, timeout=15)
@@ -258,7 +260,7 @@ check("early: no 'Downloading bundled model asset'", "Downloading bundled model 
 check("early: no 'Failed to download'", "Failed to download bundled model asset" not in stderr_early)
 
 print("== step 11: dual-instance overlap (2nd server, fresh DATAROOT, 1st still alive) ==")
-mcp2 = MCP(os.path.join(TOOLPATH, "ai-raccoon"), DATAROOT2, _lease_port())
+mcp2 = MCP(os.path.join(TOOLPATH, TOOL), DATAROOT2, _lease_port())
 i2 = mcp2.send("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "manual-test-2", "version": "1.0"}})
 init2 = mcp2.read_response(i2, timeout=15)
 check("2nd instance initialize no error", "error" not in init2, json.dumps(init2.get("error")) if "error" in init2 else "")
@@ -276,7 +278,7 @@ check("final: no 'Downloading bundled model asset'", "Downloading bundled model 
 check("final: no 'Failed to download'", "Failed to download bundled model asset" not in stderr_final)
 
 print("== step 13: zero-config probe (informational) ==")
-mcp0 = MCP(os.path.join(TOOLPATH, "ai-raccoon"), DATAROOT0, _lease_port())
+mcp0 = MCP(os.path.join(TOOLPATH, TOOL), DATAROOT0, _lease_port())
 i0 = mcp0.send("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "probe", "version": "1.0"}})
 mcp0.read_response(i0, timeout=15)
 w0 = mcp0.send("tools/call", {"name": "add_memory", "arguments": {"projectId": PROJECT, "content": "zero-config probe content unique-xyz-9911"}})

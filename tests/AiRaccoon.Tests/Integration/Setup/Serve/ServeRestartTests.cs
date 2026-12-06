@@ -257,6 +257,28 @@ public sealed class ServeRestartTests : IDisposable
     }
 
     [RetryFact]
+    public async Task ANewerServer_IsNeverAskedToStop_AndBothVersionsAreNamed()
+    {
+        await using var env = await EnvScope.AcquireAsync(TestContext.Current.CancellationToken,
+            (EnvEncryptionKeyProvider.EnvVarName, null));
+        using var lease = LoopbackPort.Reserve();
+        var port = lease.Port;
+        (await new McpTokenFile(_dataRoot).EnsureAsync(TestContext.Current.CancellationToken)).ShouldNotBeNull();
+        lease.ReleaseForBind();
+        await using var fake = await StartProvenFakeAsync(port, HttpStatusCode.Accepted, version: "999.0.0+abc");
+        await using var run = Start(["--data-root", _dataRoot, "serve", "--port", port.ToString(), "--restart"]);
+
+        var exit = await run.Exit.WaitAsync(TestContext.Current.CancellationToken);
+
+        exit.ShouldBe(ErrorCode.Port.NewerServer);
+        fake.ShutdownRequests.ShouldBe(0);
+        run.Stderr.ShouldContain("999.0.0+abc");
+        run.Stderr.ShouldContain("newer than this binary");
+        run.Stderr.ShouldContain("serve --restart");
+        run.Stdout.ShouldBeEmpty();
+    }
+
+    [RetryFact]
     public async Task AServerThatReportsNoVersion_IsStillNamedInTheRefusal()
     {
         await using var env = await EnvScope.AcquireAsync(TestContext.Current.CancellationToken,
