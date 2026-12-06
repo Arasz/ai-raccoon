@@ -41,14 +41,16 @@ public sealed partial class ServerRestart : IServerRestart
 
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private readonly string _binaryVersion;
     private readonly ILogger _logger;
     private readonly TimeSpan _portFreeWithin;
     private readonly IServerProbe _probe;
     private readonly IIdentityProver _prover;
     private readonly TimeProvider _timeProvider;
 
-    public ServerRestart(IServerProbe probe, TimeSpan portFreeWithin, TimeProvider timeProvider, IIdentityProver prover, ILogger<ServerRestart> logger)
+    public ServerRestart(IServerProbe probe, TimeSpan portFreeWithin, TimeProvider timeProvider, IIdentityProver prover, string binaryVersion, ILogger<ServerRestart> logger)
     {
+        _binaryVersion = binaryVersion;
         _probe = probe;
         _logger = logger;
         _portFreeWithin = portFreeWithin;
