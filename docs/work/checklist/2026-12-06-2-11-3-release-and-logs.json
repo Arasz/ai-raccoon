@@ -1,0 +1,126 @@
+{
+  "run": {
+    "date": "2026-12-06",
+    "branch": "docs/checklist-2.11.3",
+    "commit": "9cf534ae406bc4e96c66efc16b2eb5de4a2386c3",
+    "note": "",
+    "scope": [
+      "build-and-install-global-package",
+      "server-lifecycle",
+      "memory-write-stores-and-reports-truthfully",
+      "memory-search-hybrid-retrieval",
+      "memory-get-returns-content-by-hash",
+      "observability-event-ids",
+      "consistent-live-database-backup",
+      "schema-v25-migrates-a-real-bank-copy",
+      "log-sink-stores-an-error-with-version-snapshot-and-trace"
+    ]
+  },
+  "derived": {
+    "version": "2.11.3",
+    "mcp-tool-count": "43",
+    "mcp-prompt-count": "2"
+  },
+  "findings-against-prior-runs": [
+    {
+      "finding": "2.11.3 says entries logged inside a tool call carry the project ids. A refusal warning (event 911) does not: ToolRefusals.Filter is registered outside ToolTelemetry.Filter (src/AiRaccoon/Setup/McpServerSetup.cs:154-155), so it logs after the tool activity ended. logs dump --project-id misses these rows. The 2.11.3 tests logged inside the activity only and did not cover it."
+    }
+  ],
+  "items": [
+    {
+      "item": "build-and-install-global-package",
+      "expected-result": "Release pack succeeds; install to an isolated tool path, or force-update the global tool when requested; installed --version matches derived.version.",
+      "command": "gh run view 47591553775; dotnet tool install ai-raccoon --version 2.11.3 --tool-path $S/tool; $S/tool/ai-raccoon --version",
+      "evidence": "publish run completed success; \"Tool 'ai-raccoon' (version '2.11.3') was successfully installed.\"; --version 2.11.3+1ee212619a8c4bd5e87b568c7d35083e6980adbc = tag v2.11.3; derived.version 2.11.3",
+      "observed-result": "Packed and published by CI; installed identity matches the tag. The first install attempt failed for a few minutes after the push: ai-raccoon.osx-arm64 2.11.3 not found.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Ran against the published 2.11.3 binary; the output meets the expected result."
+    },
+    {
+      "item": "server-lifecycle",
+      "expected-result": "`serve --port 0` binds and reports its port; `serve --restart` on that port cycles the server it finds rather than attaching, and never touches port 7721",
+      "command": "serve --port 0 --idle-timeout 0; serve --port 62339 --restart --idle-timeout 0; lsof -iTCP:7721",
+      "evidence": "\"Now listening on: http://127.0.0.1:62339\"; ServerRestart[651] \"the server on port 62339 (pid 23212) stopped and the port is free\"; new pid 24010; 7721 held by pid 23742 before and after",
+      "observed-result": "Restart cycled the found server and left 7721 alone.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Ran against the published 2.11.3 binary; the output meets the expected result."
+    },
+    {
+      "item": "memory-write-stores-and-reports-truthfully",
+      "anchor": "docs/adr/0032-truthful-write-outcome.md",
+      "expected-result": "add_memory returns a hash for a stored entry; a rejected write returns Stored=false with a reason and no fabricated hash (ADR-0032)",
+      "command": "MCP add_memory: a marker note; \"received signal 15\"; \"received signal 15 from the radio telescope at noon\"",
+      "evidence": "marker: hash b99b3299…, stored:true. Rejected: hash \"\", stored:false, reason \"rejected by noise policy 'HermesBackgroundProcessLog'\". Control: stored:true",
+      "observed-result": "Truthful on both sides. Junk such as \"ok\" or \"[HEARTBEAT] still working...\" is stored: no policy covers it.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Ran against the published 2.11.3 binary; the output meets the expected result."
+    },
+    {
+      "item": "memory-search-hybrid-retrieval",
+      "expected-result": "query returns the written entry through hybrid BM25 + vector RRF ranking",
+      "command": "MCP query \"what colour is the crossing near the Quillfeather bakery\" (limit 3, entryType memory)",
+      "evidence": "rank 1 hash b99b3299…; legs fts rank 1 and vector rank 1; cosine 0.902; fusionStrength 1",
+      "observed-result": "Both legs found the written entry.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Ran against the published 2.11.3 binary; the output meets the expected result."
+    },
+    {
+      "item": "memory-get-returns-content-by-hash",
+      "anchor": "docs/adr/0035-memory-get-and-query-relevant-snippets.md",
+      "expected-result": "get_entry requires one entryType and returns the selected Memory/File/Code entry for a reachable hash; unknown or mismatched types refuse without fallback (2.1.0 changelog, ADR-0035)",
+      "command": "MCP get_entry with entryType memory, code, bogus, \"memory,code\"",
+      "evidence": "memory returns the content; code -> unknown-hash; bogus -> invalid-params Invalid entry type; \"memory,code\" -> \"A lookup names one entry type\"",
+      "observed-result": "No fallback on a wrong or mismatched type.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Ran against the published 2.11.3 binary; the output meets the expected result."
+    },
+    {
+      "item": "observability-event-ids",
+      "anchor": "docs/reference/logging-event-ids.md",
+      "expected-result": "emitted [LoggerMessage] event ids resolve against docs/reference/logging-event-ids.md",
+      "command": "collect [NNN] ids from serve.log and restart.log; match against docs/reference/logging-event-ids.md",
+      "evidence": "428 436 437 450 510 525 601 650 651 910 911 980: all ok",
+      "observed-result": "Every emitted id resolves.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Ran against the published 2.11.3 binary; the output meets the expected result."
+    },
+    {
+      "item": "consistent-live-database-backup",
+      "expected-result": "Create a consistent backup before upgrade, validate SQLite integrity, preserve a durable copy and record its digest.",
+      "command": "sqlite3 \"file:~/.ai-raccoon/memory.db?mode=ro\" \"VACUUM INTO ~/ai-raccoon-backups/memory-before-2.11.3-2026-12-06.db\"; PRAGMA integrity_check; shasum -a 256",
+      "evidence": "integrity ok; user_version 24; entries 26008; metrics 175726; sha256 b62c8aca07a87f70180a91da8db65d212c38852cee8e2a2090dc0f87d7b898d9; mode 0600",
+      "observed-result": "Durable verified copy exists.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Ran against the published 2.11.3 binary; the output meets the expected result."
+    },
+    {
+      "item": "schema-v25-migrates-a-real-bank-copy",
+      "anchor": "docs/adr/0156-error-logs-are-a-bounded-sink-with-a-trace-id.md",
+      "expected-result": "A copy of the live v24 bank opens on the release build, PRAGMA user_version reads 25, log_entries, log_aggregates, log_settings_snapshots and idx_metrics_trace_id exist, integrity_check reads ok, and the pre-existing entries and metrics rows are unchanged in count. An older binary must refuse the same bank with a version message rather than a raw No such table. (2.11.0 changelog, breaking-changes)",
+      "command": "serve the copy on 2.11.3 (watches and sync settings removed first); then 2.10.4 serve on a copy of the migrated bank",
+      "evidence": "user_version 25; integrity ok; log_entries, log_aggregates, log_settings_snapshots, idx_metrics_trace_id exist; rows up to the old max id: entries 26008, metrics 175726; 2.10.4: \"bank schema v25 is newer than this binary supports (v24); update ai-raccoon\", exit 30",
+      "observed-result": "Migrates a real copy without row loss; the older binary refuses with a version message. application_id also changes, as the new doctor expects.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Ran against the published 2.11.3 binary; the output meets the expected result."
+    },
+    {
+      "item": "log-sink-stores-an-error-with-version-snapshot-and-trace",
+      "anchor": "docs/adr/0156-error-logs-are-a-bounded-sink-with-a-trace-id.md",
+      "expected-result": "On a copy of the live bank, a Warning or Error emitted by the server reaches log_entries with a non-empty trace_id, the running app version, and a settings-snapshot id; `logs dump` prints that row with its trace and lists the metrics recorded under the same trace id, so the two are correlatable in both directions. A query with a different trace id must not appear under it. (ADR-0156)",
+      "command": "MCP get_entry with a mismatched type (refusal); sqlite3 log_entries; logs dump --trace-id <id>; logs dump --trace-id 0af7651916cd43dd8448eb211c80319c",
+      "evidence": "row: Warning 911, trace 9eb44b5e56c2f9ecdc811dbd5e59314f, app 2.11.3, snapshot 1; dump lists get_entry, mcp.dispatch.delay_ms, mcp.request.duration_ms; other trace: \"no log entries matched\". project_id EMPTY; logs dump --project-id <the call's project>: \"no log entries matched\"",
+      "observed-result": "Meets the item (trace, version, snapshot, correlation). Separate defect: the refusal row has no project id, see findings.",
+      "status": "pass",
+      "accepted": true,
+      "acceptance-reason": "Ran against the published 2.11.3 binary; the output meets the expected result."
+    }
+  ]
+}
