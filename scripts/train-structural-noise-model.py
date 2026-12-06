@@ -181,7 +181,7 @@ def export_csharp_trees(model: HistGradientBoostingClassifier, out_path: Path) -
         "// </auto-generated>",
         "namespace AiRaccoon.Core.Memory.QueryGuard.Structural;",
         "",
-        "public static partial class StructuralNoiseModel",
+        "internal static partial class StructuralNoiseModel",
         "{",
         f"    private const int TreeCount = {len(model._predictors)};",
         f"    private const double Baseline = {baseline!r};",
