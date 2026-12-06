@@ -192,7 +192,7 @@ has every name; the records keep theirs, because a record is frozen.
 | [0155 — An idle catch-up settles Healthy, a notebook string reads a lone surrogate as U+FFFD, and a bank with no engine skips the drain](0155-an-idle-catch-up-settles-healthy-notebook-strings-read-lone-surrogates-and-no-engine-skips-the-drain.md) | A catch-up pass that queues nothing moves its watch from Scanning to Healthy with a LastSync; a notebook cell string with an unpaired surrogate escape reads it as U+FFFD; the memory embed drain returns 0 when no engine is set; amends 0154 | — |
 | [0156 — Error logs are a bounded sink with a trace id, a settings snapshot and a roll-up](0156-error-logs-are-a-bounded-sink-with-a-trace-id.md) | Warning-and-above log entries persist in `log_entries` with the exception, full stack, app version and a write-once settings snapshot, joined to `metrics` on a shared `trace_id`; a 14-day live table rolls up into `log_aggregates` under a hard row ceiling; `logs dump` reads and `logs prune` writes; the metrics buffer default rises to 100,000 behind a chunked flush whose retry unit is the chunk; the quiet file log defaults to Warning with `--log-level`; amends the 2026-08-09 quiet-mode ruling | 2026-12-05 |
 
-| [0157 — Remove structural query scoring](0157-remove-structural-query-scoring.md) | Supersedes ADR-0041; removes the scorer, settings, CLI commands, tests, and trainer. Existing rows stay inert, and the regex guard is unchanged. Ships 3.0.0 | 2026-12-06 |
+| [0157 — Remove structural query scoring](0157-remove-structural-query-scoring.md) | Supersedes ADR-0041; removes the scorer, settings, CLI commands, tests, and trainer. Existing rows stay inert, and the regex guard is unchanged. Ships 3.0.0 | — |
 
 ## Numbers never used
 
