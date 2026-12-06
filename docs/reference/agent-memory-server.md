@@ -415,7 +415,7 @@ config channel (see [Command-line options](#command-line-options)).
   `get_watch_status` lists every registered watch with live state
   (`scanning`/`healthy`/`retrying`/`stopped`), last error and last sync, and the files its
   digests could not index: `skippedCount` is exact, `skipped` lists the first 20 by path with a
-  reason (`unsupported-type`, `binary`, `unparseable`). A skipped file is never fingerprinted, so
+  reason (`unsupported-type`, `binary`, `unparseable`, `failed`: its digest kept failing). A skipped file is never fingerprinted, so
   every catch-up retries it, and it leaves the list once it indexes, is deleted, or is excluded. It
   is available in every access tier. `remove_watch` stops and unregisters; a non-existent watch is a
   no-op, and the result's `removed` says which happened. Registration failures surface as `watching-disabled:` / `path-outside-scope:` /

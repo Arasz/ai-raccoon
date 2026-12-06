@@ -6,6 +6,7 @@ using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Projects;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Ingestion;
+using AiRaccoon.Infrastructure.Sqlite;
 
 namespace AiRaccoon.Infrastructure.Watch;
 
@@ -31,6 +32,7 @@ public sealed class WatchDigestExecutor(
     ICodeFileTypeMatcher codeFileTypeMatcher,
     ISharedProjectScope scope) : IWatchDigestExecutor
 {
+    private const string SetAsideHash = MemorySql.SkippedFileHashPrefix + "failed";
     private static readonly FileSniffer Sniffer = new();
 
     private readonly ISharedProjectScope _scope = scope;
@@ -41,10 +43,7 @@ public sealed class WatchDigestExecutor(
         // Bank-write boundary (air-merge: in-flight scans outlive the repair rename holding the
         // loser id — without this fold a post-repair scan resurrects the loser key in watch_files).
         // Marker-gated like the ToolGate choke: unmigrated banks pass through verbatim.
-        if (await migrationGate.IsMigratedAsync(cancellationToken))
-        {
-            projectId = ProjectIdAliasMap.Default.Fold(projectId);
-        }
+        projectId = await FoldAsync(projectId, cancellationToken);
 
         if (_scope.IsReserved(projectId))
         {
@@ -129,6 +128,29 @@ public sealed class WatchDigestExecutor(
             return null;
         }
     }
+
+    public async Task<bool> WasSetAsideAsync(string projectId, string filePath,
+        CancellationToken cancellationToken = default) =>
+        await watchStore.GetFileHashAsync(await FoldAsync(projectId, cancellationToken), IngestPath.Normalize(filePath),
+            cancellationToken) == SetAsideHash;
+
+    public async Task SetAsideAsync(string projectId, string watchPath, string filePath,
+        CancellationToken cancellationToken = default)
+    {
+        projectId = await FoldAsync(projectId, cancellationToken);
+        var normalized = IngestPath.Normalize(filePath);
+        if (!File.Exists(normalized))
+        {
+            return;
+        }
+
+        await DeleteIfFingerprintedAsync(projectId, IngestPath.Normalize(watchPath), normalized, cancellationToken);
+        await watchStore.UpsertFileHashAsync(projectId, normalized, SetAsideHash, Now(), cancellationToken);
+        await watchStore.SetFileSizeAsync(projectId, normalized, new FileInfo(normalized).Length, cancellationToken);
+    }
+
+    private async Task<string> FoldAsync(string projectId, CancellationToken cancellationToken) =>
+        await migrationGate.IsMigratedAsync(cancellationToken) ? ProjectIdAliasMap.Default.Fold(projectId) : projectId;
 
     /// <summary>Hash-skip or replace for a file that existed when the digest looked; throws FileNotFoundException if it vanishes mid-way.</summary>
     private async Task<SkipReason?> DigestExistingFileAsync(string projectId, string normalizedWatch, string normalized,

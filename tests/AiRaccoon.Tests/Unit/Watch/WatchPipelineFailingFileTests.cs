@@ -1,0 +1,137 @@
+using AiRaccoon.Core.Ingestion;
+using AiRaccoon.Core.Watch;
+using AiRaccoon.Infrastructure.Watch;
+using Microsoft.Data.Sqlite;
+using Shouldly;
+using Xunit;
+
+namespace AiRaccoon.Tests.Unit.Watch;
+
+/// <summary>A file whose digest keeps failing is set aside as skipped, so it cannot loop the watch (ADR-0160).</summary>
+[Trait(TestCategories.Category, TestCategories.Unit)]
+public sealed class WatchPipelineFailingFileTests : IDisposable
+{
+    private const string Project = "acme";
+
+    private readonly TempDir _dir = TempDir.New("pipeline-failing-file");
+    private readonly WatchTestStack _stack = new();
+
+    public WatchPipelineFailingFileTests() => _stack.Pipeline.RegisterWatch(Project, _dir.Path);
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public async Task ThirdFailure_WithOtherFilesSucceedingBetween_ListsTheFileAsSkipped()
+    {
+        var bad = await WriteAsync("bad.md");
+        var good = await WriteAsync("good.md");
+
+        for (var i = 0; i < 3; i++)
+        {
+            await DigestAsync(bad, new ArgumentException("poison"));
+            await File.WriteAllTextAsync(good, $"v{i}", TestContext.Current.CancellationToken);
+            await DigestAsync(good, null);
+        }
+
+        var status = Status();
+        status.State.ShouldBe(WatchState.Healthy);
+        status.Skipped.ShouldBe([new SkippedFile(bad, SkipReason.Failed)]);
+        _stack.Store.PeekFingerprint(Project, bad).ShouldNotBeNull().ShouldStartWith("skip:");
+    }
+
+    [Fact]
+    public async Task FiveFailures_OfTheOnlyFile_StopTheWatch()
+    {
+        var bad = await WriteAsync("bad.md");
+
+        for (var i = 0; i < 5; i++)
+        {
+            await DigestAsync(bad, new ArgumentException("poison"));
+        }
+
+        Status().State.ShouldBe(WatchState.Stopped);
+        Status().SkippedCount.ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData(typeof(TimeoutException))]
+    [InlineData(typeof(SqliteException))]
+    public async Task StorageFailures_NeverSetTheFileAside(Type error)
+    {
+        var bad = await WriteAsync("bad.md");
+        var storage = error == typeof(SqliteException) ? new SqliteException("busy", 5) : (Exception)new TimeoutException();
+
+        await FailBetweenSuccessesAsync(bad, storage, 4);
+
+        Status().SkippedCount.ShouldBe(0);
+        _stack.Store.PeekFingerprint(Project, bad).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task SuccessOfTheFile_ResetsItsFailureCount()
+    {
+        var file = await WriteAsync("a.md");
+        await FailBetweenSuccessesAsync(file, new ArgumentException("poison"), 2);
+        await DigestAsync(file, null);
+        await File.WriteAllTextAsync(file, "v2", TestContext.Current.CancellationToken);
+
+        await FailBetweenSuccessesAsync(file, new ArgumentException("poison"), 1);
+
+        Status().SkippedCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task SetAsideFile_ThatDigestsAgain_LeavesTheSkippedList()
+    {
+        var file = await WriteAsync("a.md");
+        await FailBetweenSuccessesAsync(file, new ArgumentException("poison"), 3);
+
+        await DigestAsync(file, null);
+
+        Status().SkippedCount.ShouldBe(0);
+        _stack.Store.PeekFingerprint(Project, file).ShouldNotBeNull().ShouldNotStartWith("skip:");
+    }
+
+    [Fact]
+    public async Task SetAsideFile_FailingOnceAfterARestart_IsListedAgainAtOnce()
+    {
+        var file = await WriteAsync("a.md");
+        await FailBetweenSuccessesAsync(file, new ArgumentException("poison"), 3);
+
+        // Unregister and register drops every in-memory count and list, as a restart does.
+        _stack.Pipeline.UnregisterWatch(Project, _dir.Path);
+        _stack.Pipeline.RegisterWatch(Project, _dir.Path);
+        await DigestAsync(file, new ArgumentException("poison"));
+
+        Status().State.ShouldBe(WatchState.Healthy);
+        Status().Skipped.ShouldBe([new SkippedFile(file, SkipReason.Failed)]);
+    }
+
+    private async Task FailBetweenSuccessesAsync(string bad, Exception error, int times)
+    {
+        var good = _dir.File("good.md");
+        for (var i = 0; i < times; i++)
+        {
+            await DigestAsync(bad, error);
+            await File.WriteAllTextAsync(good, Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
+            await DigestAsync(good, null);
+        }
+    }
+
+    private WatchStatus Status() => _stack.Pipeline.GetStatuses(Project).Single();
+
+    private async Task<string> WriteAsync(string name)
+    {
+        var file = _dir.File(name);
+        await File.WriteAllTextAsync(file, "v1", TestContext.Current.CancellationToken);
+        return file;
+    }
+
+    private async Task DigestAsync(string file, Exception? error)
+    {
+        _stack.Memory.IngestError = error;
+        _stack.Pipeline.Enqueue(new WatchEvent(Project, file, WatchEventKind.Changed));
+        _stack.Time.Advance(TimeSpan.FromMinutes(1));
+        await _stack.Pipeline.TickOnceAsync(TestContext.Current.CancellationToken);
+    }
+}

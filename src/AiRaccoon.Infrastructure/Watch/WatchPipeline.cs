@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Threading.Channels;
 using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Memory;
@@ -62,12 +63,16 @@ public sealed partial class WatchPipeline(
     TimeProvider timeProvider,
     ILogger<WatchPipeline> logger) : IWatchPipeline
 {
+    private const int MaxFileFailures = 3;
+
     private readonly Channel<WatchEvent> _events = Channel.CreateUnbounded<WatchEvent>();
+    private readonly Dictionary<WatchKey, FileFailures> _fileFailures = new();
     private readonly Lock _gate = new();
     private readonly Dictionary<WatchKey, WatchEvent> _pending = new();
     private readonly Dictionary<WatchKey, WatchRuntimeState> _runtime = new();
     private readonly Dictionary<WatchKey, SortedDictionary<string, SkipReason>> _skipped = new();
     private readonly Dictionary<string, List<string>> _watchPathsByProject = new(StringComparer.Ordinal);
+    private readonly Dictionary<WatchKey, long> _successes = new();
     public static TimeSpan TickInterval { get; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
@@ -124,6 +129,14 @@ public sealed partial class WatchPipeline(
         {
             _runtime.Remove(new WatchKey(projectId, normalized));
             _skipped.Remove(new WatchKey(projectId, normalized));
+            _successes.Remove(new WatchKey(projectId, normalized));
+            foreach (var key in _fileFailures.Keys
+                         .Where(k => k.ProjectId == projectId && IngestPath.IsWithinScope(k.Path, normalized))
+                         .ToArray())
+            {
+                _fileFailures.Remove(key);
+            }
+
             if (_watchPathsByProject.TryGetValue(projectId, out var watches))
             {
                 watches.Remove(normalized);
@@ -302,29 +315,17 @@ public sealed partial class WatchPipeline(
         {
             var skip = await executor.DigestAsync(evt.ProjectId, job.WatchPath, evt.Path, evt.Kind, evt.OldPath,
                 cancellationToken);
-            retryPolicy.RecordSuccess(evt.ProjectId, job.WatchPath);
-            var recovered = false;
             lock (_gate)
             {
-                // A job dispatched before UnregisterWatch removed the entry must not resurrect it
-                // (D21): only update state for a watch that is still registered.
-                var key = new WatchKey(evt.ProjectId, job.WatchPath);
-                if (_runtime.TryGetValue(key, out var previous))
-                {
-                    recovered = previous.State == WatchState.Retrying;
-                    _runtime[key] = new WatchRuntimeState(WatchState.Healthy, null, timeProvider.GetUtcNow());
-                    RecordSkip(key, evt, skip);
-                }
+                _fileFailures.Remove(new WatchKey(evt.ProjectId, evt.Path));
+                var watch = new WatchKey(evt.ProjectId, job.WatchPath);
+                _successes[watch] = _successes.GetValueOrDefault(watch) + 1;
             }
 
+            Settle(job, skip);
             if (skip is { } reason)
             {
                 Log.FileSkipped(logger, evt.Path, reason.ToWireName());
-            }
-
-            if (recovered)
-            {
-                Recovered?.Invoke(evt.ProjectId, job.WatchPath);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -334,6 +335,11 @@ public sealed partial class WatchPipeline(
         catch (Exception ex)
         {
             Log.DigestFailed(logger, evt.Path, ex);
+            if (ex is not (DbException or TimeoutException) && await TrySetAsideAsync(job, cancellationToken))
+            {
+                return;
+            }
+
             var state = retryPolicy.RecordFailure(evt.ProjectId, job.WatchPath, timeProvider.GetUtcNow());
             lock (_gate)
             {
@@ -345,6 +351,70 @@ public sealed partial class WatchPipeline(
                 }
             }
         }
+    }
+
+    /// <summary>Records a finished digest on its watch, and raises <see cref="Recovered" /> after a failure.</summary>
+    private void Settle(WatchJob job, SkipReason? skip)
+    {
+        var evt = job.Event;
+        retryPolicy.RecordSuccess(evt.ProjectId, job.WatchPath);
+        var recovered = false;
+        lock (_gate)
+        {
+            // A job dispatched before UnregisterWatch removed the entry must not resurrect it
+            // (D21): only update state for a watch that is still registered.
+            var key = new WatchKey(evt.ProjectId, job.WatchPath);
+            if (_runtime.TryGetValue(key, out var previous))
+            {
+                recovered = previous.State == WatchState.Retrying;
+                _runtime[key] = new WatchRuntimeState(WatchState.Healthy, null, timeProvider.GetUtcNow());
+                RecordSkip(key, evt, skip);
+            }
+        }
+
+        if (recovered)
+        {
+            Recovered?.Invoke(evt.ProjectId, job.WatchPath);
+        }
+    }
+
+    /// <summary>
+    ///     Counts the failure and sets the file aside when it was set aside before, or when it keeps
+    ///     failing while other files of the watch succeed; false leaves the failure to the watch's retry.
+    /// </summary>
+    private async Task<bool> TrySetAsideAsync(WatchJob job, CancellationToken cancellationToken)
+    {
+        var evt = job.Event;
+        var key = new WatchKey(evt.ProjectId, evt.Path);
+        bool blamed;
+        lock (_gate)
+        {
+            var successes = _successes.GetValueOrDefault(new WatchKey(evt.ProjectId, job.WatchPath));
+            var failures = _fileFailures.TryGetValue(key, out var previous)
+                ? previous with { Count = previous.Count + 1 }
+                : new FileFailures(1, successes);
+            _fileFailures[key] = failures;
+            blamed = failures.Count >= MaxFileFailures && successes > failures.SuccessesAtFirst;
+        }
+
+        try
+        {
+            if (!blamed && !await executor.WasSetAsideAsync(evt.ProjectId, evt.Path, cancellationToken))
+            {
+                return false;
+            }
+
+            await executor.SetAsideAsync(evt.ProjectId, job.WatchPath, evt.Path, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.SetAsideFailed(logger, evt.Path, ex);
+            return false;
+        }
+
+        Settle(job, SkipReason.Failed);
+        Log.FileSetAside(logger, evt.Path);
+        return true;
     }
 
     /// <summary>
@@ -429,6 +499,8 @@ public sealed partial class WatchPipeline(
         return result;
     }
 
+    private readonly record struct FileFailures(int Count, long SuccessesAtFirst);
+
     private static partial class Log
     {
         [LoggerMessage(EventId = 302, Level = LogLevel.Error, Message = "Watch pipeline loop iteration failed")]
@@ -439,5 +511,12 @@ public sealed partial class WatchPipeline(
 
         [LoggerMessage(EventId = 304, Level = LogLevel.Warning, Message = "Watch digest of {Path} failed")]
         public static partial void DigestFailed(ILogger logger, string path, Exception exception);
+
+        [LoggerMessage(EventId = 305, Level = LogLevel.Warning,
+            Message = "Watch set {Path} aside: its digest keeps failing; it is retried when it changes or the server restarts")]
+        public static partial void FileSetAside(ILogger logger, string path);
+
+        [LoggerMessage(EventId = 306, Level = LogLevel.Warning, Message = "Watch could not set {Path} aside")]
+        public static partial void SetAsideFailed(ILogger logger, string path, Exception exception);
     }
 }
