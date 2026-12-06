@@ -305,6 +305,13 @@ public sealed partial class WatchPipeline(
         {
             var skip = await executor.DigestAsync(evt.ProjectId, job.WatchPath, evt.Path, evt.Kind, evt.OldPath,
                 cancellationToken);
+            if (evt.OldPath is null && Directory.Exists(evt.Path))
+            {
+                // No file was digested: only a scanning watch may settle, and no failure is cleared.
+                MarkSynced(evt.ProjectId, job.WatchPath);
+                return;
+            }
+
             _fileFailures.RecordSuccess(new WatchKey(evt.ProjectId, job.WatchPath), new WatchKey(evt.ProjectId, evt.Path));
             if (evt.OldPath is not null)
             {

@@ -54,6 +54,24 @@ public sealed class WatchPipelineFailingFileTests : IDisposable
         Status().SkippedCount.ShouldBe(0);
     }
 
+    /// <summary>A directory event digests no file, so it neither clears a failure nor blames a file.</summary>
+    [Fact]
+    public async Task DirectoryEvents_AreNotSuccesses_SoTheOnlyFileStillStopsTheWatch()
+    {
+        var bad = await WriteAsync("bad.md");
+        var sub = _dir.File("sub");
+        Directory.CreateDirectory(sub);
+
+        for (var i = 0; i < 5; i++)
+        {
+            await DigestAsync(bad, new ArgumentException("poison"));
+            await DigestAsync(sub, null);
+        }
+
+        Status().State.ShouldBe(WatchState.Stopped);
+        Status().SkippedCount.ShouldBe(0);
+    }
+
     [Theory]
     [InlineData(typeof(TimeoutException))]
     [InlineData(typeof(SqliteException))]

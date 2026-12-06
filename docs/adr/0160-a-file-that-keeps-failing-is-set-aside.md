@@ -23,14 +23,18 @@ file failed more than 80 times in three minutes, the watch showed `healthy`, and
    of the same watch was digested successfully since its first failure: its chunks stay as last indexed, its watch stamp
    becomes `skip:failed`, and the watch status lists it as skipped with the reason `failed`. A successful digest of
    the file clears its count.
-3. **A file stamped `skip:failed` is set aside again at its first failure**, so it stays listed after a restart.
+3. **A file stamped `skip:failed` is set aside again at its first failure**, so it stays listed after a restart. If
+   that one retry ends in a database or timeout error, the file is not listed until its next digest.
 4. **Database and timeout errors never set a file aside.**
+5. **A directory event is not a successful digest.** It does not reset the watch's retry counter, start a recovery
+   scan or count against a failing file.
 
 ## Consequences
 
 - A set-aside file is digested again when it changes, on a full scan, and once after a server start (ADR-0153).
 - With no successful digest in between, nothing changes: the watch retries, `lastError` names the file, and five
-  consecutive failures stop the watch. Nothing queues the file again by itself, so this cannot loop.
+  consecutive failures stop the watch. The 5-minute heal scan queues an unstamped file again, and a stopped watch
+  gets no heal scan, so this ends.
 - A file that cannot be read (permissions, a long lock) while others succeed is set aside too. A restart or a change
   retries it.
 - The chunks stay because a wrong set-aside must not lose data; they can be older than the file on disk.
