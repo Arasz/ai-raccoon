@@ -1,0 +1,69 @@
+{
+ "schema": 1,
+ "results-dir": "docs/work/checklist",
+ "rules": [
+  "Never write to the live bank (~/.ai-raccoon). Set plugins.ai-raccoon.binary_args to ['--data-root', <scratch>, '--port', <free port>] in a scratch Hermes profile, and stop that backend when the run ends.",
+  "Never change memory.provider in the user's own profile; use the scratch profile.",
+  "Seed every search check with an invented token that exists nowhere else."
+ ],
+ "facts": {
+  "version": {
+   "command": "python3 -c \"import re;print(re.search(r'^version:\\s*[\\\"\\']?([^\\\"\\'\\s]+)',open('integrations/hermes/ai-raccoon/plugin.yaml').read(),re.M).group(1))\"",
+   "nonzero": false
+  },
+  "commit": {
+   "command": "git rev-parse HEAD",
+   "nonzero": false
+  }
+ },
+ "items": [
+  {
+   "item": "installed-copy-matches-tree",
+   "expected-result": "diff -r integrations/hermes/ai-raccoon <profile>/plugins/ai-raccoon shows no difference except caches.",
+   "anchor": "integrations/hermes/ai-raccoon/README.md",
+   "negative-control": "Change one installed file: the diff must show it."
+  },
+  {
+   "item": "provider-listed-and-active",
+   "expected-result": "'hermes plugins list' shows ai-raccoon as a memory provider and memory.provider is ai-raccoon in the scratch profile.",
+   "anchor": "integrations/hermes/ai-raccoon/README.md",
+   "negative-control": "Remove the plugin directory: it must disappear from the list."
+  },
+  {
+   "item": "tools-visible-to-agent",
+   "expected-result": "The agent's tool list holds query, add_memory, get_store_statistics and share_memory from the provider, and a call succeeds without the model passing projectId.",
+   "anchor": "integrations/hermes/ai-raccoon/README.md"
+  },
+  {
+   "item": "prefetch-injects-seeded-hit",
+   "expected-result": "A turn about the seeded token shows an '## AiRaccoon Memory' block that holds it.",
+   "anchor": "integrations/hermes/ai-raccoon/README.md",
+   "negative-control": "A turn about an unseeded token shows no entry holding it."
+  },
+  {
+   "item": "turn-is-synced",
+   "expected-result": "After a primary-agent turn the scratch bank holds the assistant message with sourceFile hermes/<session>.",
+   "anchor": "integrations/hermes/ai-raccoon/README.md"
+  },
+  {
+   "item": "memory-write-is-mirrored",
+   "expected-result": "A built-in memory add appears in the bank with sourceFile hermes-memory.",
+   "anchor": "integrations/hermes/ai-raccoon/README.md"
+  },
+  {
+   "item": "subagent-never-writes",
+   "expected-result": "A subagent or cron turn adds no entry to the bank.",
+   "anchor": "integrations/hermes/ai-raccoon/README.md"
+  },
+  {
+   "item": "status-words-and-log",
+   "expected-result": "With status_words true stderr shows one word per call; with AIRACCOON_MEMORY_LOG set each call appends one JSONL row.",
+   "anchor": "integrations/hermes/ai-raccoon/README.md"
+  },
+  {
+   "item": "shutdown-leaves-no-proxy",
+   "expected-result": "After the session ends no stdio proxy child of the provider is still running.",
+   "anchor": "integrations/hermes/ai-raccoon/README.md"
+  }
+ ]
+}
