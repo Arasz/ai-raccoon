@@ -166,8 +166,8 @@ config channel (see [Command-line options](#command-line-options)).
   an empty code section. With no Code bit the response has no `code` key.
   `get_entry` requires exactly one type, reads only that type and does not fall back to another
   corpus. Its result has `corpus` (`memory` or `code`) and `entryKind` (the selected
-  memory/file/code taxonomy). The result `entryType` repeats `corpus`; it is deprecated and
-  removed in 3.0.0 (#947, [ADR-0147](../adr/0147-get-entry-reports-corpus-and-deprecates-entry-type.md)).
+  memory/file/code taxonomy). The result names the corpus in `corpus`; the old output field
+  `entryType` was removed in 3.0.0 ([ADR-0147](../adr/0147-get-entry-reports-corpus-and-deprecates-entry-type.md)).
   `codeLimit`/`codeMinRelativeScore` override `limit`/`minRelativeScore` for the code section
   only (omit them to use the same values as the memory section) — the only per-section knobs.
   Every other per-call tuning arg (`rrfK`/`ftsWeight`/`vectorWeight`/`candidateWindow`) applies

@@ -78,9 +78,6 @@ public class SettingsCommandTreeTests
         ("settings queryguard disable", ["settings", "queryguard", "disable"]),
         ("settings queryguard shadow enable", ["settings", "queryguard", "shadow", "enable"]),
         ("settings queryguard shadow disable", ["settings", "queryguard", "shadow", "disable"]),
-        ("settings queryguard structural enable", ["settings", "queryguard", "structural", "enable"]),
-        ("settings queryguard structural disable", ["settings", "queryguard", "structural", "disable"]),
-        ("settings queryguard structural threshold set", ["settings", "queryguard", "structural", "threshold", "set", "0.9"]),
         ("settings queryguard show", ["settings", "queryguard", "show"]),
         ("settings sync add s3", ["settings", "sync", "add", "s3", "https://example.invalid", "--bucket", "b", "--cli"]),
         ("settings sync add azure", ["settings", "sync", "add", "azure", "c", "--cli", "--account", "a"]),
@@ -184,6 +181,15 @@ public class SettingsCommandTreeTests
 
         parsed!.Errors.ShouldBeEmpty();
         parsed.CommandPath.ShouldBe(["settings", "sweep", "show"]);
+    }
+
+    [Fact]
+    public void QueryGuardStructuralCommand_IsNotAvailable()
+    {
+        var parseResult = CliCommandTree.BuildFullRootCommand()
+            .Parse(["settings", "queryguard", "structural", "enable"]);
+
+        parseResult.Errors.Select(e => e.Message).ShouldNotBeEmpty();
     }
 
     /// <summary>The table above must name every settings leaf the tree exposes — no row, no check.</summary>

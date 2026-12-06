@@ -94,10 +94,6 @@ internal sealed class ConfigCommands(
                 ["settings", "queryguard", "disable"] => await settings.QueryGuardEnabledSetAsync(false, store, streams, ctx),
                 ["settings", "queryguard", "shadow", "enable"] => await settings.QueryGuardShadowSetAsync(true, store, streams, ctx),
                 ["settings", "queryguard", "shadow", "disable"] => await settings.QueryGuardShadowSetAsync(false, store, streams, ctx),
-                ["settings", "queryguard", "structural", "enable"] => await settings.QueryGuardStructuralSetAsync(true, store, streams, ctx),
-                ["settings", "queryguard", "structural", "disable"] => await settings.QueryGuardStructuralSetAsync(false, store, streams, ctx),
-                ["settings", "queryguard", "structural", "threshold", "set"] =>
-                    await settings.QueryGuardStructuralThresholdSetAsync(parsedCliArgs, store, streams, ctx),
                 ["settings", "queryguard", "show"] => await settings.QueryGuardShowAsync(store, streams, ctx),
                 ["settings", "sync", "add", "s3"] => await sync.AddS3Async(parsedCliArgs, store, streams, ctx),
                 ["settings", "sync", "add", "azure"] => await sync.AddAzureAsync(parsedCliArgs, store, streams, ctx),
