@@ -160,6 +160,10 @@ scripts/                       # Python tooling, see docs/how-to/run-the-python-
 
 Design background: [Architecture](docs/explanation/architecture.md) and the [ADRs](docs/adr/README.md).
 
+## Integrations
+
+Skills and harness integrations (Claude Code first; pi and Codex planned) live in [ai-raccoon-integrations](https://github.com/Arasz/ai-raccoon-integrations). ai-raccoon works without it.
+
 ## Documentation
 
 [Documentation tree](docs/README.md): [tutorials](docs/tutorials/README.md), [how-to](docs/how-to/README.md), [explanation](docs/explanation/README.md), [reference](docs/reference/README.md), [ADRs](docs/adr/README.md).
