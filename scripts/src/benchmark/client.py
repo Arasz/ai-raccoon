@@ -15,11 +15,14 @@ MIGRATION_POLL_SECONDS = 2.0
 MIGRATION_WAIT_SECONDS = 3600.0
 
 
+def _is_invalid(char: str) -> bool:
+    code = ord(char)
+    return 0xD800 <= code <= 0xDFFF or 0xFDD0 <= code <= 0xFDEF or (code & 0xFFFE) == 0xFFFE
+
+
 def _valid_text(text: str) -> str:
-    """The text with unpaired UTF-16 surrogates replaced by U+FFFD; the server refuses invalid code points."""
-    return "".join(
-        "\ufffd" if "\ud800" <= char <= "\udfff" else char for char in text
-    )
+    """The text with unpaired surrogates and Unicode noncharacters replaced by U+FFFD; the server refuses them."""
+    return "".join("\ufffd" if _is_invalid(char) else char for char in text)
 
 
 def _data(payload: Any) -> dict:

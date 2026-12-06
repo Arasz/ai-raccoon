@@ -86,3 +86,8 @@ class AddSessionTextTests(unittest.TestCase):
         sent = client.calls[0]["arguments"]["content"]
         sent.encode("utf-8")
         self.assertEqual(sent, "ok � broken � end")
+
+    def test_noncharacters_are_replaced_before_sending(self):
+        client = CannedClient([_text({"data": {"stored": True}})])
+        client.add_session("p", "s", "a￾b￿c﷐d\U0001fffee")
+        self.assertEqual(client.calls[0]["arguments"]["content"], "a�b�c�d�e")
