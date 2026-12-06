@@ -9,6 +9,7 @@ Task-oriented recipes: the reader has a goal (configure server, switch embedding
 - [Configure embedding engines](configure-embedding-engines.md): switch between the bundled local ONNX model (`granite-embedding-small-english-r2`) and remote OpenAI-compatible backends (Ollama, LM Studio, OpenAI) with `racmem model`.
 - [Configure Rider AI completion with a local Qwen3.5-9B](configure-rider-local-autocompletion.md) — point a Rider AI-completion plugin at a local Qwen3.5-9B endpoint and paste a system prompt that matches the repo's C# conventions.
 - [Monitor and export server telemetry](monitor-and-export-telemetry.md) — live process discovery, `dotnet-counters`/`dotnet-trace` integration, and OTLP metrics/traces export.
+- [Move from ai-raccoon to racmem](move-from-ai-raccoon-to-racmem.md) — install `racmem`, change the `command` in `.mcp.json`, restart the agent and uninstall the old tool; your bank, token and settings carry over.
 - [Read back the bank's error log](read-error-logs.md) — what failed, with the stack and the settings in force, joined to the metrics of the failing call on one trace id; the two `logs` verbs and what is redacted.
 - [Read back performance metrics](read-performance-metrics.md) — ask the running server how it is performing with `get_engine_statistics`, no OTLP collector required.
 - [Record project decisions](record-project-decisions.md) — register a task, record and link decisions, read them back with export and preview, and what access modes, limits and a rollback mean for them.

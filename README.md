@@ -1,4 +1,4 @@
-# AiRaccoon
+# racmem
 
 [![build](https://github.com/Arasz/racmem/actions/workflows/build.yml/badge.svg)](https://github.com/Arasz/racmem/actions/workflows/build.yml)
 [![publish](https://github.com/Arasz/racmem/actions/workflows/publish.yml/badge.svg)](https://github.com/Arasz/racmem/actions/workflows/publish.yml)
@@ -19,6 +19,25 @@ flowchart LR
 Documents outside repositories can use the built-in `shared` ID for ingestion and watches;
 every project's default search includes them. See [shared document setup](docs/reference/agent-memory-server.md#documents-shared-across-projects).
 
+## How it compares
+
+Facts read from each project's README on 2026-12-06; "not stated" means the README does not say. The racmem column comes from this README and its docs.
+
+| | racmem | mem0[^mem0] | basic-memory[^basic] | claude-mem[^cmem] |
+|---|---|---|---|---|
+| Runs locally without a cloud account | Yes; cloud sync is optional | Library and self-hosted server, listed beside a cloud platform | Yes; local install keeps data on your disk, cloud is optional | Yes; memory lives in `~/.claude-mem`, cloud sync is opt-in; the installer's sign-in can be skipped |
+| Storage | SQLite (`memory.db`, FTS5 and vec0) | Not stated | Markdown files; SQLite (default) or Postgres | SQLite and a Chroma vector database |
+| Code index | Yes, a searchable index of the project's own code | Not stated | Not stated | Code navigation tools (`smart_search`, `smart_outline`, `smart_unfold`); an index is not stated |
+| Per-project scope | Yes, notes partitioned by project id | Not stated (memory levels are user, session and agent) | Yes, named projects | Search filters by project |
+| Hybrid search | Yes, keyword and vector search fused with Reciprocal Rank Fusion | Yes, semantic, BM25 keyword and entity matching | Semantic search, with vector and hybrid results | Chroma vector search on top of SQLite keyword search |
+| MCP | Yes | Not stated | Yes | Yes |
+| Language | C# (.NET 11) | Python | Python 3.12+ | TypeScript |
+| License | MIT | Apache-2.0 | AGPL-3.0 | Apache-2.0 |
+
+[^mem0]: [github.com/mem0ai/mem0](https://github.com/mem0ai/mem0), README, read 2026-12-06.
+[^basic]: [github.com/basicmachines-co/basic-memory](https://github.com/basicmachines-co/basic-memory), README, read 2026-12-06.
+[^cmem]: [github.com/thedotmack/claude-mem](https://github.com/thedotmack/claude-mem), README, read 2026-12-06.
+
 ## Quick Start
 
 Install the global tool:
@@ -33,7 +52,7 @@ Activate the bundled embedding engine. A fresh bank has no memory engine until y
 racmem model embedding set local
 ```
 
-Add AiRaccoon to your agent's `.mcp.json`:
+Add racmem to your agent's `.mcp.json`:
 
 ```json
 {
@@ -43,10 +62,11 @@ Add AiRaccoon to your agent's `.mcp.json`:
 }
 ```
 
-The full walkthrough, including indexing your code, is [Get started with AiRaccoon](docs/tutorials/get-started-with-ai-raccoon.md).
+The full walkthrough, including indexing your code, is [Get started with racmem](docs/tutorials/get-started-with-ai-raccoon.md).
 
 ## What's new
 
+- The tool is now `racmem`: install it with `dotnet tool install -g racmem`, and your bank, token and settings carry over (4.0.0). [Move guide](docs/how-to/move-from-ai-raccoon-to-racmem.md)
 - The bank keeps its error log: warnings and errors persist with the stack and the settings in force, and join the metrics of the failing call on one trace id. Read it with `racmem logs dump`, shed it with `logs prune` (2.11.0). [Release notes](docs/changelog/2.11.0-error-log-sink-and-correlation.md)
 - `get_entry` reports `corpus`, and workspace consolidation, `share_memory` and re-ingest keep each row's declared kind (2.9.0). [Release notes](docs/changelog/2.9.0-declared-kind-survives-copies.md)
 - `racmem decisions import-semantica` previews, then imports, a Semantica export into the decision graph (2.6.0). [Release notes](docs/changelog/2.6.0-semantica-import.md)
@@ -66,7 +86,7 @@ Older releases: [What's new history](docs/reference/whats-new-history.md). A rel
 
 ## Breaking changes
 
-Upgrading from an older version? Check [Breaking changes](docs/reference/breaking-changes.md) for what to do past each version. The latest one is 3.0.0.
+Upgrading from an older version? Check [Breaking changes](docs/reference/breaking-changes.md) for what to do past each version. The latest one is 4.0.0: the package and the command are now `racmem`, so install it, change the `command` in your `.mcp.json`, and uninstall `ai-raccoon`. [Move from ai-raccoon to racmem](docs/how-to/move-from-ai-raccoon-to-racmem.md)
 
 ## Performance
 
@@ -94,7 +114,7 @@ racmem serve --restart
 The first start after switching compiles the model for the Neural Engine, about 40 s, while WebGPU keeps serving. The compiled cache takes about 808 MiB in the data root, and later starts load in about a second. Newer chips (M5, M6) have
 faster Neural Engines, so we expect the same advice to hold there, but we have not measured them.
 
-Running AiRaccoon on a different Apple silicon chip? Please run the benchmark and share the result. You need the tool installed, a full clone of this repo (the script reads its corpus from git history), Python 3 with `httpx`, and AC power.
+Running racmem on a different Apple silicon chip? Please run the benchmark and share the result. You need the tool installed, a full clone of this repo (the script reads its corpus from git history), Python 3 with `httpx`, and AC power.
 From the clone:
 
 ```bash
