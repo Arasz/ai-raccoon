@@ -93,9 +93,11 @@ All four return 404 on `api.nuget.org/v3-flatcontainer/<id>/index.json` and `reg
 
 **Evidence:** curl status codes and `gh search repos "<n> in:name"`, 2026-12-06.
 
-### F12 — Whether ai-raccoon already received a popularity transfer from arasz.ai-raccoon [UNVERIFIED]
+### F12 — ai-raccoon received no popularity transfer from arasz.ai-raccoon [READ]
 
-If it did, F6's chain rule blocks `ai-raccoon` from transferring onward; the fix is a consolidation request naming both legacy ids. Not checked: no public API shows transfers.
+In August 2026 nuget.org support only freed the `ai-raccoon` id; no popularity transfer was requested. So F6's chain rule does not block `ai-raccoon`: both `ai-raccoon` and `arasz.ai-raccoon` can transfer to `racmem`, as one consolidation request or two separate ones.
+
+**Evidence:** owner statement in this session, 2026-12-06 ("we didnt ask for any transfer, just the name transfer"); consistent with the 1.0.7 deprecation message "Target package id was freed (unblocked) by nuget support" (F5).
 
 ### F13 — Code-side rename cost [UNVERIFIED]
 
@@ -119,7 +121,7 @@ The package README must contain `mcp-name: <server name>`, which may sit in an H
 
 ## Still open
 
-- Did nuget.org apply a popularity transfer to `ai-raccoon` in August 2026? Ask account@nuget.org before planning (F12).
+- Closed: no popularity transfer was made in August 2026 (F12, owner).
 - How much of the 29k is CI? NuGet stats per version (nuget.org "Statistics" page) would bound it.
 - Rename blast radius in code, data paths and user config (F13): run a repo-wide sweep and decide what keeps the old name (env vars, data dir) for compatibility.
 - Is the registry namespace rule for `server.json` really reverse-DNS only? Read the registry's publishing docs before the first `mcp-publisher publish`.
