@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.Globalization;
+using AiRaccoon.Core.Projects;
 using AiRaccoon.Infrastructure.Logging;
 using AiRaccoon.Infrastructure.Observability;
 using AiRaccoon.Infrastructure.Sqlite;
@@ -233,7 +234,8 @@ public sealed partial class LogCommands(
         if (request.ProjectId is { } requestedProjectId)
         {
             var aliasMap = await ProjectIdAliases.LoadAsync(connection, cancellationToken);
-            request = request with { ProjectId = string.IsNullOrWhiteSpace(requestedProjectId) ? requestedProjectId : aliasMap.Fold(requestedProjectId) };
+            var projectId = string.IsNullOrWhiteSpace(requestedProjectId) ? requestedProjectId : aliasMap.Fold(requestedProjectId);
+            request = request with { ProjectId = projectId, StoredSpellings = SpellingsOf(aliasMap, projectId) };
         }
 
         var (entrySql, entryParameters) = BuildDumpQuery(request);
@@ -411,10 +413,10 @@ public sealed partial class LogCommands(
             filters.Add("""
                 EXISTS (
                     SELECT 1 FROM json_each(project_id) AS project_member
-                    WHERE project_member.type = 'text' AND project_member.value = @projectId
+                    WHERE project_member.type = 'text' AND project_member.value IN @projectIds
                 )
                 """);
-            parameters.Add("projectId", projectId);
+            parameters.Add("projectIds", request.StoredSpellings.Count == 0 ? [projectId] : request.StoredSpellings);
         }
 
         if (request.TraceId is { } traceId)
@@ -426,6 +428,13 @@ public sealed partial class LogCommands(
         var where = filters.Count == 0 ? "" : $"WHERE {string.Join("\n  AND ", filters)}";
         return new DumpStatement(string.Format(CultureInfo.InvariantCulture, SelectEntriesSql, where), parameters);
     }
+
+    /// <summary>The canonical id and its aliases: a row keeps the id that was canonical when it was written.</summary>
+    private static IReadOnlyList<string> SpellingsOf(ProjectIdAliasMap map, string projectId) =>
+    [
+        projectId,
+        .. map.Aliases.Where(entry => map.Fold(entry.Alias) == projectId).Select(entry => entry.Alias)
+    ];
 
     private static async Task WriteIndentedFieldAsync(string name, string text, StandardStreams streams)
     {
@@ -601,7 +610,11 @@ public sealed partial class LogCommands(
         string? Level,
         string? ProjectId,
         string? TraceId,
-        int Limit);
+        int Limit)
+    {
+        /// <summary>Every id a stored row may carry for <see cref="ProjectId" />.</summary>
+        public IReadOnlyList<string> StoredSpellings { get; init; } = [];
+    }
 
     private sealed record LogRow
     {

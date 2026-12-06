@@ -50,7 +50,7 @@ bank.
 Entries queue in a capped buffer (default **2,048**, ceiling **16,384**, key
 `logs.buffer-capacity.global`) and `LogFlusher` drains it every 30 s (`logs.flush-interval-seconds.global`),
 at most 2,000 rows and 8 seconds per pass. The writer never drains while the store is unavailable,
-and never re-queues a failed batch. What it loses is counted, never silent: `logs.dropped` and
+and never re-queues a failed batch. What it loses is counted: `logs.dropped` (best-effort, a full measurement buffer can refuse it) and
 `metrics.abandoned` in the measurement buffer, plus one line on stderr.
 
 ## `logs dump`
@@ -73,7 +73,7 @@ ai-raccoon logs dump --project-id acme --until 2026-12-05T12:00:00Z
 | `--since` | A span back from now (`30m`, `24h`, `7d`) or an instant (`2026-12-05T12:00:00Z`, `2026-12-05`) | no lower bound |
 | `--until` | The same two forms | no upper bound |
 | `--level` | `Warning`, `Error` or `Critical` | every level stored (Warning and above) |
-| `--project-id` | The project id the bank stores the call under. The filter folds GUID spellings and bank aliases, then matches one exact member of a new multi-project call. Lines logged outside a tool call have none | every project |
+| `--project-id` | The project id the bank stores the call under. The filter folds GUID spellings and bank aliases, then matches any member that is the canonical id or one of its aliases, so rows written before an alias existed are found too. Lines logged outside a tool call have none | every project |
 | `--trace-id` | 32 lowercase hex characters | every trace |
 | `--limit` | 1 to 10,000 | 100 |
 

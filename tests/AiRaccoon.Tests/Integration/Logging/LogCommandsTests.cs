@@ -711,6 +711,27 @@ public sealed class LogCommandsTests : IDisposable
             "SELECT winner FROM project_id_aliases WHERE alias = 'log-alias'", cancellationToken: ct))).ShouldBe("log-winner");
     }
 
+    [RetryTheory]
+    [InlineData("old-name")]
+    [InlineData("new-name")]
+    public async Task Dump_ProjectIdFilter_FindsRowsStoredUnderAnAliasBeforeItExisted(string asked)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedV25BankAsync(ct);
+        await InsertFilterMembersAsync(ct, FixedNow, "Error", ["old-name"], TraceId, "before-the-alias-row");
+        await using (var connection = await _factory.OpenBankAsync(ct))
+        {
+            await ProjectIdAliases.PersistAppliedAsync(connection,
+                new ProjectIdAliasMap([new ProjectIdAliasEntry("old-name", "new-name")], [], []),
+                FixedNow.ToUnixTimeSeconds(), ct);
+        }
+
+        var (exit, output, error) = await Run("logs", "dump", "--project-id", asked);
+
+        exit.ShouldBe(ErrorCode.Ok.Success, error);
+        output.ShouldContain("before-the-alias-row");
+    }
+
     [RetryFact]
     public async Task Dump_ProjectIdFilter_ReadsEntriesWrittenByToolTelemetry()
     {
