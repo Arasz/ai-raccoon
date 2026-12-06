@@ -70,7 +70,15 @@ A job after the NuGet push downloads a pinned `mcp-publisher` release, verifies 
 waits a bounded time for nuget.org to serve the new version, then runs `login github-oidc` and
 `publish`. Only that job gets `id-token: write`.
 
-### 6. Ships as 4.0.0
+### 6. `serve --restart` refuses to stop a newer server
+
+Measured (F18): an older binary's `serve --restart` checks only the server name, stops a newer
+server, then fails to open the newer bank, so nothing serves. From 4.0.0, `serve --restart` reads the
+running server's version from `/observability` and refuses, with a non-zero exit and a message, when
+that version is newer than its own. The frozen `ai-raccoon` 4.0.0 carries this guard, so it cannot
+take down a later `racmem` server.
+
+### 7. Ships as 4.0.0
 
 The package id and the command change break install instructions and `.mcp.json` entries.
 
@@ -90,8 +98,9 @@ The package id and the command change break install instructions and `.mcp.json`
 
 - Existing users must install `racmem` and change the `command` in `.mcp.json`; a how-to describes
   the move. Their bank, token and settings carry over unchanged.
-- The frozen `ai-raccoon` 4.0.0 can meet a bank changed by a later `racmem`. What it does then is
-  measured before 4.0.0 ships, and the move notice tells users to uninstall the old tool.
+- The frozen `ai-raccoon` 4.0.0 refuses a bank that a later `racmem` upgraded (the forward-version
+  guard of ADR-0019, measured in F18), and with §6 it cannot stop a newer server. The move notice
+  still tells users to uninstall the old tool.
 - `racmem` starts with no NuGet download history until nuget.org applies the consolidation.
 - Historical records (ADRs, changelogs, work notes) keep the old name.
 - Framework-managed copies under `.ai-badger/` keep the old name until a framework follow-up.

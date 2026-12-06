@@ -125,6 +125,12 @@ The GitHub OIDC handler grants `io.github.%s/*` from the raw `repository_owner` 
 
 **Evidence:** modelcontextprotocol/registry at `73003361b3a36d960020df645fd29076bb9e2ba4`: `internal/api/handlers/v0/auth/github_oidc.go:431`, `internal/auth/jwt.go:165-170`; `GET /v0/servers?search=io.github.`, 2026-12-06.
 
+### F18 — An older binary refuses a newer bank, but its `serve --restart` stops a newer server [MEASURED]
+
+ai-raccoon 2.10.4 (schema v24) against a bank made by 3.0.1 (v25): `serve` exits with "bank schema v25 is newer than this binary supports (v24)"; `doctor` reports the mismatch; the bank's SHA1 and `integrity_check` are unchanged. Gate: `src/AiRaccoon.Infrastructure/Sqlite/MemorySchema.cs:822-832` (ADR-0019). But 2.10.4 `serve --restart --port 7799` against a running 3.0.1 server stopped it (`ServerRestart.cs:85` matches only `ServerInfo.ServerName`; the version is logged, not compared), then failed at the bank gate: nothing served afterwards.
+
+**Evidence:** scratch data root under the session scratchpad, `--port 7799`, `--idle-timeout 0`, old tool from nuget.org 2.10.4, new tool 3.0.1; commands and logs in the S8 lane report, 2026-12-06, macOS arm64. Bank had no user data.
+
 ## Still open
 
 - Closed: no popularity transfer was made in August 2026 (F12, owner).
