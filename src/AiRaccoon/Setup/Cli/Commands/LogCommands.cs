@@ -17,7 +17,7 @@ public sealed partial class LogCommands(
     ISqliteConnectionFactory bankConnectionFactory,
     IEncryptionKeyResolver keyResolver,
     LogRetentionService retention,
-    SecretValuesReader secretValuesReader,
+    ISecretValuesReader secretValuesReader,
     ILogger<LogCommands> logger)
 {
     /// <summary>The stored version the log tables arrive at; below it, `dump` names the remedy.</summary>

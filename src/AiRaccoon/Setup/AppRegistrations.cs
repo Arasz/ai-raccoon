@@ -268,7 +268,7 @@ internal static partial class AppRegistrations
         {
             services.AddSingleton<ILogBuffer>(_ => new LogBuffer(LogConfigKeys.DefaultBufferCapacity));
             services.AddSingleton<LogLevelFloor>();
-            services.AddSingleton<SecretValuesReader>();
+            services.AddSingleton<ISecretValuesReader, SecretValuesReader>();
             services.AddRequiredSingleton<ILogStore, SqliteLogStore>();
             services.AddHostedService<LogFlusher>();
         }

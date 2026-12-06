@@ -38,8 +38,8 @@ public sealed class SqliteLogStoreTests : IDisposable
     public void Dispose() => TestData.DeleteTempRoot(_dataRoot);
 
     private SqliteLogStore NewStore() =>
-        new(_factory, new AssemblyBuildStamp(typeof(SqliteLogStore).Assembly), new FakeTimeProvider(FixedNow),
-            new SecretValuesReader());
+        new(_factory, new AssemblyBuildStamp(typeof(SqliteLogStore).Assembly), new SecretValuesReader(),
+            new FakeTimeProvider(FixedNow));
 
     private async Task SetSettingAsync(string key, string value, CancellationToken cancellationToken)
     {

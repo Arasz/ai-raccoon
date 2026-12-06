@@ -17,8 +17,8 @@ namespace AiRaccoon.Infrastructure.Logging;
 public sealed class SqliteLogStore(
     ISqliteConnectionFactory factory,
     IBuildStamp buildStamp,
-    TimeProvider timeProvider,
-    SecretValuesReader secretValuesReader) : ILogStore
+    ISecretValuesReader secretValuesReader,
+    TimeProvider timeProvider) : ILogStore
 {
     /// <summary>Rows per multi-row INSERT; 12 bound parameters per row keeps a statement far below SQLITE_MAX_VARIABLE_NUMBER.</summary>
     internal const int RowsPerChunk = 500;
