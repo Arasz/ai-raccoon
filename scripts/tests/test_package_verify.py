@@ -218,3 +218,46 @@ def test_verify_no_bundled_weights_fails_when_the_shim_still_carries_a_copy(tmp_
     _write_zip(nupkg, [("Models/x/model.bin", b"data")])
     assert package_verify.verify_no_bundled_weights(nupkg) == 1
     assert "unexpectedly present" in capsys.readouterr().err
+
+
+# --- package id is a parameter ----------------------------------------------
+
+
+def test_verify_nupkg_success_message_names_the_given_package_id(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(package_verify, "REQUIRED_ENTRIES", ("Models/x/model.bin",))
+    monkeypatch.setattr(package_verify, "_BUNDLED_PINS", (("Models/x/model.bin", hashlib.sha256(b"data").hexdigest()),))
+    nupkg = tmp_path / "racmem.osx-arm64.1.0.10.nupkg"
+    _write_zip(nupkg, [("tools/net11.0/osx-arm64/Models/x/model.bin", b"data")])
+    assert package_verify.verify_nupkg(nupkg, "1.0.10", "racmem") == 0
+    assert "OK: racmem.1.0.10.nupkg ships" in capsys.readouterr().out
+
+
+def _fake_pack(monkeypatch, tmp_path, package_id, rid="osx-arm64"):
+    """Stub dotnet pack: record argv, drop the nupkgs a real pack would write."""
+    calls = []
+
+    def run(argv, check):
+        calls.append(argv)
+        out = tmp_path / "out"
+        out.mkdir(exist_ok=True)
+        (out / ("%s.%s.9.9.9.nupkg" % (package_id, rid))).write_bytes(b"rid")
+        (out / ("%s.9.9.9.nupkg" % package_id)).write_bytes(b"shell")
+
+    monkeypatch.setattr(package_verify.subprocess, "run", run)
+    monkeypatch.setattr(package_verify, "read_version", lambda csproj: "9.9.9")
+    monkeypatch.setattr(package_verify, "verify_nupkg", lambda nupkg, version, package_id: 0)
+    monkeypatch.setattr(package_verify, "verify_no_bundled_weights", lambda nupkg: 0)
+    return calls
+
+
+@pytest.mark.parametrize("package_id", ["racmem", "ai-raccoon"])
+def test_pack_and_verify_packs_and_finds_nupkgs_under_the_given_id(tmp_path, monkeypatch, package_id):
+    calls = _fake_pack(monkeypatch, tmp_path, package_id)
+    assert package_verify.pack_and_verify("x.csproj", "osx-arm64", tmp_path / "out", package_id) == 0
+    assert "-p:PackageId=%s" % package_id in calls[0]
+    assert "-p:ToolCommandName=%s" % package_id in calls[0]
+
+
+def test_pack_and_verify_fails_when_the_other_ids_nupkg_was_produced(tmp_path, monkeypatch):
+    _fake_pack(monkeypatch, tmp_path, "ai-raccoon")
+    assert package_verify.pack_and_verify("x.csproj", "osx-arm64", tmp_path / "out", "racmem") == 1
