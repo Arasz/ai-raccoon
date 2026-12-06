@@ -90,4 +90,16 @@ public sealed class WordPieceEmbeddingTokenizerTests
         tokenizer.CountTokens(atLimit).ShouldBe(OnnxEmbeddingGenerator.MaxContentTokens);
         tokenizer.EncodeToIds(atLimit, addSpecialTokens: true).Count.ShouldBe(OnnxEmbeddingGenerator.MaxContentTokens + 2);
     }
+
+    [RetryTheory]
+    [InlineData("a\uFFFEb")]
+    [InlineData("a\uD83Db")]
+    public void InvalidCharacters_AreReadAsTheReplacementCharacter(string text)
+    {
+        var tokenizer = WordPieceEmbeddingTokenizer.Create(BundledModel.ResolveVocabPath());
+
+        tokenizer.EncodeToIds(text, true).ShouldBe(tokenizer.EncodeToIds("a\uFFFDb", true));
+        tokenizer.CountTokens(text).ShouldBe(tokenizer.CountTokens("a\uFFFDb"));
+        new LocalTokenizer().CountTokens(text).ShouldBe(tokenizer.CountTokens("a\uFFFDb"));
+    }
 }

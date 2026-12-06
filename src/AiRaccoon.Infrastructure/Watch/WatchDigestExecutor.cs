@@ -134,19 +134,18 @@ public sealed class WatchDigestExecutor(
         await watchStore.GetFileHashAsync(await FoldAsync(projectId, cancellationToken), IngestPath.Normalize(filePath),
             cancellationToken) == SetAsideHash;
 
-    public async Task SetAsideAsync(string projectId, string watchPath, string filePath,
-        CancellationToken cancellationToken = default)
+    public async Task<bool> SetAsideAsync(string projectId, string filePath, CancellationToken cancellationToken = default)
     {
         projectId = await FoldAsync(projectId, cancellationToken);
         var normalized = IngestPath.Normalize(filePath);
         if (!File.Exists(normalized))
         {
-            return;
+            return false;
         }
 
-        await DeleteIfFingerprintedAsync(projectId, IngestPath.Normalize(watchPath), normalized, cancellationToken);
         await watchStore.UpsertFileHashAsync(projectId, normalized, SetAsideHash, Now(), cancellationToken);
         await watchStore.SetFileSizeAsync(projectId, normalized, new FileInfo(normalized).Length, cancellationToken);
+        return true;
     }
 
     private async Task<string> FoldAsync(string projectId, CancellationToken cancellationToken) =>

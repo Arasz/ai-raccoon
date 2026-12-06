@@ -34,5 +34,5 @@ public sealed class LocalTokenizer : ILocalTokenizer
     /// <summary>Testability seam: whether the underlying BertTokenizer has been built yet.</summary>
     internal bool IsTokenizerBuilt => _tokenizer.IsValueCreated;
 
-    public int CountTokens(string text) => _tokenizer.Value.CountTokens(text);
+    public int CountTokens(string text) => _tokenizer.Value.CountTokens(TokenizerText.ReplaceInvalidCharacters(text));
 }

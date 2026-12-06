@@ -17,9 +17,10 @@ file failed more than 80 times in three minutes, the watch showed `healthy`, and
 
 ## Decision
 
-1. **The bundled tokenizer reads U+FFFE as U+FFFD** before it normalizes the text.
+1. **Every tokenizer that normalizes text reads U+FFFE and a lone surrogate as U+FFFD** first (tokenizer.json,
+   WordPiece and the local token counter).
 2. **The pipeline counts failures per file.** A file is set aside at its third failure or later, when another file
-   of the same watch was digested successfully since its first failure: its chunks are removed, its watch stamp
+   of the same watch was digested successfully since its first failure: its chunks stay as last indexed, its watch stamp
    becomes `skip:failed`, and the watch status lists it as skipped with the reason `failed`. A successful digest of
    the file clears its count.
 3. **A file stamped `skip:failed` is set aside again at its first failure**, so it stays listed after a restart.
@@ -32,4 +33,5 @@ file failed more than 80 times in three minutes, the watch showed `healthy`, and
   consecutive failures stop the watch. Nothing queues the file again by itself, so this cannot loop.
 - A file that cannot be read (permissions, a long lock) while others succeed is set aside too. A restart or a change
   retries it.
+- The chunks stay because a wrong set-aside must not lose data; they can be older than the file on disk.
 - The counts live in memory.

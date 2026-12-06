@@ -63,16 +63,13 @@ public sealed partial class WatchPipeline(
     TimeProvider timeProvider,
     ILogger<WatchPipeline> logger) : IWatchPipeline
 {
-    private const int MaxFileFailures = 3;
-
     private readonly Channel<WatchEvent> _events = Channel.CreateUnbounded<WatchEvent>();
-    private readonly Dictionary<WatchKey, FileFailures> _fileFailures = new();
+    private readonly WatchFileFailures _fileFailures = new();
     private readonly Lock _gate = new();
     private readonly Dictionary<WatchKey, WatchEvent> _pending = new();
     private readonly Dictionary<WatchKey, WatchRuntimeState> _runtime = new();
     private readonly Dictionary<WatchKey, SortedDictionary<string, SkipReason>> _skipped = new();
     private readonly Dictionary<string, List<string>> _watchPathsByProject = new(StringComparer.Ordinal);
-    private readonly Dictionary<WatchKey, long> _successes = new();
     public static TimeSpan TickInterval { get; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
@@ -129,14 +126,6 @@ public sealed partial class WatchPipeline(
         {
             _runtime.Remove(new WatchKey(projectId, normalized));
             _skipped.Remove(new WatchKey(projectId, normalized));
-            _successes.Remove(new WatchKey(projectId, normalized));
-            foreach (var key in _fileFailures.Keys
-                         .Where(k => k.ProjectId == projectId && IngestPath.IsWithinScope(k.Path, normalized))
-                         .ToArray())
-            {
-                _fileFailures.Remove(key);
-            }
-
             if (_watchPathsByProject.TryGetValue(projectId, out var watches))
             {
                 watches.Remove(normalized);
@@ -151,6 +140,7 @@ public sealed partial class WatchPipeline(
         }
 
         retryPolicy.Forget(projectId, normalized);
+        _fileFailures.ForgetWatch(new WatchKey(projectId, normalized));
         scanGuard.Cancel(projectId, normalized);
         Unregistered?.Invoke(projectId, normalized);
     }
@@ -315,11 +305,10 @@ public sealed partial class WatchPipeline(
         {
             var skip = await executor.DigestAsync(evt.ProjectId, job.WatchPath, evt.Path, evt.Kind, evt.OldPath,
                 cancellationToken);
-            lock (_gate)
+            _fileFailures.RecordSuccess(new WatchKey(evt.ProjectId, job.WatchPath), new WatchKey(evt.ProjectId, evt.Path));
+            if (evt.OldPath is not null)
             {
-                _fileFailures.Remove(new WatchKey(evt.ProjectId, evt.Path));
-                var watch = new WatchKey(evt.ProjectId, job.WatchPath);
-                _successes[watch] = _successes.GetValueOrDefault(watch) + 1;
+                _fileFailures.Forget(new WatchKey(evt.ProjectId, evt.OldPath));
             }
 
             Settle(job, skip);
@@ -385,26 +374,20 @@ public sealed partial class WatchPipeline(
     private async Task<bool> TrySetAsideAsync(WatchJob job, CancellationToken cancellationToken)
     {
         var evt = job.Event;
-        var key = new WatchKey(evt.ProjectId, evt.Path);
-        bool blamed;
-        lock (_gate)
-        {
-            var successes = _successes.GetValueOrDefault(new WatchKey(evt.ProjectId, job.WatchPath));
-            var failures = _fileFailures.TryGetValue(key, out var previous)
-                ? previous with { Count = previous.Count + 1 }
-                : new FileFailures(1, successes);
-            _fileFailures[key] = failures;
-            blamed = failures.Count >= MaxFileFailures && successes > failures.SuccessesAtFirst;
-        }
+        var atFault = _fileFailures.RecordFailure(new WatchKey(evt.ProjectId, job.WatchPath),
+            new WatchKey(evt.ProjectId, evt.Path));
 
         try
         {
-            if (!blamed && !await executor.WasSetAsideAsync(evt.ProjectId, evt.Path, cancellationToken))
+            if (!atFault && !await executor.WasSetAsideAsync(evt.ProjectId, evt.Path, cancellationToken))
             {
                 return false;
             }
 
-            await executor.SetAsideAsync(evt.ProjectId, job.WatchPath, evt.Path, cancellationToken);
+            if (!await executor.SetAsideAsync(evt.ProjectId, evt.Path, cancellationToken))
+            {
+                return false;
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -498,8 +481,6 @@ public sealed partial class WatchPipeline(
 
         return result;
     }
-
-    private readonly record struct FileFailures(int Count, long SuccessesAtFirst);
 
     private static partial class Log
     {

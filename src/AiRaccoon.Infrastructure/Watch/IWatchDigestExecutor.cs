@@ -11,6 +11,9 @@ public interface IWatchDigestExecutor
     /// <summary>Whether the file's stamp says an earlier digest set it aside.</summary>
     Task<bool> WasSetAsideAsync(string projectId, string filePath, CancellationToken cancellationToken = default);
 
-    /// <summary>Drops a file's chunks and stamps it skipped, so a scan queues it again only after a change.</summary>
-    Task SetAsideAsync(string projectId, string watchPath, string filePath, CancellationToken cancellationToken = default);
+    /// <summary>
+    ///     Stamps the file skipped, so a scan queues it again only after a change; its chunks stay.
+    ///     False when the file is gone.
+    /// </summary>
+    Task<bool> SetAsideAsync(string projectId, string filePath, CancellationToken cancellationToken = default);
 }

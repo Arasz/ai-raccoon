@@ -34,39 +34,11 @@ public sealed partial class TokenizerJsonEmbeddingTokenizer : IEmbeddingTokenize
     /// <summary>Content tokens only — never the post-processor's prepend/append specials.</summary>
     public int CountTokens(string text) => EncodeToIds(text, false).Count;
 
-    /// <summary>
-    ///     Replaces each unpaired surrogate and U+FFFE with U+FFFD: <c>string.Normalize</c> throws on
-    ///     both (ADR-0154, ADR-0160).
-    /// </summary>
-    internal static string ReplaceInvalidCharacters(string text)
-    {
-        var span = text.AsSpan();
-        if (span.IndexOfAnyInRange('\uD800', '\uDFFF') < 0 && !span.Contains('\uFFFE'))
-        {
-            return text;
-        }
-
-        var chars = text.ToCharArray();
-        for (var i = 0; i < chars.Length; i++)
-        {
-            if (char.IsHighSurrogate(chars[i]) && i + 1 < chars.Length && char.IsLowSurrogate(chars[i + 1]))
-            {
-                i++;
-            }
-            else if (char.IsSurrogate(chars[i]) || chars[i] == '\uFFFE')
-            {
-                chars[i] = '\uFFFD';
-            }
-        }
-
-        return new string(chars);
-    }
-
     public IReadOnlyList<int> EncodeToIds(string text, bool addSpecialTokens)
     {
         ArgumentNullException.ThrowIfNull(text);
         var contentIds = new List<int>();
-        foreach (var span in _addedTokens.Split(ReplaceInvalidCharacters(text)))
+        foreach (var span in _addedTokens.Split(TokenizerText.ReplaceInvalidCharacters(text)))
         {
             if (span.Id is { } id)
             {

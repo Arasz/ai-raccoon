@@ -47,10 +47,10 @@ public class TokenizerJsonEmbeddingTokenizerTests
     [Fact]
     public void ReplaceInvalidCharacters_KeepsPairs_AndReplacesOnlyUnpairedHalves()
     {
-        TokenizerJsonEmbeddingTokenizer.ReplaceInvalidCharacters("a😀b").ShouldBe("a😀b");
-        TokenizerJsonEmbeddingTokenizer.ReplaceInvalidCharacters("\uDE00\uD83D").ShouldBe("��");
-        TokenizerJsonEmbeddingTokenizer.ReplaceInvalidCharacters("a\uD83D").ShouldBe("a�");
-        TokenizerJsonEmbeddingTokenizer.ReplaceInvalidCharacters("plain").ShouldBe("plain");
+        TokenizerText.ReplaceInvalidCharacters("a😀b").ShouldBe("a😀b");
+        TokenizerText.ReplaceInvalidCharacters("\uDE00\uD83D").ShouldBe("��");
+        TokenizerText.ReplaceInvalidCharacters("a\uD83D").ShouldBe("a�");
+        TokenizerText.ReplaceInvalidCharacters("plain").ShouldBe("plain");
     }
 
     /// <summary>ADR-0160: <c>string.Normalize</c> rejects U+FFFE too.</summary>
