@@ -8,6 +8,8 @@
 An MCP server that gives AI agents persistent, project-scoped memory and a searchable index of the project's own code. It runs locally on .NET 11 and SQLite, with hybrid keyword and semantic search, workspace sandboxes, a shared
 cross-project tier, and optional cloud sync.
 
+![Terminal demo: save two facts, then find the right one by meaning](https://raw.githubusercontent.com/Arasz/racmem/main/docs/demo/demo.gif)
+
 ```mermaid
 flowchart LR
     Agent["MCP client<br/>Claude Code / Hermes / IDE"] <-->|JSON-RPC over stdio| Proxy["racmem<br/>(proxy)"]
