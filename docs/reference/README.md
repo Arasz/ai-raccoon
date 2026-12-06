@@ -11,6 +11,9 @@ packaging metadata. Filenames are bare nouns.
 - [`ai-raccoon-ignore-template.ignore`](ai-raccoon-ignore-template.ignore): a commented
   starter `ai-raccoon.ignore` covering common noise families; copy it to a watched root
   and delete what doesn't apply.
+- [`benchmark.md`](benchmark.md): the public LongMemEval-S retrieval benchmark, what it
+  measures, the exact command to rerun it, and why its numbers are not comparable with
+  other systems' scores by default.
 - [`breaking-changes.md`](breaking-changes.md): what to do when you upgrade past each
   version, moved here from the README.
 - [`cli-reference.md`](cli-reference.md): the complete `ai-raccoon` verb tree and the

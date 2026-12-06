@@ -105,6 +105,8 @@ python3 -m venv .venv && .venv/bin/pip install httpx
 It asks for your password once, for `powermetrics` (add `--no-power` to skip it), and takes 10-15 minutes. Then [open an issue](https://github.com/Arasz/ai-raccoon/issues/new?title=Device%20benchmark%3A%20%3Cyour%20chip%3E) and paste the
 `result.md` from the results folder it prints at the end. Full findings: [device benchmark report](docs/work/2026-09-26-device-benchmark-m4.md) and [performance report](docs/work/2026-09-25-performance-cpu-memory-gpu.md).
 
+Retrieval quality on a public dataset is a re-runnable script too: see the [LongMemEval benchmark](docs/reference/benchmark.md).
+
 ## What it does
 
 | Feature               | What you get                                                                                                                                                                                                                                                                                 | Docs                                                                                                                                                        |
