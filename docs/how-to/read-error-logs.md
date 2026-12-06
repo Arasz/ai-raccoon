@@ -73,9 +73,11 @@ ai-raccoon logs dump --project-id acme --until 2026-12-05T12:00:00Z
 | `--since` | A span back from now (`30m`, `24h`, `7d`) or an instant (`2026-12-05T12:00:00Z`, `2026-12-05`) | no lower bound |
 | `--until` | The same two forms | no upper bound |
 | `--level` | `Warning`, `Error` or `Critical` | every level stored (Warning and above) |
-| `--project-id` | The project id the bank stores the call under (an alias is recorded as its canonical id). A call that names several projects stores their ids comma-joined, and the filter matches any one of them. Lines logged outside a tool call have none | every project |
+| `--project-id` | The project id the bank stores the call under. The filter folds GUID spellings and bank aliases, then matches one exact member of a new multi-project call. Lines logged outside a tool call have none | every project |
 | `--trace-id` | 32 lowercase hex characters | every trace |
 | `--limit` | 1 to 10,000 | 100 |
+
+Log rows store folded project IDs as a JSON array. A comma inside one ID stays part of that ID, whether a call names one project or several.
 
 `--limit` bounds **entries**, not the metric rows they name. Per trace, at most 200 `metrics` rows
 print, and one line names the rest — a dense trace cannot make a diagnostic verb walk most of the

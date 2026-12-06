@@ -242,6 +242,12 @@ public sealed partial class LogCommands(
             return await ReportUnmigratedBankAsync(connection, bankPath, "{CommandName}", streams, cancellationToken);
         }
 
+        if (request.ProjectId is { } requestedProjectId)
+        {
+            var aliasMap = await ProjectIdAliases.LoadAsync(connection, cancellationToken);
+            request = request with { ProjectId = string.IsNullOrWhiteSpace(requestedProjectId) ? requestedProjectId : aliasMap.Fold(requestedProjectId) };
+        }
+
         var (entrySql, entryParameters) = BuildDumpQuery(request);
         var entries = (await connection.QueryAsync<LogRow>(new CommandDefinition(
             entrySql, entryParameters, cancellationToken: cancellationToken))).ToList();
@@ -414,8 +420,12 @@ public sealed partial class LogCommands(
 
         if (request.ProjectId is { } projectId)
         {
-            // A multi-project entry stores its ids comma-joined; match a whole member, never a substring.
-            filters.Add("instr(',' || project_id || ',', ',' || @projectId || ',') > 0");
+            filters.Add("""
+                EXISTS (
+                    SELECT 1 FROM json_each(project_id) AS project_member
+                    WHERE project_member.type = 'text' AND project_member.value = @projectId
+                )
+                """);
             parameters.Add("projectId", projectId);
         }
 

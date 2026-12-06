@@ -16,8 +16,8 @@ internal sealed class ToolExecutionActivity : IDisposable
     private const string ToolActivityTag = "tool";
     private const string ProjectIdActivityTag = "project_id";
 
-    /// <summary>In-process only (never exported): the project id the bank stores rows under.</summary>
-    internal const string BankProjectIdProperty = "ai_raccoon.bank_project_id";
+    /// <summary>In-process only (never exported): the project ids the bank stores log rows under.</summary>
+    internal const string BankProjectIdsProperty = "ai_raccoon.bank_project_ids";
     private const string ErrorTypeActivityTag = "error.type";
     private const string ResultActivityTag = "result";
     private const string ResultSuccess = "success";
@@ -55,7 +55,7 @@ internal sealed class ToolExecutionActivity : IDisposable
     /// </summary>
     public ToolExecutionActivity(ToolCallMetrics metrics, string toolName, string projectId, string? metricProjectId = null,
         IMeasurementRecorder? recorder = null, TimeProvider? timeProvider = null, string? bankProjectId = null,
-        HttpContext? requestContext = null)
+        HttpContext? requestContext = null, IReadOnlyList<string>? bankProjectIds = null)
     {
         _metrics = metrics;
         _recorder = recorder;
@@ -67,7 +67,7 @@ internal sealed class ToolExecutionActivity : IDisposable
         _activity = metrics.ActivitySource.StartActivity($"{ToolsCallMethodName} {toolName}");
         _activity?.SetTag(ToolActivityTag, toolName);
         _activity?.SetTag(ProjectIdActivityTag, projectId);
-        _activity?.SetCustomProperty(BankProjectIdProperty, _bankProjectId);
+        _activity?.SetCustomProperty(BankProjectIdsProperty, bankProjectIds ?? [_bankProjectId]);
         _activity?.SetTag(McpMethodNameActivityTag, ToolsCallMethodName);
         _activity?.SetTag(GenAiToolNameActivityTag, toolName);
         _stopwatch = Stopwatch.StartNew();

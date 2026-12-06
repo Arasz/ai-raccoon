@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Observability;
 using AiRaccoon.Hosting.Common;
@@ -17,6 +18,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
+using ModelContextProtocol.Protocol;
 using Shouldly;
 using xRetry.v3;
 using Xunit;
@@ -82,8 +84,70 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
             logger.LogWarning("inside a tool call");
         }
 
-        buffer.DrainUpTo(10).ShouldHaveSingleItem().ProjectId.ShouldBe("acme",
+        buffer.DrainUpTo(10).ShouldHaveSingleItem().ProjectId.ShouldBe("[\"acme\"]",
             "'logs dump --project-id' filters on the id the bank stores, not on what the caller typed");
+    }
+
+    [RetryFact]
+    public async Task Log_ThroughMultiProjectToolCall_StoresEncodedMembers()
+    {
+        var buffer = new LogBuffer(16);
+        using var provider = NewProvider(buffer);
+        var logger = provider.CreateLogger("AiRaccoon.Tools.MemoryTools");
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["projectIds"] = JsonSerializer.SerializeToElement(new[] { "a,b", "c" })
+        };
+
+        await ToolTelemetry.RecordAsync(new ToolCallMetrics(SharedTraceContext.Current), "trigger_memory_sharing", arguments,
+            _ =>
+            {
+                logger.LogWarning("multi-project call");
+                return ValueTask.FromResult(new CallToolResult());
+            }, CancellationToken.None);
+
+        buffer.DrainUpTo(10).ShouldHaveSingleItem().ProjectId.ShouldBe("[\"a,b\",\"c\"]");
+    }
+
+    [RetryFact]
+    public async Task Log_ThroughScalarToolCall_EncodesJsonLikeIdAsOneMember()
+    {
+        const string id = "[\"a\",\"b\"]";
+        var buffer = new LogBuffer(16);
+        using var provider = NewProvider(buffer);
+        var logger = provider.CreateLogger("AiRaccoon.Tools.MemoryTools");
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["projectId"] = JsonSerializer.SerializeToElement(id)
+        };
+
+        await ToolTelemetry.RecordAsync(new ToolCallMetrics(SharedTraceContext.Current), "query", arguments,
+            _ =>
+            {
+                logger.LogWarning("json-like scalar call");
+                return ValueTask.FromResult(new CallToolResult());
+            }, CancellationToken.None);
+
+        buffer.DrainUpTo(10).ShouldHaveSingleItem().ProjectId.ShouldBe(JsonSerializer.Serialize(new[] { id }));
+    }
+
+    [RetryTheory]
+    [InlineData("query")]
+    [InlineData("trigger_memory_sharing")]
+    public async Task Log_ThroughToolCallWithoutProject_HasNoProjectId(string toolName)
+    {
+        var buffer = new LogBuffer(16);
+        using var provider = NewProvider(buffer);
+        var logger = provider.CreateLogger("AiRaccoon.Tools.MemoryTools");
+
+        await ToolTelemetry.RecordAsync(new ToolCallMetrics(SharedTraceContext.Current), toolName, null,
+            _ =>
+            {
+                logger.LogWarning("no project");
+                return ValueTask.FromResult(new CallToolResult());
+            }, CancellationToken.None);
+
+        buffer.DrainUpTo(10).ShouldHaveSingleItem().ProjectId.ShouldBeNull();
     }
 
     private static BankLogLoggerProvider NewProvider(ILogBuffer buffer, LogLevelFloor? floor = null) =>
@@ -162,6 +226,7 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
             var entry = buffer.DrainUpTo(10).ShouldHaveSingleItem();
             entry.TraceId.ShouldBeNull("a log line outside any activity is a real case, not an error");
             entry.SpanId.ShouldBeNull();
+            entry.ProjectId.ShouldBeNull();
         }
         finally
         {

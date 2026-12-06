@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using AiRaccoon.Core.Observability;
 using AiRaccoon.Infrastructure.Logging;
 using AiRaccoon.Observability;
@@ -56,9 +57,11 @@ internal sealed class BankLogLoggerProvider(
         {
             for (; activity is not null; activity = activity.Parent)
             {
-                if (activity.GetCustomProperty(ToolExecutionActivity.BankProjectIdProperty) is string projectId)
+                if (activity.GetCustomProperty(ToolExecutionActivity.BankProjectIdsProperty) is IReadOnlyList<string> projectIds)
                 {
-                    return string.IsNullOrWhiteSpace(projectId) ? null : projectId;
+                    return projectIds.Any(static id => !string.IsNullOrWhiteSpace(id))
+                        ? JsonSerializer.Serialize(projectIds)
+                        : null;
                 }
             }
 

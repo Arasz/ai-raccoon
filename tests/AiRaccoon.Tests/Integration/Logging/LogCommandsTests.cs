@@ -1,18 +1,27 @@
 using System.CommandLine;
+using System.Text.Json;
+using AiRaccoon.Core.Observability;
+using AiRaccoon.Core.Projects;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Logging;
 using AiRaccoon.Infrastructure.Observability;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Sync;
+using AiRaccoon.Observability;
 using AiRaccoon.Setup.Cli;
 using AiRaccoon.Setup.Cli.Commands;
+using AiRaccoon.Setup.Logging;
 using AiRaccoon.Tests.TestHelpers;
+using AiRaccoon.Tests.Unit.Observability;
+using AiRaccoon.Tests.Unit.Projects;
 using AiRaccoon.Tests.Unit.Setup;
 using Dapper;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using ModelContextProtocol.Protocol;
 using Shouldly;
 using xRetry.v3;
 using Xunit;
@@ -35,6 +44,7 @@ namespace AiRaccoon.Tests.Integration.Logging;
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Slow)]
+[Collection(ProjectIdAliasDefaultCollection.Name)]
 public sealed class LogCommandsTests : IDisposable
 {
     /// <summary>ADR-0156 (e)'s own shape: 32 lowercase hex digits, as <c>Activity.TraceId</c> produces.</summary>
@@ -582,28 +592,219 @@ public sealed class LogCommandsTests : IDisposable
     }
 
     private Task InsertFilterRowAsync(CancellationToken ct, DateTimeOffset recordedAt, string level,
-        string projectId, string traceId, string message) =>
+        string projectId, string traceId, string message) => InsertFilterMembersAsync(ct, recordedAt, level, [projectId], traceId, message);
+
+    private Task InsertFilterMembersAsync(CancellationToken ct, DateTimeOffset recordedAt, string level,
+        string[] projectIds, string traceId, string message) =>
         ExecuteAsync(ct,
             """
             INSERT INTO log_entries (recorded_at, level, event_id, category, message, exception_type, exception_text,
                                      project_id, trace_id, span_id, app_version, snapshot_id)
             VALUES (@recordedAt, @level, 975, 'Test.Category', @message, NULL, NULL, @projectId, @traceId, NULL, '2.10.4', NULL)
             """,
-            new { recordedAt = recordedAt.ToUnixTimeSeconds(), level, projectId, traceId, message });
+            new { recordedAt = recordedAt.ToUnixTimeSeconds(), level, projectId = JsonSerializer.Serialize(projectIds), traceId, message });
 
     [RetryFact]
-    public async Task Dump_ProjectIdFilter_MatchesAMemberOfAMultiProjectEntry_ButNotASubstring()
+    public async Task Dump_ProjectIdFilter_MatchesCommaIdsAndMembersExactly()
     {
         var ct = TestContext.Current.CancellationToken;
         await SeedV25BankAsync(ct);
-        await InsertFilterRowAsync(ct, FixedNow, "Error", "p1,p2", TraceId, "row-both");
-        await InsertFilterRowAsync(ct, FixedNow, "Error", "p10", TraceId, "row-longer");
+        await InsertFilterRowAsync(ct, FixedNow, "Error", "a,b", TraceId, "single-comma-id");
+        await InsertFilterRowAsync(ct, FixedNow, "Error", "a", TraceId, "single-a-id");
+        await InsertFilterMembersAsync(ct, FixedNow, "Error", ["a", "b"], TraceId, "encoded-separate-members");
+        await InsertFilterMembersAsync(ct, FixedNow, "Error", ["a,b", "c"], TraceId, "encoded-comma-member");
+        await InsertFilterMembersAsync(ct, FixedNow, "Error", ["a", "b,c"], TraceId, "encoded-adjacent-member");
+        await InsertFilterRowAsync(ct, FixedNow, "Error", "[\"a\",\"b\"]", TraceId, "json-like-id");
 
-        var (exit, outp, err) = await Run("logs", "dump", "--project-id", "p1");
+        var (commaExit, commaOut, commaErr) = await Run("logs", "dump", "--project-id", "a,b");
 
-        exit.ShouldBe(ErrorCode.Ok.Success, err);
-        outp.ShouldContain("row-both");
-        outp.ShouldNotContain("row-longer");
+        commaExit.ShouldBe(ErrorCode.Ok.Success, commaErr);
+        commaOut.ShouldContain("single-comma-id");
+        commaOut.ShouldContain("encoded-comma-member");
+        commaOut.ShouldNotContain("single-a-id");
+        commaOut.ShouldNotContain("encoded-separate-members");
+        commaOut.ShouldNotContain("encoded-adjacent-member");
+
+        var (singleExit, singleOut, singleErr) = await Run("logs", "dump", "--project-id", "a");
+
+        singleExit.ShouldBe(ErrorCode.Ok.Success, singleErr);
+        singleOut.ShouldContain("single-a-id");
+        singleOut.ShouldContain("encoded-separate-members");
+        singleOut.ShouldContain("encoded-adjacent-member");
+        singleOut.ShouldNotContain("single-comma-id");
+        singleOut.ShouldNotContain("encoded-comma-member");
+        singleOut.ShouldNotContain("json-like-id");
+
+        var (adjacentExit, adjacentOut, adjacentErr) = await Run("logs", "dump", "--project-id", "b,c");
+
+        adjacentExit.ShouldBe(ErrorCode.Ok.Success, adjacentErr);
+        adjacentOut.ShouldContain("encoded-adjacent-member");
+        adjacentOut.ShouldNotContain("encoded-comma-member");
+        adjacentOut.ShouldNotContain("encoded-separate-members");
+
+        var (jsonExit, jsonOut, jsonErr) = await Run("logs", "dump", "--project-id", "[\"a\",\"b\"]");
+        jsonExit.ShouldBe(ErrorCode.Ok.Success, jsonErr);
+        jsonOut.ShouldContain("json-like-id");
+        jsonOut.ShouldNotContain("encoded-separate-members");
+        jsonOut.ShouldNotContain("single-a-id");
+    }
+
+    [RetryTheory]
+    [InlineData("p1", "exact-prefix-row", "longer-prefix-row")]
+    [InlineData("p10", "longer-prefix-row", "exact-prefix-row")]
+    [InlineData("Acme", "uppercase-row", "lowercase-row")]
+    [InlineData("acme", "lowercase-row", "uppercase-row")]
+    public async Task Dump_ProjectIdFilter_DistinguishesPrefixesAndCase(string projectId, string expected, string excluded)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedV25BankAsync(ct);
+        await InsertFilterRowAsync(ct, FixedNow, "Error", "p1", TraceId, "exact-prefix-row");
+        await InsertFilterRowAsync(ct, FixedNow, "Error", "p10", TraceId, "longer-prefix-row");
+        await InsertFilterRowAsync(ct, FixedNow, "Error", "Acme", TraceId, "uppercase-row");
+        await InsertFilterRowAsync(ct, FixedNow, "Error", "acme", TraceId, "lowercase-row");
+        await ExecuteAsync(ct, "INSERT INTO log_entries (recorded_at, level, category, message, app_version) VALUES (@at, 'Error', 'Test', 'unattributed-row', '2.10.4')",
+            new { at = FixedNow.ToUnixTimeSeconds() });
+
+        var (exit, output, error) = await Run("logs", "dump", "--project-id", projectId);
+        exit.ShouldBe(ErrorCode.Ok.Success, error);
+        output.ShouldContain(expected);
+        output.ShouldNotContain(excluded);
+        output.ShouldNotContain("unattributed-row");
+    }
+
+    [RetryFact]
+    public async Task Dump_ProjectIdFilter_FoldsGuidSpellingsAndBankAliases()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedV25BankAsync(ct);
+        await using (var connection = await _factory.OpenBankAsync(ct))
+        {
+            await ProjectIdAliases.PersistAppliedAsync(connection,
+                new ProjectIdAliasMap([new ProjectIdAliasEntry("log-alias", "log-winner")], [], []),
+                FixedNow.ToUnixTimeSeconds(), ct);
+        }
+
+        const string canonicalGuid = "0199a1b2-0000-7000-8000-0000000000c1";
+        const string xGuid = "{0x0199a1b2,0x0000,0x7000,{0x80,0x00,0x00,0x00,0x00,0x00,0x00,0xc1}}";
+        await InsertFilterRowAsync(ct, FixedNow, "Error", canonicalGuid, TraceId, "canonical-guid-row");
+        await InsertFilterRowAsync(ct, FixedNow, "Error", "log-winner", TraceId, "canonical-alias-row");
+        await InsertFilterMembersAsync(ct, FixedNow, "Error", [canonicalGuid, "log-winner"], TraceId, "multi-guid-alias-row");
+
+        await using var held = await OpenReadWriteAsync(_factory.BankPath, ct);
+        var versionBefore = await ReadUserVersionAsync(held, ct);
+        var inventoryBefore = await ReadInventoryAsync(held, ct);
+        var bankBefore = await File.ReadAllBytesAsync(_factory.BankPath, ct);
+        var walPath = $"{_factory.BankPath}-wal";
+        var walBefore = File.Exists(walPath) ? await File.ReadAllBytesAsync(walPath, ct) : null;
+
+        var (guidExit, guidOut, guidErr) = await Run("logs", "dump", "--project-id", xGuid);
+
+        guidExit.ShouldBe(ErrorCode.Ok.Success, guidErr);
+        guidOut.ShouldContain("canonical-guid-row");
+        guidOut.ShouldContain("multi-guid-alias-row");
+        guidOut.ShouldNotContain("canonical-alias-row");
+
+        var (aliasExit, aliasOut, aliasErr) = await Run("logs", "dump", "--project-id", "log-alias");
+
+        aliasExit.ShouldBe(ErrorCode.Ok.Success, aliasErr);
+        aliasOut.ShouldContain("canonical-alias-row");
+        aliasOut.ShouldContain("multi-guid-alias-row");
+        aliasOut.ShouldNotContain("canonical-guid-row");
+        (await File.ReadAllBytesAsync(_factory.BankPath, ct)).ShouldBe(bankBefore);
+        var walAfter = File.Exists(walPath) ? await File.ReadAllBytesAsync(walPath, ct) : null;
+        walAfter.ShouldBe(walBefore);
+        await using var after = await OpenReadWriteAsync(_factory.BankPath, ct);
+        (await ReadUserVersionAsync(after, ct)).ShouldBe(versionBefore);
+        (await ReadInventoryAsync(after, ct)).ShouldBe(inventoryBefore);
+        (await after.ExecuteScalarAsync<string>(new CommandDefinition(
+            "SELECT winner FROM project_id_aliases WHERE alias = 'log-alias'", cancellationToken: ct))).ShouldBe("log-winner");
+    }
+
+    [RetryFact]
+    public async Task Dump_ProjectIdFilter_ReadsEntriesWrittenByToolTelemetry()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedV25BankAsync(ct);
+        await using (var connection = await _factory.OpenBankAsync(ct))
+        {
+            await ProjectIdAliases.PersistAppliedAsync(connection,
+                new ProjectIdAliasMap([new ProjectIdAliasEntry("end-to-end-alias", "end-to-end-winner")], [], []),
+                FixedNow.ToUnixTimeSeconds(), ct);
+        }
+
+        var buffer = new LogBuffer(16);
+        var stamp = new AssemblyBuildStamp(typeof(BankLogLoggerProvider).Assembly);
+        using var provider = new BankLogLoggerProvider(buffer, new LogLevelFloor(), stamp, _time);
+        var logger = provider.CreateLogger("Test.ToolCall");
+        var metrics = new ToolCallMetrics(SharedTraceContext.Current);
+        var single = new Dictionary<string, JsonElement> { ["projectId"] = JsonSerializer.SerializeToElement("a,b") };
+        const string xGuid = "{0x0199a1b2,0x0000,0x7000,{0x80,0x00,0x00,0x00,0x00,0x00,0x00,0xc1}}";
+        var multi = new Dictionary<string, JsonElement>
+        {
+            ["projectIds"] = JsonSerializer.SerializeToElement(new[] { "a", "b", "end-to-end-alias", xGuid })
+        };
+
+        await ToolTelemetry.RecordAsync(metrics, "query", single, _ =>
+        {
+            logger.LogWarning("single-comma-entry");
+            return ValueTask.FromResult(new CallToolResult());
+        }, ct);
+        ProjectIdAliasMap.ReplaceDefault(new ProjectIdAliasMap(
+            [new ProjectIdAliasEntry("end-to-end-alias", "end-to-end-winner")], [], []));
+        try
+        {
+            await ToolTelemetry.RecordAsync(metrics, "trigger_memory_sharing", multi, _ =>
+            {
+                logger.LogWarning("multi-entry");
+                return ValueTask.FromResult(new CallToolResult());
+            }, ct);
+            foreach (var (id, message) in new[] { ("end-to-end-alias", "scalar-alias-entry"), (xGuid, "scalar-guid-entry") })
+            {
+                var args = new Dictionary<string, JsonElement> { ["projectId"] = JsonSerializer.SerializeToElement(id) };
+                await ToolTelemetry.RecordAsync(metrics, "query", args, _ =>
+                {
+                    logger.LogWarning("{Message}", message);
+                    return ValueTask.FromResult(new CallToolResult());
+                }, ct);
+            }
+        }
+        finally
+        {
+            ProjectIdAliasMap.ResetDefault();
+        }
+
+        var entries = buffer.DrainUpTo(10);
+        entries.Count.ShouldBe(4);
+        JsonSerializer.Deserialize<string[]>(entries.Single(entry => entry.Message == "multi-entry").ProjectId!)
+            .ShouldBe(["a", "b", "end-to-end-winner", "0199a1b2-0000-7000-8000-0000000000c1"]);
+        JsonSerializer.Deserialize<string[]>(entries.Single(entry => entry.Message == "scalar-alias-entry").ProjectId!)
+            .ShouldBe(["end-to-end-winner"]);
+        JsonSerializer.Deserialize<string[]>(entries.Single(entry => entry.Message == "scalar-guid-entry").ProjectId!)
+            .ShouldBe(["0199a1b2-0000-7000-8000-0000000000c1"]);
+        var store = new SqliteLogStore(_factory, stamp, _time);
+        (await store.SaveBatchAsync(entries, ct)).Committed.ShouldBe(4);
+
+        var (commaExit, commaOut, commaErr) = await Run("logs", "dump", "--project-id", "a,b");
+        commaExit.ShouldBe(ErrorCode.Ok.Success, commaErr);
+        commaOut.ShouldContain("single-comma-entry");
+        commaOut.ShouldNotContain("multi-entry");
+
+        var (singleExit, singleOut, singleErr) = await Run("logs", "dump", "--project-id", "a");
+        singleExit.ShouldBe(ErrorCode.Ok.Success, singleErr);
+        singleOut.ShouldContain("multi-entry");
+        singleOut.ShouldNotContain("single-comma-entry");
+
+        var (aliasExit, aliasOut, aliasErr) = await Run("logs", "dump", "--project-id", "end-to-end-alias");
+        aliasExit.ShouldBe(ErrorCode.Ok.Success, aliasErr);
+        aliasOut.ShouldContain("multi-entry");
+        aliasOut.ShouldContain("scalar-alias-entry");
+        aliasOut.ShouldNotContain("single-comma-entry");
+
+        var (guidExit, guidOut, guidErr) = await Run("logs", "dump", "--project-id", xGuid);
+        guidExit.ShouldBe(ErrorCode.Ok.Success, guidErr);
+        guidOut.ShouldContain("multi-entry");
+        guidOut.ShouldContain("scalar-guid-entry");
+        guidOut.ShouldNotContain("single-comma-entry");
     }
 
     private Task InsertMetricAsync(CancellationToken ct, string name, string traceId) =>
