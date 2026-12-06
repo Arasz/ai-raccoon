@@ -9,14 +9,15 @@
         <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
         <PackageType>McpServer</PackageType>
         <PackageReadmeFile>README.md</PackageReadmeFile>
-        <PackageId>ai-raccoon</PackageId>
+        <PackageId>racmem</PackageId>
+        <ToolCommandName>racmem</ToolCommandName>
         <PackageTags>ai mcp mcp-server model-context-protocol agent agents agent-memory memory knowledge knowledge-base server dotnet-tool global-tool tool cli sqlite vector vector-search embeddings semantic-search hybrid-search search retrieval rag llm stdio http dotnet</PackageTags>
-        <PackageReleaseNotes>https://github.com/Arasz/ai-raccoon/releases</PackageReleaseNotes>
+        <PackageReleaseNotes>https://github.com/Arasz/racmem/releases</PackageReleaseNotes>
         <Authors>Rafał Araszkiewicz</Authors>
         <Copyright>Copyright (c) 2026 Rafał Araszkiewicz</Copyright>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
-        <PackageProjectUrl>https://github.com/Arasz/ai-raccoon</PackageProjectUrl>
-        <RepositoryUrl>https://github.com/Arasz/ai-raccoon</RepositoryUrl>
+        <PackageProjectUrl>https://github.com/Arasz/racmem</PackageProjectUrl>
+        <RepositoryUrl>https://github.com/Arasz/racmem</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
         <Description>An MCP server that gives AI agents persistent, project-scoped memory: a memory bank over sqlite-memory with hybrid vector+BM25 search, workspace sandboxes, a shared promotion tier, and optional S3/Azure sync.</Description>
     </PropertyGroup>
@@ -26,7 +27,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <None Include="..\..\README.md" Pack="true" PackagePath="/"/>
     </ItemGroup>
 
     <!-- CopyToOutputDirectory alone puts these under tools/net11.0/<rid>/Models/ — where the packed
@@ -111,6 +111,23 @@
                Text="The WebGPU-enabled ONNX Runtime core (webgpu-core/$(RuntimeIdentifier)/onnxruntime.dll or libonnxruntime.so) is missing for a $(RuntimeIdentifier) pack, so the bundled engine could not use the GPU there (ADR-0115). Run 'python3 scripts/download-webgpu-core.py' first."/>
         <Error Condition="$(RuntimeIdentifier.StartsWith('win')) And (!Exists('$(_WebGpuCoreDir)/dxcompiler.dll') Or !Exists('$(_WebGpuCoreDir)/dxil.dll'))"
                Text="Dawn's shader compiler (webgpu-core/$(RuntimeIdentifier)/dxcompiler.dll, dxil.dll) is missing for a $(RuntimeIdentifier) pack, so WebGPU could not compile shaders there (ADR-0115). Run 'python3 scripts/download-webgpu-core.py' first."/>
+    </Target>
+
+    <!-- The MCP Registry verifies a NuGet package by an mcp-name marker in the packed README. The repo
+         README is copied with that line first; one the README already carries is not repeated. -->
+    <Target Name="GeneratePackageReadme" BeforeTargets="_GetPackageFiles">
+        <PropertyGroup>
+            <_ReadmeSource>$(MSBuildProjectDirectory)\..\..\README.md</_ReadmeSource>
+            <_ReadmeGenerated>$(IntermediateOutputPath)readme\README.md</_ReadmeGenerated>
+            <_ReadmeText>$([System.IO.File]::ReadAllText('$(_ReadmeSource)'))</_ReadmeText>
+            <_ReadmeMarker Condition="!$(_ReadmeText.Contains('mcp-name: io.github.Arasz/racmem'))">&lt;!-- mcp-name: io.github.Arasz/racmem --&gt;%0A</_ReadmeMarker>
+        </PropertyGroup>
+        <MakeDir Directories="$(IntermediateOutputPath)readme"/>
+        <WriteLinesToFile File="$(_ReadmeGenerated)" Overwrite="true"
+                          Lines="$(_ReadmeMarker)$([MSBuild]::Escape($(_ReadmeText)))"/>
+        <ItemGroup>
+            <None Include="$(_ReadmeGenerated)" Pack="true" PackagePath="/"/>
+        </ItemGroup>
     </Target>
 
     <Target Name="GenerateMcpServerJson" BeforeTargets="_GetPackageFiles">
