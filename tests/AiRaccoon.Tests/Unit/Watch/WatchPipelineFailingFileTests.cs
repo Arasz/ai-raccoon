@@ -41,34 +41,70 @@ public sealed class WatchPipelineFailingFileTests : IDisposable
     }
 
     [Fact]
-    public async Task FiveFailures_OfTheOnlyFile_StopTheWatch()
+    public async Task FifthFailure_OfTheOnlyFile_SetsItAside_InsteadOfStoppingTheWatch()
     {
         var bad = await WriteAsync("bad.md");
 
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 4; i++)
         {
             await DigestAsync(bad, new ArgumentException("poison"));
+        }
+
+        Status().State.ShouldBe(WatchState.Retrying);
+        Status().SkippedCount.ShouldBe(0);
+        await DigestAsync(bad, new ArgumentException("poison"));
+
+        Status().State.ShouldBe(WatchState.Healthy);
+        Status().Skipped.ShouldBe([new SkippedFile(bad, SkipReason.Failed)]);
+    }
+
+    [Fact]
+    public async Task FiveFailures_OfDifferentFiles_StopTheWatch()
+    {
+        var first = await WriteAsync("first.md");
+        var second = await WriteAsync("second.md");
+
+        for (var i = 0; i < 5; i++)
+        {
+            await DigestAsync(i % 2 == 0 ? first : second, new ArgumentException("poison"));
         }
 
         Status().State.ShouldBe(WatchState.Stopped);
         Status().SkippedCount.ShouldBe(0);
     }
 
+    [Fact]
+    public async Task AFileSetAsideAlone_StartsAFreshStreakForTheNextOne()
+    {
+        var first = await WriteAsync("first.md");
+        var second = await WriteAsync("second.md");
+        foreach (var file in new[] { first, second })
+        {
+            for (var i = 0; i < 5; i++)
+            {
+                await DigestAsync(file, new ArgumentException("poison"));
+            }
+        }
+
+        Status().State.ShouldBe(WatchState.Healthy);
+        Status().SkippedCount.ShouldBe(2);
+    }
+
     /// <summary>A directory event digests no file, so it neither clears a failure nor blames a file.</summary>
     [Fact]
-    public async Task DirectoryEvents_AreNotSuccesses_SoTheOnlyFileStillStopsTheWatch()
+    public async Task DirectoryEvents_AreNotSuccesses_SoTheyDoNotBlameTheOnlyFileEarly()
     {
         var bad = await WriteAsync("bad.md");
         var sub = _dir.File("sub");
         Directory.CreateDirectory(sub);
 
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 4; i++)
         {
             await DigestAsync(bad, new ArgumentException("poison"));
             await DigestAsync(sub, null);
         }
 
-        Status().State.ShouldBe(WatchState.Stopped);
+        Status().State.ShouldBe(WatchState.Retrying);
         Status().SkippedCount.ShouldBe(0);
     }
 

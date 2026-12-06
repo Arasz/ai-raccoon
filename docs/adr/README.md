@@ -195,6 +195,7 @@ has every name; the records keep theirs, because a record is frozen.
 | [0158 — Remove structural query scoring](0158-remove-structural-query-scoring.md) | Supersedes ADR-0041; removes the scorer, settings, CLI commands, tests, and trainer. Existing rows stay inert, and the regex guard is unchanged. Ships 3.0.0 | — |
 | [0159 — The public name becomes racmem](0159-public-name-becomes-racmem.md) | Package id, command, MCP Registry name (`io.github.Arasz/racmem`) and repo become `racmem`; namespaces, env vars, data dir, server name and key labels stay; one final `ai-raccoon` 4.0.0 with a stderr move notice, then deprecation; publish.yml publishes to the MCP Registry. Ships 4.0.0 | — |
 | [0160 — A watched file that keeps failing is set aside](0160-a-file-that-keeps-failing-is-set-aside.md) | The tokenizer reads U+FFFE as U+FFFD; a file that fails three times while others succeed keeps its chunks and is listed as skipped with reason `failed`; database and timeout errors never do that. Amends 0154. Ships 4.0.1 | — |
+| [0161 — One file that fails five times is set aside instead of stopping the watch](0161-one-failing-file-is-set-aside-instead-of-stopping-the-watch.md) | When every failure since the last success came from one file, the fifth sets it aside; failures from several files, database and timeout errors still stop the watch. Amends 0160. Ships 4.0.1 | — |
 
 ## Numbers never used
 

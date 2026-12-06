@@ -372,7 +372,8 @@ public sealed class WatchPipelineTests
         await File.WriteAllTextAsync(file, "v1", TestContext.Current.CancellationToken);
         var stack = new WatchTestStack();
         stack.Pipeline.RegisterWatch(Project, dir.Path);
-        stack.Memory.IngestError = new IOException("always fails");
+        // A timeout says nothing about the file, so one file alone still stops the watch (ADR-0161).
+        stack.Memory.IngestError = new TimeoutException("always fails");
 
         for (var failure = 1; failure <= 4; failure++)
         {

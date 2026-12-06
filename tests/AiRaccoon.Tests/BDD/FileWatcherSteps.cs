@@ -218,7 +218,7 @@ public sealed class FileWatcherSteps(ScenarioContext scenarioContext)
     }
 
     /// <summary>Drives N consecutive failing digests with exponential-backoff time advances.</summary>
-    private async Task DriveFailuresAsync(string filePath, int count, bool firstQueued)
+    private async Task DriveFailuresAsync(string filePath, int count, bool firstQueued, string? otherFile = null)
     {
         if (firstQueued)
         {
@@ -231,7 +231,7 @@ public sealed class FileWatcherSteps(ScenarioContext scenarioContext)
         {
             if (!firstQueued || k > 1)
             {
-                QueueUnreadableChange(filePath);
+                QueueUnreadableChange(otherFile is not null && k % 2 == 0 ? otherFile : filePath);
                 await Task.Delay(150);
             }
 
@@ -905,8 +905,34 @@ public sealed class FileWatcherSteps(ScenarioContext scenarioContext)
     {
         if (IsUnreadableSupported)
         {
+            var second = Path.Combine(Ctx.RepoDir, "broken-too.md");
+            Ctx.WriteFile(second, "zephyrbroken content");
+            MakeUnreadable(second);
+            await DriveFailuresAsync(BrokenFile(Ctx.RepoDir), 5, true, second);
+        }
+    }
+
+    [When("^one file fails five consecutive digests$")]
+    public async Task WhenOneFileFailsFiveConsecutiveDigests()
+    {
+        if (IsUnreadableSupported)
+        {
             await DriveFailuresAsync(BrokenFile(Ctx.RepoDir), 5, true);
         }
+    }
+
+    [Then("^get_watch_status for \"([^\"]*)\" lists that file as skipped with reason \"([^\"]*)\"$")]
+    public void ThenStatusListsTheBrokenFileAsSkipped(string projectId, string reason)
+    {
+        if (!IsUnreadableSupported)
+        {
+            return;
+        }
+
+        var status = Ctx.Pipeline.GetStatuses(projectId).Single();
+        status.State.ShouldBe(WatchState.Healthy);
+        status.Skipped!.Select(s => (Path.GetFileName(s.Path), s.Reason.ToWireName()))
+            .ShouldBe([(Path.GetFileName(BrokenFile(Ctx.RepoDir)), reason)]);
     }
 
     [When("^the tick runs$")]

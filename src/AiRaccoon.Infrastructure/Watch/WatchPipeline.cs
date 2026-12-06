@@ -402,6 +402,7 @@ public sealed partial class WatchPipeline(
             return false;
         }
 
+        _fileFailures.EndStreak(new WatchKey(evt.ProjectId, job.WatchPath));
         Settle(job, SkipReason.Failed);
         Log.FileSetAside(logger, evt.Path);
         return true;

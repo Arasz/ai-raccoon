@@ -9,7 +9,7 @@ namespace AiRaccoon.Infrastructure.Watch;
 /// </summary>
 public sealed class WatchRetryPolicy : IWatchRetryPolicy
 {
-    private const int MaxFailures = 5;
+    internal const int MaxFailures = 5;
 
     private readonly Dictionary<WatchKey, Entry> _entries = new();
     private readonly Lock _lock = new();
