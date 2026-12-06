@@ -12,6 +12,7 @@ What's new list.
 Newest first; add each release's line in the same PR that adds its file.
 
 - [4.0.0 — the tool is now `racmem`](4.0.0-renamed-to-racmem.md)
+- [3.0.2 — Microsoft.ML.Tokenizers 3.0.0](3.0.2-tokenizers-3.md)
 - [3.0.0 — Remove structural query scoring](3.0.0-remove-structural-query-scoring.md)
 - [2.11.3 — error-log fixes: counted shedding, project ids, --log-level, shutdown warnings](2.11.3-log-sink-review-fixes.md)
 - [2.11.2 — ModelContextProtocol 2.4.1; wire shape unchanged](2.11.2-mcp-sdk-2.4.1.md)
