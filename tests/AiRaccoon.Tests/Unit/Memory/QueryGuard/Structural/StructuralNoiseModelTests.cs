@@ -24,7 +24,7 @@ public class StructuralNoiseModelTests
     [Fact]
     public void Score_IsBetweenZeroAndOne()
     {
-        var score = StructuralNoiseModel.Score(StructuralNoiseFeatures.Extract("why did the auth build start failing"));
+        var score = StructuralNoiseModel.Score(StructuralNoiseFeatures.ExtractTextFeatures("why did the auth build start failing"));
 
         score.ShouldBeGreaterThanOrEqualTo(0.0);
         score.ShouldBeLessThanOrEqualTo(1.0);
@@ -49,7 +49,7 @@ public class StructuralNoiseModelTests
     public void Score_MatchesTheTrainedSklearnModel(string id)
     {
         var row = Fixture.Single(r => r.Id == id);
-        var features = StructuralNoiseFeatures.Extract(row.Text);
+        var features = StructuralNoiseFeatures.ExtractTextFeatures(row.Text);
 
         var actual = StructuralNoiseModel.Score(features);
 
