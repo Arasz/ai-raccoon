@@ -10,7 +10,7 @@ from retrieval_tuning.mcp import MCPClient, McpError
 
 SESSION_ID = "longmemeval-benchmark"
 MAX_DRAIN_ROUNDS = 10_000
-MIGRATION_REFUSAL = "model-migration-in-progress"
+TRANSIENT_REFUSALS = ("model-migration-in-progress", "bank-busy")
 MIGRATION_POLL_SECONDS = 2.0
 MIGRATION_WAIT_SECONDS = 3600.0
 
@@ -39,13 +39,13 @@ class BenchClient(MCPClient):
         time.sleep(seconds)
 
     def _call_tool(self, name: str, arguments: dict) -> Any:
-        """A tool call that waits out `model-migration-in-progress` (the server refuses every call meanwhile)."""
+        """A tool call that waits out a transient refusal: a model migration (refuses every call) or a busy bank."""
         waited = 0.0
         while True:
             try:
                 return super()._call_tool(name, arguments)
             except McpError as error:
-                if MIGRATION_REFUSAL not in str(error) or waited >= MIGRATION_WAIT_SECONDS:
+                if not any(refusal in str(error) for refusal in TRANSIENT_REFUSALS) or waited >= MIGRATION_WAIT_SECONDS:
                     raise
                 self._sleep(MIGRATION_POLL_SECONDS)
                 waited += MIGRATION_POLL_SECONDS

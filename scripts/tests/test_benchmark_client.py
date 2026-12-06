@@ -39,6 +39,13 @@ class MigrationWaitTests(unittest.TestCase):
         self.assertEqual(len(client.calls), 3)
         self.assertEqual(len(client.slept), 2)
 
+    def test_a_bank_busy_refusal_is_waited_out_then_retried(self):
+        busy = {"content": [{"type": "text", "text": "bank-busy: the bank is busy (another writer holds the lock); retry the call"}]}
+        client = CannedClient([busy, _text({"data": {"pending": 0}})])
+        client.drain("p")
+        self.assertEqual(len(client.calls), 2)
+        self.assertEqual(len(client.slept), 1)
+
     def test_other_errors_are_not_retried(self):
         client = CannedClient([McpError("project-not-registered: nope")])
         with self.assertRaises(McpError):
