@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.CommandLine;
 using System.CommandLine.Help;
 using System.CommandLine.Parsing;
@@ -101,7 +102,7 @@ internal static class CliArgs
 
         if (string.Equals(value, "stdio", StringComparison.OrdinalIgnoreCase))
         {
-            errors.Add("Hint: --transport stdio was removed; run bare 'ai-raccoon' for the proxy or 'ai-raccoon serve' for HTTP.");
+            errors.Add($"Hint: --transport stdio was removed; run bare '{ToolName.Command}' for the proxy or '{ToolName.Command} serve' for HTTP.");
         }
     }
 

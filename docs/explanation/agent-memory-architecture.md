@@ -1,6 +1,6 @@
 # Why one memory bank per install scope
 
-The ai-raccoon server stores an agent's durable knowledge in a single SQLite database per
+The racmem server stores an agent's durable knowledge in a single SQLite database per
 install scope, partitioned by context. The store is a managed .NET layer — our own
 SQLite schema, Dapper queries, and C# ranking — replacing the pinned sqlite-memory
 extension. This page explains why that shape was chosen, and what the pieces are for.
@@ -100,10 +100,10 @@ removed as unused (docs/adr/0016-remove-the-extension-host.md).
   projects independent.
 - Deferred embeddings (`embed_state = 'pending'` by default) mean writes work before any
   model is configured; search only returns embedded content, so a fresh bank needs an
-  engine configured via the CLI (`ai-raccoon model embedding set local` or
+  engine configured via the CLI (`racmem model embedding set local` or
   `model embedding set openai …`) plus `embed_deferred_entries` to become searchable. When an
   engine is already configured, writes embed synchronously.
-- Embedding engine changes (`ai-raccoon model embedding set …` with a different
+- Embedding engine changes (`racmem model embedding set …` with a different
   provider/model/base-url) re-embed the entire bank, and since ADR-0076 they do it as an
   **outbox** rather than inline.
   One transaction commits the new engine settings, a durable migration record, and marks every

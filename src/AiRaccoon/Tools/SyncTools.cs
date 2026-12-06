@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.ComponentModel;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Infrastructure.Sync;
@@ -16,9 +17,9 @@ public sealed class SyncTools(
 {
     [McpServerTool(Name = ToolNames.SyncToCloud)]
     [McpToolScope(ToolScope.All)]
-    [Description(
+    [CommandDescription(
         "Syncs the bank's committed contexts (shared + project:<id>) to cloud object storage. " +
-        "Configure with `ai-raccoon settings sync add s3 <url> --bucket <name>` or `ai-raccoon settings sync add azure " +
+        "Configure with `{command} settings sync add s3 <url> --bucket <name>` or `{command} settings sync add azure " +
         "<container>` (settings table); add `--cli` to use the machine's az/aws CLI login instead of " +
         "stored secrets.")]
     public async Task<ApiEnvelope<SyncToolResult>> Sync(

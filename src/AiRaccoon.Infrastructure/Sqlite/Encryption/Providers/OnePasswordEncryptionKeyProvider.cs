@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Encryption;
 using AiRaccoon.Infrastructure.Encryption;
 
@@ -21,7 +22,7 @@ public sealed class OnePasswordEncryptionKeyProvider(ICliSecretManager cliSecret
     {
         if (string.IsNullOrWhiteSpace(encryptionData.SecretId))
         {
-            throw new EncryptionSourceException("the encryption source is 1password but names no secret reference — run 'ai-raccoon encryption 1password' again");
+            throw new EncryptionSourceException($"the encryption source is 1password but names no secret reference — run '{ToolName.Command} encryption 1password' again");
         }
 
         var result = await cliSecretManager.RunAsync(["read", encryptionData.SecretId], null, FetchTimeout, cancellationToken);

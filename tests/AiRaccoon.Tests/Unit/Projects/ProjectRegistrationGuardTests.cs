@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.Projects;
 using AiRaccoon.Projects;
@@ -181,7 +182,7 @@ public sealed class ProjectRegistrationGuardTests
         await guard.EnsureAsync(id, AccessRequirement.Read, TestContext.Current.CancellationToken);
 
         var message = logger.Collector.GetSnapshot().Single(r => r.Id.Id == 433).Message;
-        message.ShouldContain($"register it with 'ai-raccoon project id register {id}'");
+        message.ShouldContain($"register it with '{ToolName.Command} project id register {id}'");
         message.ShouldNotContain("repair project-ids");
         message.ShouldNotContain("convert");
     }
@@ -197,8 +198,8 @@ public sealed class ProjectRegistrationGuardTests
 
         var message = logger.Collector.GetSnapshot().Single(r => r.Id.Id == 433).Message;
         message.ShouldContain(
-            "fold it into a registered project with 'ai-raccoon repair project-ids --map <file> --apply', " +
-            "or keep it with 'ai-raccoon project id register jsaa'");
+            $"fold it into a registered project with '{ToolName.Command} repair project-ids --map <file> --apply', " +
+            $"or keep it with '{ToolName.Command} project id register jsaa'");
         message.ShouldNotContain("convert");
     }
 

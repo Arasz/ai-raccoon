@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Optional
 
 from .mcp import MCPClient, read_token
+from tool_binary import DEFAULT_BINARY
 
 LIVE_DATA_ROOT = Path.home() / ".ai-raccoon"
 FORBIDDEN_PORT = 7721
@@ -127,7 +128,7 @@ class ScratchServer:
 
 def start_server(
     data_root,
-    binary: str = "ai-raccoon",
+    binary: str = DEFAULT_BINARY,
     log_path: Optional[Path] = None,
     skip_health_check: bool = False,
     start_timeout: float = _BIND_TIMEOUT_SECONDS,

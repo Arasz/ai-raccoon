@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 namespace AiRaccoon.Core.Sync;
 
 /// <summary>The remote snapshot changed while building our merge — caller must re-pull and retry.</summary>
@@ -36,4 +37,4 @@ public sealed class SyncAliasConflictException(string alias, string? localWinner
 /// <summary>A sync.provider row was written with a value this build does not recognise.</summary>
 public sealed class SyncProviderUnknownException(string written, string supported)
     : InvalidOperationException(
-        $"sync.provider is set to '{written}', which is not a supported backend. Supported: {supported}. An S3-compatible backend (MinIO, R2, Wasabi) is 's3' with its own endpoint: 'ai-raccoon settings sync add s3 <endpoint-url> --bucket <name>'. For Azure: 'ai-raccoon settings sync add azure <container>'.");
+        $"sync.provider is set to '{written}', which is not a supported backend. Supported: {supported}. An S3-compatible backend (MinIO, R2, Wasabi) is 's3' with its own endpoint: '{ToolName.Command} settings sync add s3 <endpoint-url> --bucket <name>'. For Azure: '{ToolName.Command} settings sync add azure <container>'.");

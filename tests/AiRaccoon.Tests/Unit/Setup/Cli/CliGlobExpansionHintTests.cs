@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Setup.Cli;
 using AiRaccoon.Setup.Cli.Render;
 using Shouldly;
@@ -27,7 +28,7 @@ public class CliGlobExpansionHintTests
         var hint = CliRendering.GlobExpansionHint(parsed!, CwdEntries);
 
         hint.ShouldNotBeNull();
-        hint.ShouldContain("ai-raccoon settings watch enable '*' true");
+        hint.ShouldContain($"{ToolName.Command} settings watch enable '*' true");
     }
 
     [Fact]
@@ -38,7 +39,7 @@ public class CliGlobExpansionHintTests
         var hint = CliRendering.GlobExpansionHint(parsed!, CwdEntries);
 
         hint.ShouldNotBeNull();
-        hint.ShouldContain("ai-raccoon settings ingest scope add '*' /tmp/x");
+        hint.ShouldContain($"{ToolName.Command} settings ingest scope add '*' /tmp/x");
     }
 
     [Fact]
@@ -49,7 +50,7 @@ public class CliGlobExpansionHintTests
         var hint = CliRendering.GlobExpansionHint(parsed!, CwdEntries);
 
         hint.ShouldNotBeNull();
-        hint.ShouldContain("ai-raccoon settings watch enable '*' true");
+        hint.ShouldContain($"{ToolName.Command} settings watch enable '*' true");
     }
 
     [Fact]
@@ -60,7 +61,7 @@ public class CliGlobExpansionHintTests
         var hint = CliRendering.GlobExpansionHint(parsed!, CwdEntries);
 
         hint.ShouldNotBeNull();
-        hint.ShouldContain("ai-raccoon settings watch concurrency '*' /tmp/x");
+        hint.ShouldContain($"{ToolName.Command} settings watch concurrency '*' /tmp/x");
     }
 
     [Fact]
@@ -122,6 +123,6 @@ public class CliGlobExpansionHintTests
 
         var output = stderr.ToString();
         output.ShouldContain("Unrecognized command or argument 'docs'.");
-        output.ShouldContain("ai-raccoon settings watch enable '*' true");
+        output.ShouldContain($"{ToolName.Command} settings watch enable '*' true");
     }
 }

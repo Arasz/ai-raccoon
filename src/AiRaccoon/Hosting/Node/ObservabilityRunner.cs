@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.CommandLine;
 using System.Net;
 using System.Net.Sockets;
@@ -60,7 +61,7 @@ public partial class ObservabilityRunner(IHttpClientFactory httpClientFactory) :
             }
 
             Log.NoServerListening(logger, port);
-            await streams.WriteErrorLineAsync($"ai-raccoon: no server is listening on port {port} — start one with 'ai-raccoon serve --port {port}'");
+            await streams.WriteErrorLineAsync($"ai-raccoon: no server is listening on port {port} — start one with '{ToolName.Command} serve --port {port}'");
             return ErrorCode.Reach.NothingListening;
         }
         catch (JsonException)
@@ -116,7 +117,7 @@ public partial class ObservabilityRunner(IHttpClientFactory httpClientFactory) :
     private static async Task<int> ReportForeignListenerAsync(ILogger logger, int port, StandardStreams streams)
     {
         Log.ForeignListener(logger, port);
-        await streams.WriteErrorLineAsync($"ai-raccoon: port {port} is in use by another process — it is not an ai-raccoon server");
+        await streams.WriteErrorLineAsync($"ai-raccoon: port {port} is in use by another process — it is not an {ToolName.Command} server");
         return ErrorCode.Port.ForeignListener;
     }
 

@@ -12,7 +12,7 @@ public static class CodeSearchWarnings
     public const string EngineNotConfiguredPrefix = "code engine not configured";
 
     /// <inheritdoc cref="EngineNotConfiguredPrefix" />
-    public const string EngineNotConfigured =
+    public static readonly string EngineNotConfigured =
         $"{EngineNotConfiguredPrefix} — the code section is FTS5-only; run '{CodeEngineSetup.DefaultModelCommand}' to activate the bundled code embedding model";
 
     /// <summary>

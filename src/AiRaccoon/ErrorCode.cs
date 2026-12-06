@@ -134,6 +134,9 @@ public static class ErrorCode
 
         /// <summary>serve --restart: the server accepted the shutdown but still held the port at the bound.</summary>
         public const int RestartTimedOut = 44;
+
+        /// <summary>serve --restart: the server on the port is newer than this binary, so nothing was asked to stop.</summary>
+        public const int NewerServer = 45;
     }
 
     /// <summary>An ai-raccoon server answered but cannot serve this invocation.</summary>

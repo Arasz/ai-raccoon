@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.CommandLine;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Hosting.Node;
@@ -52,7 +53,7 @@ internal static class CliCommandTree
     /// <summary>Cycles the server already on the port instead of attaching to it (ADR-0022).</summary>
     internal static readonly Option<bool> ServeRestartOption = new("--restart")
     {
-        Description = "Stop the ai-raccoon server already on the port and serve in its place (a plain start when none is)"
+        Description = $"Stop the {ToolName.Command} server already on the port and serve in its place (a plain start when none is)"
     };
 
     internal static readonly Option<string> ServeFormatOption = CreateFormatOption();
@@ -826,7 +827,7 @@ internal static class CliCommandTree
     private static Command ServeCommand()
     {
         var serve = new Command("serve",
-            "Serves the MCP endpoint over HTTP (always HTTP). Background it: ai-raccoon serve > serve.log 2>&1 &. The `serve observability` verb prints a ready-to-run monitoring command for the running server")
+            $"Serves the MCP endpoint over HTTP (always HTTP). Background it: {ToolName.Command} serve > serve.log 2>&1 &. The `serve observability` verb prints a ready-to-run monitoring command for the running server")
         {
             ServePortOption,
             ServeIdleTimeoutOption,

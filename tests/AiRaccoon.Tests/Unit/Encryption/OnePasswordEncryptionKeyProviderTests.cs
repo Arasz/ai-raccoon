@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Encryption;
 using AiRaccoon.Infrastructure.Encryption;
 using AiRaccoon.Infrastructure.Sqlite.Encryption;
@@ -62,7 +63,7 @@ public sealed class OnePasswordEncryptionKeyProviderTests
 
         var ex = await Should.ThrowAsync<EncryptionSourceException>(() => new OnePasswordEncryptionKeyProvider(runner).GetPassphraseAsync(Data(reference), TestContext.Current.CancellationToken));
 
-        ex.Message.ShouldContain("'ai-raccoon encryption 1password'");
+        ex.Message.ShouldContain($"'{ToolName.Command} encryption 1password'");
         runner.Args.ShouldBeNull();
     }
 

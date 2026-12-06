@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Infrastructure.Encryption;
 using AiRaccoon.Core.Encryption;
 using System.Globalization;
@@ -96,7 +97,7 @@ public sealed class DoctorCommandsTests : IDisposable
         err.ShouldBeEmpty();
         var threads = Math.Max(1, Environment.ProcessorCount / 2);
         Lines(outp).ShouldBe([
-            $"ai-raccoon doctor: {_factory.BankPath}",
+            $"{ToolName.Command} doctor: {_factory.BankPath}",
             $"user_version: {MemorySchema.CurrentVersion} (this binary: {MemorySchema.CurrentVersion})",
             $"application_id: {MemorySchema.SchemaDigest} (expected: {MemorySchema.SchemaDigest})",
             $"memory engine: not configured — run '{EmbeddingEngineSetup.DefaultModelCommand}' to enable semantic memory search",
@@ -573,7 +574,7 @@ public sealed class DoctorCommandsTests : IDisposable
     {
         var (_, outp, _) = await Run(CreateDoctor(), ["doctor"]);
 
-        outp.ShouldNotContain("ai-raccoon doctor: ");
+        outp.ShouldNotContain($"{ToolName.Command} doctor: ");
         outp.ShouldNotContain("status:");
     }
 
@@ -619,7 +620,7 @@ public sealed class DoctorCommandsTests : IDisposable
 
         var (_, outp, _) = await Run(CreateDoctor(new ThrowingKeyResolver(new InvalidOperationException("simulated encryption key resolution failure"))), ["doctor"]);
 
-        outp.ShouldNotContain("ai-raccoon doctor: ");
+        outp.ShouldNotContain($"{ToolName.Command} doctor: ");
         outp.ShouldNotContain("status:");
     }
 

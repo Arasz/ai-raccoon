@@ -1,6 +1,7 @@
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Node;
 using AiRaccoon.Hosting.Proxy;
+using AiRaccoon.Observability;
 using AiRaccoon.Tests.TestHelpers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
@@ -38,7 +39,7 @@ public sealed class ServerRestartTokenExposureTests : IDisposable
         using var server = new DyingBackend(key, IdentityProof.RootFingerprint(keyFile.StateDirectory));
         server.HandOverOn("GET /observability", serverClosesTheConnection);
         var restart = new ServerRestart(TestData.CreateServerProbe(), TimeSpan.FromSeconds(5),
-            TimeProvider.System, new IdentityProver(options, new HttpClient()), NullLogger<ServerRestart>.Instance);
+            TimeProvider.System, new IdentityProver(options, new HttpClient()), ServerInfo.BinaryVersion, NullLogger<ServerRestart>.Instance);
 
         await restart.CycleAsync(server.Port, tokenFile, TestContext.Current.CancellationToken);
 

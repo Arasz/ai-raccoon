@@ -15,7 +15,7 @@
 # and everything beneath it; a pattern with no `/` at all matches at any depth; `*` stays
 # within one path segment; `#` comments and blank lines are inert.
 
-# 1. Eval corpora and golden-file fixtures — ai-raccoon leaked 788 rows across
+# 1. Eval corpora and golden-file fixtures — racmem leaked 788 rows across
 #    tests/AiRaccoon.Tests/search_quality_eval.json (335), since-removed query-guard assets
 #    (325) and scripts/retrieval_tuning/corpora/ (128). Scope per project: prefer the
 #    fixture-only directory; fall back to the file when siblings must stay indexed.
@@ -40,7 +40,7 @@ lighthouse-report/
 coverage-final.json
 TestResults/
 
-# 4. Checklist transcripts and generated meta indexes — ai-raccoon already ignores
+# 4. Checklist transcripts and generated meta indexes — racmem already ignores
 #    docs/work/checklist/ (large JSON command-output transcripts). The same class:
 #    machine-written index/manifest JSON (jsaa docs/meta/*.json ≈ 340 rows) and
 #    per-run work transcripts. Scope per project — never ignore docs/work/ wholesale;

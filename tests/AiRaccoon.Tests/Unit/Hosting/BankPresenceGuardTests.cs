@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Setup;
@@ -51,7 +52,7 @@ public sealed class BankPresenceGuardTests
             var error = Should.Throw<BankMissingException>(() => BankPresenceGuard.EnsureExists(options));
 
             error.Message.ShouldContain(dataRoot);
-            error.Message.ShouldContain($"ai-raccoon --data-root {dataRoot} serve");
+            error.Message.ShouldContain($"{ToolName.Command} --data-root {dataRoot} serve");
             new DirectoryInfo(dataRoot).EnumerateFileSystemInfos().ShouldBeEmpty(
                 "the guard must refuse before minting anything — it only ever reads");
         }
@@ -94,7 +95,7 @@ public sealed class BankPresenceGuardTests
     /// <summary>The arguments of the quoted "'ai-raccoon …'" remedy; the temp roots here hold no spaces.</summary>
     private static string[] RemedyArguments(string message)
     {
-        const string prefix = "'ai-raccoon ";
+        var prefix = $"'{ToolName.Command} ";
         var start = message.IndexOf(prefix, StringComparison.Ordinal);
         start.ShouldBeGreaterThanOrEqualTo(0, message);
         start += prefix.Length;

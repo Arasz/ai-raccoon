@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Infrastructure.Embedding;
 using Shouldly;
 using Xunit;
@@ -23,7 +24,7 @@ public sealed class EmbeddingServiceLocalGuardTests : IDisposable
 
         var ex = Should.Throw<InvalidOperationException>(() =>
             service.CreateGenerator(new EmbeddingSettings("local", Path.Combine(_root, "missing.onnx"), null, null)));
-        ex.Message.ShouldContain("ai-raccoon model embedding set local");
+        ex.Message.ShouldContain($"{ToolName.Command} model embedding set local");
     }
 
     [Fact]

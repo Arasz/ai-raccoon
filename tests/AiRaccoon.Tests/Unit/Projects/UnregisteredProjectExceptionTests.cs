@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Globalization;
 using AiRaccoon.Core.Projects;
 using Shouldly;
@@ -22,7 +23,7 @@ public sealed class UnregisteredProjectExceptionTests
     {
         var message = new UnregisteredProjectException(BracedUpper).Message;
 
-        message.ShouldContain($"'ai-raccoon project id register {Canonical}'");
+        message.ShouldContain($"'{ToolName.Command} project id register {Canonical}'");
     }
 
     [Fact]

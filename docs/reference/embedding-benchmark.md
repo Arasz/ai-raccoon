@@ -161,7 +161,7 @@ served model if retrieval quality — especially nDCG — proves insufficient on
 served models are 4–10× slower per query and 15–30× heavier, for a quality gain visible only in
 the top-10 ranking, not in whether the right memory is found first. **This still holds today**,
 but the local model to start with is the bundled granite-embedding-small-english-r2 above, which
-needs no download — `ai-raccoon model embedding set local` activates it directly (see
+needs no download — `racmem model embedding set local` activates it directly (see
 [Configure embedding engines](../how-to/configure-embedding-engines.md)).
 
 ## How to reproduce

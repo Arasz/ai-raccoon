@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Runtime.CompilerServices;
 using AiRaccoon.Core.Encryption;
 using AiRaccoon.Infrastructure.Options;
@@ -243,7 +244,7 @@ public sealed partial class SqliteConnectionFactory(
         }
 
         return new BankKeyMismatchException(
-            $"the bank at '{BankPath}' is still encrypted under the pre-ADR-0012 key derivation — run 'ai-raccoon encryption migrate' to rekey it",
+            $"the bank at '{BankPath}' is still encrypted under the pre-ADR-0012 key derivation — run '{ToolName.Command} encryption migrate' to rekey it",
             openFailure, true);
     }
 

@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -828,7 +829,7 @@ internal static class MemorySchema
         if (storedVersion > CurrentVersion)
         {
             throw new UnsupportedSchemaVersionException(
-                $"bank schema v{storedVersion} is newer than this binary supports (v{CurrentVersion}); update ai-raccoon");
+                $"bank schema v{storedVersion} is newer than this binary supports (v{CurrentVersion}); update {ToolName.Command}");
         }
 
         // A pre-versioning bank and a brand-new file both read 0 and need opposite treatment.

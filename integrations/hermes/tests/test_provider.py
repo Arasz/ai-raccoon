@@ -26,13 +26,13 @@ def test_name_is_ai_raccoon(make_provider):
 
 def test_is_available_stdio_with_resolvable_binary(make_provider, monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda cmd: f"/fake/bin/{cmd}")
-    provider, _ = make_provider({"transport": "stdio", "binary": "ai-raccoon"})
+    provider, _ = make_provider({"transport": "stdio", "binary": "racmem"})
     assert provider.is_available() is True
 
 
 def test_is_available_stdio_missing_binary(make_provider, monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda cmd: None)
-    provider, _ = make_provider({"transport": "stdio", "binary": "ai-raccoon"})
+    provider, _ = make_provider({"transport": "stdio", "binary": "racmem"})
     assert provider.is_available() is False
 
 

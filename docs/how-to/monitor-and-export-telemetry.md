@@ -16,7 +16,7 @@ AiRaccoon exposes native OpenTelemetry metrics and traces through the `AiRaccoon
 
 ```mermaid
 flowchart TD
-    subgraph Server ["ai-raccoon serve (Background Server)"]
+    subgraph Server ["racmem serve (Background Server)"]
         Tools["MCP Memory Tools"]
         Meter["Meter: AiRaccoon.MemoryTools"]
         ObsEndpoint["GET /observability"]
@@ -25,7 +25,7 @@ flowchart TD
     end
     
     subgraph Observability ["Observability Consumers"]
-        CLI["ai-raccoon serve observability <verb>"]
+        CLI["racmem serve observability <verb>"]
         Counters["dotnet-counters"]
         Trace["dotnet-trace"]
         OTLP["OTLP Collector (Jaeger / Prometheus / Aspire)"]
@@ -41,20 +41,20 @@ flowchart TD
 
 ## Live inspection verbs
 
-The `ai-raccoon serve observability` command queries the server's loopback `/observability` endpoint for live process metadata:
+The `racmem serve observability` command queries the server's loopback `/observability` endpoint for live process metadata:
 
 ```bash
 # Discover live process ID (PID)
-ai-raccoon serve observability pid
+racmem serve observability pid
 
 # Launch dotnet-counters monitoring
-$(ai-raccoon serve observability counters)
+$(racmem serve observability counters)
 
 # Collect diagnostic traces
-$(ai-raccoon serve observability trace)
+$(racmem serve observability trace)
 
 # Check active OTLP endpoint
-ai-raccoon serve observability otlp
+racmem serve observability otlp
 ```
 
 ### Monitored metrics & spans
@@ -83,7 +83,7 @@ Set the standard OpenTelemetry environment variable before starting the server:
 
 ```bash
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317
-ai-raccoon serve > serve.log 2>&1 &
+racmem serve > serve.log 2>&1 &
 ```
 
 ### Step 2: Verify active export
@@ -91,7 +91,7 @@ ai-raccoon serve > serve.log 2>&1 &
 Confirm the server picked up the configuration:
 
 ```bash
-ai-raccoon serve observability otlp
+racmem serve observability otlp
 # Output: http://127.0.0.1:4317
 ```
 
