@@ -1,5 +1,12 @@
 {
   "mcpServers": {
+    "ai-raccoon": {
+      "command": "${HOME}/.dotnet/tools/racmem",
+      "args": [],
+      "tools": [
+        "*"
+      ]
+    },
     "code-review-graph": {
       "command": "code-review-graph",
       "args": [
