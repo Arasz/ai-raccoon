@@ -16,7 +16,7 @@ packaging metadata. Filenames are bare nouns.
   other systems' scores by default.
 - [`breaking-changes.md`](breaking-changes.md): what to do when you upgrade past each
   version, moved here from the README.
-- [`cli-reference.md`](cli-reference.md): the complete `ai-raccoon` verb tree and the
+- [`cli-reference.md`](cli-reference.md): the complete `racmem` verb tree and the
   full ADR-0107 exit-code table, derived from the CLI's own command definitions.
 - [`embedding-benchmark-report.html`](embedding-benchmark-report.html): the interactive
   report backing `embedding-benchmark.md`'s numbers.

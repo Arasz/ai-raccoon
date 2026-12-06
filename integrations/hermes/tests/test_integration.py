@@ -1,6 +1,6 @@
 """Slow integration tests: real ai-raccoon server spawned against a temp bank.
 
-Run with --run-slow. Skips when the ai-raccoon binary is not installed.
+Run with --run-slow. Skips when the racmem binary is not installed.
 Isolation is real: the server child is spawned with ``--data-root <tmp>``
 (the production CLI resolves the data root ONLY from that flag — the
 AIRACCOON_DATA_ROOT env var is a test-host-only construct), so the real
@@ -22,9 +22,9 @@ _LISTENING_RE = re.compile(r"http transport listening on (http://\S+)")
 
 
 def _binary() -> str:
-    path = shutil.which("ai-raccoon")
+    path = shutil.which("racmem")
     if not path:
-        pytest.skip("ai-raccoon binary not on PATH")
+        pytest.skip("racmem binary not on PATH")
     assert path is not None
     return path
 
@@ -143,7 +143,7 @@ def test_http_transport_smoke(tmp_path, client_module):
 
 
 def test_http_transport_gated_smoke(tmp_path, client_module):
-    """Regression for S1: `ai-raccoon serve` gates /mcp behind McpTokenGate, so the plugin's
+    """Regression for S1: `racmem serve` gates /mcp behind McpTokenGate, so the plugin's
     http transport must present the loopback token — a bare URL 401s (measured in
     docs/work/2026-08-09-http-token-client-regression.md). The token lands at
     ``<data-root>/mcp-token`` (McpTokenFile.cs), minted strictly before the Kestrel bind, so it

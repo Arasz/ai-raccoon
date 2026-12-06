@@ -102,7 +102,7 @@ public sealed class DefaultCodeModelCommandTests
     [Fact]
     public void TheHowTo_QuotesTheCommandVerbatim()
     {
-        var howTo = TestData.ReadDocWithCurrentCommand("docs/how-to/configure-embedding-engines.md");
+        var howTo = File.ReadAllText(TestData.RepoFile("docs/how-to/configure-embedding-engines.md"));
 
         howTo.ShouldContain(CodeEngineSetup.DefaultModelCommand);
         howTo.ShouldNotContain("contextWindowTokens` down to `128`",

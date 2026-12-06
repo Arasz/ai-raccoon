@@ -17,7 +17,7 @@ Feature: Encryption key sources
     #   seed with the same label as the HKDF info parameter. The plain SHA-256 concat is
     #   kept as SshKeyDerivation.DeriveLegacyRawKey, used only to open and then rekey a
     #   bank still on the old derivation — see the Rule below and
-    #   docs/how-to/rekey-an-encrypted-bank.md for the `ai-raccoon encryption migrate`
+    #   docs/how-to/rekey-an-encrypted-bank.md for the `racmem encryption migrate`
     #   CLI verb this shipped as.
     # - Offline behavior: refuse to start, loudly.
     # - Rotation in the Bitwarden UI without PRAGMA rekey bricks the bank — config warns.

@@ -1,8 +1,8 @@
-# AiRaccoon
+# racmem
 
-[![build](https://github.com/Arasz/ai-raccoon/actions/workflows/build.yml/badge.svg)](https://github.com/Arasz/ai-raccoon/actions/workflows/build.yml)
-[![publish](https://github.com/Arasz/ai-raccoon/actions/workflows/publish.yml/badge.svg)](https://github.com/Arasz/ai-raccoon/actions/workflows/publish.yml)
-[![NuGet](https://img.shields.io/nuget/v/ai-raccoon.svg)](https://www.nuget.org/packages/ai-raccoon)
+[![build](https://github.com/Arasz/racmem/actions/workflows/build.yml/badge.svg)](https://github.com/Arasz/racmem/actions/workflows/build.yml)
+[![publish](https://github.com/Arasz/racmem/actions/workflows/publish.yml/badge.svg)](https://github.com/Arasz/racmem/actions/workflows/publish.yml)
+[![NuGet](https://img.shields.io/nuget/v/racmem.svg)](https://www.nuget.org/packages/racmem)
 [![M8ven Score](https://m8ven.ai/badge/mcp/arasz-ai-proxy-1h8736)](https://m8ven.ai/mcp/arasz-ai-proxy-1h8736?s=readme)
 
 An MCP server that gives AI agents persistent, project-scoped memory and a searchable index of the project's own code. It runs locally on .NET 11 and SQLite, with hybrid keyword and semantic search, workspace sandboxes, a shared
@@ -10,8 +10,8 @@ cross-project tier, and optional cloud sync.
 
 ```mermaid
 flowchart LR
-    Agent["MCP client<br/>Claude Code / Hermes / IDE"] <-->|JSON-RPC over stdio| Proxy["ai-raccoon<br/>(proxy)"]
-    Proxy <-->|authenticated loopback :7721| Server["ai-raccoon serve<br/>(HTTP backend)"]
+    Agent["MCP client<br/>Claude Code / Hermes / IDE"] <-->|JSON-RPC over stdio| Proxy["racmem<br/>(proxy)"]
+    Proxy <-->|authenticated loopback :7721| Server["racmem serve<br/>(HTTP backend)"]
     Server <--> Store[("memory.db<br/>FTS5 + vec0<br/>memory + code")]
     Server -.->|optional snapshot sync| Cloud[("S3 / Azure Blob")]
 ```
@@ -19,46 +19,66 @@ flowchart LR
 Documents outside repositories can use the built-in `shared` ID for ingestion and watches;
 every project's default search includes them. See [shared document setup](docs/reference/agent-memory-server.md#documents-shared-across-projects).
 
+## How it compares
+
+Facts read from each project's README on 2026-12-06; "not stated" means the README does not say. The racmem column comes from this README and its docs.
+
+| | racmem | mem0[^mem0] | basic-memory[^basic] | claude-mem[^cmem] |
+|---|---|---|---|---|
+| Runs locally without a cloud account | Yes; cloud sync is optional | Library and self-hosted server exist beside a cloud platform; the default embedding model is OpenAI `text-embedding-3-small` | Yes; local install keeps data on your disk, cloud is optional | Yes; memory lives in `~/.claude-mem`, cloud sync is opt-in; the installer's sign-in can be skipped |
+| Storage | SQLite (`memory.db`, FTS5 and vec0) | Not stated | Markdown files; SQLite (default) or Postgres | SQLite and a Chroma vector database |
+| Code index | Yes, a searchable index of the project's own code | Not stated | Not stated | Code navigation tools (`smart_search`, `smart_outline`, `smart_unfold`); an index is not stated |
+| Per-project scope | Yes, notes partitioned by project id | Not stated (memory levels are user, session and agent) | Yes, named projects | Search filters by project |
+| Hybrid search | Yes, keyword and vector search fused with Reciprocal Rank Fusion | Yes, semantic, BM25 keyword and entity matching; BM25 needs the `mem0ai[nlp]` extra | Semantic search, with vector and hybrid results | Chroma vector search on top of SQLite keyword search |
+| MCP | Yes | Not stated | Yes | Yes |
+| Language | C# (.NET 11) | Python | Python 3.12+ | TypeScript |
+| License | MIT | Apache-2.0 | AGPL-3.0 | Apache-2.0 |
+
+[^mem0]: [github.com/mem0ai/mem0](https://github.com/mem0ai/mem0), README and repository metadata, read 2026-12-06.
+[^basic]: [github.com/basicmachines-co/basic-memory](https://github.com/basicmachines-co/basic-memory), README and repository metadata, read 2026-12-06.
+[^cmem]: [github.com/thedotmack/claude-mem](https://github.com/thedotmack/claude-mem), README and repository metadata, read 2026-12-06.
+
 ## Quick Start
 
 Install the global tool:
 
 ```bash
-dotnet tool install -g ai-raccoon
+dotnet tool install -g racmem
 ```
 
 Activate the bundled embedding engine. A fresh bank has no memory engine until you run this, and `query` stays keyword-only (it says so in its `warning`):
 
 ```bash
-ai-raccoon model embedding set local
+racmem model embedding set local
 ```
 
-Add AiRaccoon to your agent's `.mcp.json`:
+Add racmem to your agent's `.mcp.json`:
 
 ```json
 {
   "mcpServers": {
-    "ai-raccoon": { "command": "ai-raccoon" }
+    "ai-raccoon": { "command": "racmem" }
   }
 }
 ```
 
-The full walkthrough, including indexing your code, is [Get started with AiRaccoon](docs/tutorials/get-started-with-ai-raccoon.md).
+The full walkthrough, including indexing your code, is [Get started with racmem](docs/tutorials/get-started-with-ai-raccoon.md).
 
 ## What's new
 
-- The bank keeps its error log: warnings and errors persist with the stack and the settings in force, and join the metrics of the failing call on one trace id. Read it with `ai-raccoon logs dump`, shed it with `logs prune` (2.11.0). [Release notes](docs/changelog/2.11.0-error-log-sink-and-correlation.md)
+- `racmem serve --restart` refuses to stop a newer server and exits with code 45, so an old binary cannot take down a newer one (4.0.0). [CLI reference](docs/reference/cli-reference.md#exit-codes)
+- The bank keeps its error log: warnings and errors persist with the stack and the settings in force, and join the metrics of the failing call on one trace id. Read it with `racmem logs dump`, shed it with `logs prune` (2.11.0). [Release notes](docs/changelog/2.11.0-error-log-sink-and-correlation.md)
 - `get_entry` reports `corpus`, and workspace consolidation, `share_memory` and re-ingest keep each row's declared kind (2.9.0). [Release notes](docs/changelog/2.9.0-declared-kind-survives-copies.md)
-- `ai-raccoon decisions import-semantica` previews, then imports, a Semantica export into the decision graph (2.6.0). [Release notes](docs/changelog/2.6.0-semantica-import.md)
+- `racmem decisions import-semantica` previews, then imports, a Semantica export into the decision graph (2.6.0). [Release notes](docs/changelog/2.6.0-semantica-import.md)
 - A watcher buffer overflow rescans within seconds, and `watch.buffer-size.global` sets the buffer size (2.5.0). [Release notes](docs/changelog/2.5.0-watcher-overflow-rescan.md)
-- Agents record decisions with versions, status and typed links, and `ai-raccoon decisions export|preview` reads them back (2.4.0). [Release notes](docs/changelog/2.4.0-native-decision-graph.md)
+- Agents record decisions with versions, status and typed links, and `racmem decisions export|preview` reads them back (2.4.0). [Release notes](docs/changelog/2.4.0-native-decision-graph.md)
 - The log names where ONNX Runtime placed each model's nodes, per execution provider (2.3.0). [Release notes](docs/changelog/2.3.0-onnx-node-placement-log.md)
 - Query hits name their `entryKind`, which passes straight into `get_entry` for `memory` and `file` hits (2.2.0). [Release notes](docs/changelog/2.2.0-entry-kind-on-query-hits.md)
 - `query entryType=memory|file|code` picks what to search; omit it to search everything (2.1.0). [Upgrade notes](docs/changelog/2.1.0-typed-search-memory-ttl.md)
 - The built-in `shared` target indexes documents outside a repository, with no project id to mint (1.62.0). [Release notes](docs/changelog/1.62.0-shared-document-watches.md)
-- `ai-raccoon watch add|remove|status` manage watches from a terminal, and the watcher indexes Jupyter notebooks by cell (1.59.0). [CLI reference](docs/reference/cli-reference.md)
-- `ai-raccoon encryption 1password` keys the bank from an SSH Key item in 1Password (1.58.0). [ADR-0132](docs/adr/0132-1password-cli-as-a-second-bank-key-source.md)
-- `ai-raccoon project id register|get|check` and the `get_project_id` tool find the id a project already uses (1.57.0). [ADR-0127](docs/adr/0127-reads-need-a-registered-project-id.md)
+- `racmem watch add|remove|status` manage watches from a terminal, and the watcher indexes Jupyter notebooks by cell (1.59.0). [CLI reference](docs/reference/cli-reference.md)
+- `racmem encryption 1password` keys the bank from an SSH Key item in 1Password (1.58.0). [ADR-0132](docs/adr/0132-1password-cli-as-a-second-bank-key-source.md)
+- `racmem project id register|get|check` and the `get_project_id` tool find the id a project already uses (1.57.0). [ADR-0127](docs/adr/0127-reads-need-a-registered-project-id.md)
 - On Apple silicon the bundled engine can run on the Neural Engine, opt-in (1.53.0). [How-to](docs/how-to/configure-embedding-engines.md)
 - On Windows and Linux x64 the bundled engine runs on the GPU through WebGPU (1.52.0). [How-to](docs/how-to/configure-embedding-engines.md)
 
@@ -66,7 +86,7 @@ Older releases: [What's new history](docs/reference/whats-new-history.md). A rel
 
 ## Breaking changes
 
-Upgrading from an older version? Check [Breaking changes](docs/reference/breaking-changes.md) for what to do past each version. The latest one is 3.0.0.
+Upgrading from an older version? Check [Breaking changes](docs/reference/breaking-changes.md) for what to do past each version. The latest one is 4.0.0: the package and the command are now `racmem`, so install it, change the `command` in your `.mcp.json`, and uninstall `ai-raccoon`. [Move from ai-raccoon to racmem](docs/how-to/move-from-ai-raccoon-to-racmem.md)
 
 ## Performance
 
@@ -87,14 +107,14 @@ Medians over three repeats; latency is the range of per-repeat p95s over 50 sear
 **On an M4, switch to the Neural Engine.** It embeds twice as fast as the default, at about a quarter of the energy and 40% less server CPU, and searches come back faster:
 
 ```bash
-ai-raccoon settings model device coreml
-ai-raccoon serve --restart
+racmem settings model device coreml
+racmem serve --restart
 ```
 
 The first start after switching compiles the model for the Neural Engine, about 40 s, while WebGPU keeps serving. The compiled cache takes about 808 MiB in the data root, and later starts load in about a second. Newer chips (M5, M6) have
 faster Neural Engines, so we expect the same advice to hold there, but we have not measured them.
 
-Running AiRaccoon on a different Apple silicon chip? Please run the benchmark and share the result. You need the tool installed, a full clone of this repo (the script reads its corpus from git history), Python 3 with `httpx`, and AC power.
+Running racmem on a different Apple silicon chip? Please run the benchmark and share the result. You need the tool installed, a full clone of this repo (the script reads its corpus from git history), Python 3 with `httpx`, and AC power.
 From the clone:
 
 ```bash
@@ -102,7 +122,7 @@ python3 -m venv .venv && .venv/bin/pip install httpx
 .venv/bin/python scripts/device-benchmark.py --devices auto,mlx,coreml --repeats 3
 ```
 
-It asks for your password once, for `powermetrics` (add `--no-power` to skip it), and takes 10-15 minutes. Then [open an issue](https://github.com/Arasz/ai-raccoon/issues/new?title=Device%20benchmark%3A%20%3Cyour%20chip%3E) and paste the
+It asks for your password once, for `powermetrics` (add `--no-power` to skip it), and takes 10-15 minutes. Then [open an issue](https://github.com/Arasz/racmem/issues/new?title=Device%20benchmark%3A%20%3Cyour%20chip%3E) and paste the
 `result.md` from the results folder it prints at the end. Full findings: [device benchmark report](docs/work/2026-09-26-device-benchmark-m4.md) and [performance report](docs/work/2026-09-25-performance-cpu-memory-gpu.md).
 
 Retrieval quality on a public dataset is a re-runnable script too: see the [LongMemEval benchmark](docs/reference/benchmark.md).
@@ -118,7 +138,7 @@ Retrieval quality on a public dataset is a re-runnable script too: see the [Long
 | Workspace sandboxes   | Isolated in-progress notes that consolidate into the project or get discarded                                                                                                                                                                                                                | [Workspaces](docs/explanation/agent-memory-capabilities.md#workspace-sandbox-context-lifecycle)                                                             |
 | Shared tier           | Cross-project facts promoted by `share_memory`, exempt from decay                                                                                                                                                                                                                            | [Shared tier](docs/explanation/agent-memory-capabilities.md#propose-and-shared-promotion-tier)                                                              |
 | Rating and decay      | Retrieval raises a memory's rating; a background sweep expires what nobody uses                                                                                                                                                                                                              | [Degradation](docs/explanation/agent-memory-capabilities.md#memory-rating-and-degradation-sweep-reaper)                                                     |
-| Decision graph        | Versioned project decisions with status, typed links and per-task export, over MCP and `ai-raccoon decisions`; imports Semantica exports                                                                                                                                                     | [Record decisions](docs/how-to/record-project-decisions.md)                                                                                                 |
+| Decision graph        | Versioned project decisions with status, typed links and per-task export, over MCP and `racmem decisions`; imports Semantica exports                                                                                                                                                     | [Record decisions](docs/how-to/record-project-decisions.md)                                                                                                 |
 | Cloud sync            | Optional S3 or Azure Blob snapshot sync with optimistic locking                                                                                                                                                                                                                              | [Architecture](docs/explanation/architecture.md#sync-cycle)                                                                                                 |
 | Encryption at rest    | Page-level ChaCha20 via `AIRACCOON_DB_PASSPHRASE`, rekeyable                                                                                                                                                                                                                                 | [Configure](docs/how-to/configure-ai-raccoon-server.md#manage-database-encryption) · [Rekey](docs/how-to/rekey-an-encrypted-bank.md)                        |
 | Telemetry             | OpenTelemetry metrics and traces, OTLP export, `get_engine_statistics`                                                                                                                                                                                                                       | [Monitor](docs/how-to/monitor-and-export-telemetry.md) · [Metrics](docs/how-to/read-performance-metrics.md)                                                 |
@@ -142,9 +162,9 @@ table: [Configure embedding engines](docs/how-to/configure-embedding-engines.md)
 ## Running the server
 
 ```bash
-ai-raccoon        # proxy (what MCP clients run): attaches to the backend, starting it if needed
-ai-raccoon serve  # the HTTP backend: owns the bank, idle watchdog, token-authenticated loopback
-ai-raccoon serve observability counters   # live counters via dotnet-counters
+racmem        # proxy (what MCP clients run): attaches to the backend, starting it if needed
+racmem serve  # the HTTP backend: owns the bank, idle watchdog, token-authenticated loopback
+racmem serve observability counters   # live counters via dotnet-counters
 ```
 
 Ports, environment variables, encryption and upgrades: [Configure and run the server](docs/how-to/configure-ai-raccoon-server.md).
@@ -164,7 +184,7 @@ Design background: [Architecture](docs/explanation/architecture.md) and the [ADR
 
 ## Integrations
 
-Skills and harness integrations (Claude Code first; pi and Codex planned) live in [ai-raccoon-integrations](https://github.com/Arasz/ai-raccoon-integrations). ai-raccoon works without it.
+Skills and harness integrations (Claude Code first; pi and Codex planned) live in [ai-raccoon-integrations](https://github.com/Arasz/ai-raccoon-integrations). racmem works without it.
 
 ## Documentation
 
@@ -179,7 +199,7 @@ Skills and harness integrations (Claude Code first; pi and Codex planned) live i
   fresh clone or a `git archive` build has an incomplete `Models/` directory and every write and
   every search answers `unexpected-error: EmbeddingModelRejectedException` — which reads as a
   product bug and is not one. Copy `model_fp16.onnx_data` from an installed build's output
-  directory, or run `ai-raccoon model download`, and the build behaves like the installed tool.
+  directory, or run `racmem model download`, and the build behaves like the installed tool.
 - Report security issues privately per [SECURITY.md](SECURITY.md).
 
 ## License

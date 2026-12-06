@@ -2,7 +2,7 @@
 
 [ADR 0012](../adr/0012-ssh-key-derivation-hkdf-replacement.md) replaced the bank's
 SSH-key-derived SQLCipher key with platform HKDF-SHA-256. Existing banks that were
-keyed via `ai-raccoon encryption bitwarden` before that change still carry the old
+keyed via `racmem encryption bitwarden` before that change still carry the old
 derivation and need a one-time rekey to open under the new one.
 
 ## Who is affected
@@ -11,21 +11,21 @@ Only banks using the **Bitwarden/SSH key source**. If your bank is keyed by the
 `AIRACCOON_DB_PASSPHRASE` environment variable, this does not apply — that path never
 went through `SshKeyDerivation` and is unaffected by ADR 0012.
 
-A bank keyed with `ai-raccoon encryption 1password` never had the old derivation, so it
+A bank keyed with `racmem encryption 1password` never had the old derivation, so it
 is never eligible and `encryption migrate` leaves it alone. To change its key, rotate the
-key in 1Password and run `ai-raccoon encryption 1password` again, which rekeys the bank.
+key in 1Password and run `racmem encryption 1password` again, which rekeys the bank.
 
 If you are not sure which source your bank uses:
 
 ```bash
-ai-raccoon encryption show
+racmem encryption show
 ```
 
 ## Before you start: stop the server
 
 The rekey needs exclusive access to the bank file — `PRAGMA rekey` drains the
 connection pool and rewrites every page. The MCP server must not be holding the bank
-open while you run it. Stop any running `ai-raccoon serve` process (or disconnect every
+open while you run it. Stop any running `racmem serve` process (or disconnect every
 client, so the proxy-started backend can go idle) first.
 
 This is why the migration is a separate, explicit command rather than something that
@@ -36,7 +36,7 @@ ask for it.
 ## Run the migration
 
 ```bash
-ai-raccoon encryption migrate
+racmem encryption migrate
 ```
 
 ## What happens
@@ -75,7 +75,7 @@ The command probes the bank and produces exactly one of three outcomes:
    byte-identical in every refusal case** — a rekey is only ever attempted after
    positive proof that the legacy key opens a healthy bank, so refusing is always safe.
    It is safe to retry the command after fixing the underlying problem (correcting the
-   configured secret, restoring from backup, re-running `ai-raccoon encryption
+   configured secret, restoring from backup, re-running `racmem encryption
    bitwarden` if the secret was rotated).
 
 If you don't run the migration, the server keeps working normally as long as it can

@@ -17,7 +17,7 @@ declared on purpose, so it never merges two ids that only look alike.
 ## Step 1: See what the bank actually has
 
 ```bash
-ai-raccoon repair project-ids
+racmem repair project-ids
 ```
 
 This diagnoses only, nothing is queued or changed. It loads
@@ -59,7 +59,7 @@ left there is deleted (with a tombstone per removed hash) rather than folded.
 ## Step 3: Run it for real
 
 ```bash
-ai-raccoon repair project-ids --apply
+racmem repair project-ids --apply
 ```
 
 Save a reviewed map as `<data-root>/project-id-map.json` to use it by default,

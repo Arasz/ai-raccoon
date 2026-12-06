@@ -13,8 +13,8 @@ flowchart LR
     end
     
     subgraph AiRaccoon ["AiRaccoon Stack"]
-        P["ai-raccoon (Proxy)"]
-        S["ai-raccoon serve (HTTP Backend)"]
+        P["racmem (Proxy)"]
+        S["racmem serve (HTTP Backend)"]
         DB[("~/.ai-raccoon/memory.db\nSQLite + FTS5 + vec0")]
         
         C <-->|JSON-RPC stdio| P
@@ -27,10 +27,10 @@ flowchart LR
 
 ## Step 1: Install the CLI tool
 
-Install `ai-raccoon` with the .NET 11 SDK. The tool runs on the ASP.NET Core 11 runtime, which the SDK includes:
+Install `racmem` with the .NET 11 SDK. The tool runs on the ASP.NET Core 11 runtime, which the SDK includes:
 
 ```bash
-dotnet tool install -g ai-raccoon
+dotnet tool install -g racmem
 ```
 
 ### Activate semantic search
@@ -38,19 +38,14 @@ dotnet tool install -g ai-raccoon
 A fresh install has no memory embedding engine, so `query` runs keyword-only until you activate the bundled model:
 
 ```bash
-ai-raccoon model embedding set local
+racmem model embedding set local
 ```
 
 The model ships with the tool, so this needs no network access; it activates the engine and re-embeds pending entries in the background.
 
-### Migrating from `arasz.ai-raccoon`
+### Migrating from `ai-raccoon`
 
-If you used the preview package `arasz.ai-raccoon`, uninstall it first. The package moved to `ai-raccoon`, but both use the same binary name (`ai-raccoon`). Your existing memory database under `~/.ai-raccoon` stays untouched:
-
-```bash
-dotnet tool uninstall -g arasz.ai-raccoon
-dotnet tool install -g ai-raccoon
-```
+If you used the tool under its old name (`ai-raccoon`, or the preview package `arasz.ai-raccoon`), follow [Move from ai-raccoon to racmem](../how-to/move-from-ai-raccoon-to-racmem.md). Your existing memory database under `~/.ai-raccoon` stays untouched.
 
 ---
 
@@ -65,8 +60,8 @@ backend to outlive your client or to serve several clients at once:
 graph TD
     Start([Launch Shape]) --> Choice{Which setup do you need?}
     
-    Choice -->|Zero-config / Default| Proxy["Proxy (Default)\n`ai-raccoon`"]
-    Choice -->|Long-lived Daemon / Shared Backend| HTTP["Serve Mode\n`ai-raccoon serve`"]
+    Choice -->|Zero-config / Default| Proxy["Proxy (Default)\n`racmem`"]
+    Choice -->|Long-lived Daemon / Shared Backend| HTTP["Serve Mode\n`racmem serve`"]
     
     Proxy --> P_Desc["Auto-spawns HTTP background server on demand\nRecommended for general agent work"]
     HTTP --> H_Desc["Exposes HTTP endpoint at /mcp\nSupports multi-client attachment and telemetry"]
@@ -74,16 +69,16 @@ graph TD
 
 1. **Proxy (Default / Recommended):**
    ```bash
-   ai-raccoon
+   racmem
    ```
-   Probes port `7721`, starts a background `ai-raccoon serve` process if nothing is listening, and relays JSON-RPC messages. Details in [ADR-0020](../adr/0020-always-on-http-stdio-proxy.md). The proxy speaks MCP over stdio on its own stdin and stdout, so the client config stays a bare command with no args.
+   Probes port `7721`, starts a background `racmem serve` process if nothing is listening, and relays JSON-RPC messages. Details in [ADR-0020](../adr/0020-always-on-http-stdio-proxy.md). The proxy speaks MCP over stdio on its own stdin and stdout, so the client config stays a bare command with no args.
 
 2. **Serve (Long-lived daemon):**
    ```bash
-   ai-raccoon serve --port 7721
+   racmem serve --port 7721
    ```
    Serves a streamable HTTP endpoint on `http://127.0.0.1:7721/mcp`, guarded by
-a loopback token. Background it with `ai-raccoon serve > serve.log 2>&1 &`.
+a loopback token. Background it with `racmem serve > serve.log 2>&1 &`.
 The old stdio standalone server was removed outright
 (see [ADR-0104](../adr/0104-remove-the-stdio-full-server-mode.md)). Its value fails
 at parse now, so do not pass it.
@@ -98,7 +93,7 @@ Add AiRaccoon to your project or global `.mcp.json`:
 {
   "mcpServers": {
     "ai-raccoon": {
-      "command": "ai-raccoon"
+      "command": "racmem"
     }
   }
 }

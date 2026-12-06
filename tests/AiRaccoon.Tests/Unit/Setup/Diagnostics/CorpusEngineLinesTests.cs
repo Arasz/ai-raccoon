@@ -148,7 +148,7 @@ public sealed class CorpusEngineLinesTests
     [Fact]
     public void HowToHealthyBankSample_MatchesTheReportContract()
     {
-        var howTo = TestData.ReadDocWithCurrentCommand("docs/how-to/configure-ai-raccoon-server.md");
+        var howTo = File.ReadAllText(TestData.RepoFile("docs/how-to/configure-ai-raccoon-server.md"));
         var block = Regex.Match(howTo, @"A healthy bank:\n\n```\n(?<block>.*?)\n```", RegexOptions.Singleline)
             .Groups["block"].Value;
         block.ShouldNotBeEmpty("the how-to must show a fenced 'A healthy bank:' sample");
