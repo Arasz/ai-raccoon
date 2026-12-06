@@ -25,18 +25,18 @@ Facts read from each project's README on 2026-12-06; "not stated" means the READ
 
 | | racmem | mem0[^mem0] | basic-memory[^basic] | claude-mem[^cmem] |
 |---|---|---|---|---|
-| Runs locally without a cloud account | Yes; cloud sync is optional | Library and self-hosted server, listed beside a cloud platform | Yes; local install keeps data on your disk, cloud is optional | Yes; memory lives in `~/.claude-mem`, cloud sync is opt-in; the installer's sign-in can be skipped |
+| Runs locally without a cloud account | Yes; cloud sync is optional | Library and self-hosted server exist beside a cloud platform; the default embedding model is OpenAI `text-embedding-3-small` | Yes; local install keeps data on your disk, cloud is optional | Yes; memory lives in `~/.claude-mem`, cloud sync is opt-in; the installer's sign-in can be skipped |
 | Storage | SQLite (`memory.db`, FTS5 and vec0) | Not stated | Markdown files; SQLite (default) or Postgres | SQLite and a Chroma vector database |
 | Code index | Yes, a searchable index of the project's own code | Not stated | Not stated | Code navigation tools (`smart_search`, `smart_outline`, `smart_unfold`); an index is not stated |
 | Per-project scope | Yes, notes partitioned by project id | Not stated (memory levels are user, session and agent) | Yes, named projects | Search filters by project |
-| Hybrid search | Yes, keyword and vector search fused with Reciprocal Rank Fusion | Yes, semantic, BM25 keyword and entity matching | Semantic search, with vector and hybrid results | Chroma vector search on top of SQLite keyword search |
+| Hybrid search | Yes, keyword and vector search fused with Reciprocal Rank Fusion | Yes, semantic, BM25 keyword and entity matching; BM25 needs the `mem0ai[nlp]` extra | Semantic search, with vector and hybrid results | Chroma vector search on top of SQLite keyword search |
 | MCP | Yes | Not stated | Yes | Yes |
 | Language | C# (.NET 11) | Python | Python 3.12+ | TypeScript |
 | License | MIT | Apache-2.0 | AGPL-3.0 | Apache-2.0 |
 
-[^mem0]: [github.com/mem0ai/mem0](https://github.com/mem0ai/mem0), README, read 2026-12-06.
-[^basic]: [github.com/basicmachines-co/basic-memory](https://github.com/basicmachines-co/basic-memory), README, read 2026-12-06.
-[^cmem]: [github.com/thedotmack/claude-mem](https://github.com/thedotmack/claude-mem), README, read 2026-12-06.
+[^mem0]: [github.com/mem0ai/mem0](https://github.com/mem0ai/mem0), README and repository metadata, read 2026-12-06.
+[^basic]: [github.com/basicmachines-co/basic-memory](https://github.com/basicmachines-co/basic-memory), README and repository metadata, read 2026-12-06.
+[^cmem]: [github.com/thedotmack/claude-mem](https://github.com/thedotmack/claude-mem), README and repository metadata, read 2026-12-06.
 
 ## Quick Start
 
@@ -66,7 +66,7 @@ The full walkthrough, including indexing your code, is [Get started with racmem]
 
 ## What's new
 
-- The tool is now `racmem`: install it with `dotnet tool install -g racmem`, and your bank, token and settings carry over (4.0.0). [Move guide](docs/how-to/move-from-ai-raccoon-to-racmem.md)
+- `racmem serve --restart` refuses to stop a newer server and exits with code 45, so an old binary cannot take down a newer one (4.0.0). [CLI reference](docs/reference/cli-reference.md#exit-codes)
 - The bank keeps its error log: warnings and errors persist with the stack and the settings in force, and join the metrics of the failing call on one trace id. Read it with `racmem logs dump`, shed it with `logs prune` (2.11.0). [Release notes](docs/changelog/2.11.0-error-log-sink-and-correlation.md)
 - `get_entry` reports `corpus`, and workspace consolidation, `share_memory` and re-ingest keep each row's declared kind (2.9.0). [Release notes](docs/changelog/2.9.0-declared-kind-survives-copies.md)
 - `racmem decisions import-semantica` previews, then imports, a Semantica export into the decision graph (2.6.0). [Release notes](docs/changelog/2.6.0-semantica-import.md)
