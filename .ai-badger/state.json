@@ -10,6 +10,12 @@
       "finished": "2026-12-06"
     },
     {
+      "id": "air-log-sink-error-correlation",
+      "title": "Error logs kept in the bank, trace-id correlation, 100k metrics buffer (2.11.0, ADR-0156); its review findings are fixed by air-fix-log-sink-review-findings",
+      "pr": 976,
+      "finished": "2026-12-05"
+    },
+    {
       "id": "air-watch-state-notebook-surrogate-drain",
       "title": "From the 2.10.3 checklist run: a catch-up scan that queues nothing settles a Scanning watch Healthy with a lastSync (#971); a notebook cell string reads an unpaired surrogate escape as U+FFFD (#970); the memory embed drain skips a bank with no engine instead of logging EventId 1005 with a stack (#973) (ADR-0155, amends 0154); release 2.10.4",
       "pr": 974,
