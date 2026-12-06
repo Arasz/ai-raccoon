@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Encryption;
 using AiRaccoon.Infrastructure.Encryption;
 
@@ -21,7 +22,7 @@ public sealed class BitwardenEncryptionKeyProvider(ICliSecretManager cliSecretMa
     {
         if (string.IsNullOrWhiteSpace(encryptionData.SecretId))
         {
-            throw new EncryptionSourceException("the encryption source is bitwarden but names no secret id — run 'ai-raccoon encryption bitwarden' again");
+            throw new EncryptionSourceException($"the encryption source is bitwarden but names no secret id — run '{ToolName.Command} encryption bitwarden' again");
         }
 
         var result = await cliSecretManager.RunAsync(["secret", "get", encryptionData.SecretId], null, FetchTimeout,

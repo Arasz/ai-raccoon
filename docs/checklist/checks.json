@@ -226,7 +226,7 @@
   },
   {
    "item": "decision-cli-parity-and-export",
-   "expected-result": "ai-raccoon decisions record/query/get --history/preview reach the same records through the server. export --all --output writes a file with mode 0600 on macOS and Linux, and permissions governed by the destination ACL on Windows, whose counts match what was written (decisions, versions, edges); a second export to the same path without --force exits 10. An unregistered project exits 18; a record file naming taskId exits 10 and sends nothing. (ADR-0142, docs/how-to/record-project-decisions.md)",
+   "expected-result": "racmem decisions record/query/get --history/preview reach the same records through the server. export --all --output writes a file with mode 0600 on macOS and Linux, and permissions governed by the destination ACL on Windows, whose counts match what was written (decisions, versions, edges); a second export to the same path without --force exits 10. An unregistered project exits 18; a record file naming taskId exits 10 and sends nothing. (ADR-0142, docs/how-to/record-project-decisions.md)",
    "anchor": "docs/adr/0142-native-project-decision-graph.md"
   },
   {
@@ -251,7 +251,7 @@
   },
   {
    "item": "decision-mcp-export-size-cap",
-   "expected-result": "Record enough decisions in one task to pass 1 MiB (reasoning is capped at 16 000 chars, so about 80 x 15 000). MCP export_decisions of that task -> decision-export-too-large naming the byte size and the CLI command; ai-raccoon decisions export of the same task exits 0 and its counts match what was recorded. (ADR-0142, docs/how-to/record-project-decisions.md)",
+   "expected-result": "Record enough decisions in one task to pass 1 MiB (reasoning is capped at 16 000 chars, so about 80 x 15 000). MCP export_decisions of that task -> decision-export-too-large naming the byte size and the CLI command; racmem decisions export of the same task exits 0 and its counts match what was recorded. (ADR-0142, docs/how-to/record-project-decisions.md)",
    "anchor": "docs/adr/0142-native-project-decision-graph.md"
   },
   {

@@ -36,6 +36,7 @@ from typing import Optional
 
 from retrieval_tuning.corpus import load_corpus
 from retrieval_tuning.settings import KNOB_DEFAULTS
+from tool_binary import DEFAULT_BINARY
 
 # Gate G4: the eval floor a config must pass (plan §7.1 discrimination proof).
 DEFAULT_EVAL_FLOOR = {"mean_ndcg5": 0.5}
@@ -516,7 +517,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
                              "to --live-server")
     parser.add_argument("--study-db", default=None,
                         help="Optuna sqlite study DB for the study summary section")
-    parser.add_argument("--binary", default="ai-raccoon",
+    parser.add_argument("--binary", default=DEFAULT_BINARY,
                         help="ai-raccoon binary for the --live-server scratch server")
     parser.add_argument("--eval-floor", type=float, default=DEFAULT_EVAL_FLOOR["mean_ndcg5"],
                         help="Eval floor: tuned/defaults mean nDCG@5 must be >= this (G4)")

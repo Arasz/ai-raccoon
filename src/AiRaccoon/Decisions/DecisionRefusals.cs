@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Text.Json;
 using AiRaccoon.Core.Decisions;
 using AiRaccoon.Tools;
@@ -49,7 +50,7 @@ internal static class DecisionRefusals
         if (size > McpResultLimit)
         {
             throw new DecisionException(DecisionErrorKinds.ExportTooLarge,
-                $"The export is {size} bytes, over the {McpResultLimit}-byte MCP limit, so nothing was returned. Run 'ai-raccoon decisions export --project-id {projectId}' with the same selector to stream it in full.");
+                $"The export is {size} bytes, over the {McpResultLimit}-byte MCP limit, so nothing was returned. Run '{ToolName.Command} decisions export --project-id {projectId}' with the same selector to stream it in full.");
         }
     }
 

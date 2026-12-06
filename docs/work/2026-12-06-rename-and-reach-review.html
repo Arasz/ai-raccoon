@@ -1,0 +1,648 @@
+<meta charset="utf-8">
+<title>Rename and reach — review</title>
+
+<script>
+  var CONFIG = {
+    title: "Pick a name, the rename scope, and the publishing steps",
+    subtitle: "Owner gate · 2026-12-06 · air-rename-publish-registry-readme-benchmark",
+    source: "docs/work/2026-12-06-rename-and-reach-research.md",
+    outName: "2026-12-06-rename-and-reach-feedback.md",
+    expectedDir: "/Users/arasz/RiderProjects/ai-raccoon/.ai-badger/worktrees/air-rename-publish-registry-readme-benchmark/docs/work",
+    storageKey: "refinement:2026-12-06-rename-and-reach:v1"
+  };
+
+  var DECISIONS = [
+    {
+      group: "Name — approve exactly one (all five are free on nuget.org, checked 2026-12-06)",
+      id: "N1",
+      claim: "The new name is <code>raccmem</code> (recommended)",
+      detail: [
+        "Raccoon + memory. Keeps the brand and the <code>AiRaccoon.*</code> / <code>AIRACCOON_*</code> story, adds the word \"memory\" that a list reader needs. 7 characters: <code>raccmem query …</code>.",
+        "Free on NuGet, npm and PyPI. GitHub: 0 repos with this string in the name."
+      ],
+      why: "<b>Trade-off:</b> it is a coined word, so it ranks by brand, not by the search term \"memory\". It is the lowest-collision option.",
+      placeholder: "Notes — or type a different name here"
+    },
+    {
+      id: "N2",
+      claim: "The new name is <code>projmem</code>",
+      detail: [
+        "Project memory — names the main difference from mem0 and claude-mem: memory is scoped per project. 7 characters.",
+        "Free on NuGet and npm. PyPI taken. GitHub: one 9-star repo <code>projmem</code>."
+      ],
+      why: "<b>Trade-off:</b> says what it does; drops the raccoon brand and its 29k NuGet downloads unless nuget.org transfers popularity.",
+      placeholder: "Notes"
+    },
+    {
+      id: "N3",
+      claim: "The new name is <code>memdex</code>",
+      detail: [
+        "Memory + index — covers both halves of the feature set: notes memory and the code index. 6 characters.",
+        "Free on NuGet. <strong>npm <code>memdex</code> is taken by an agent-facing project locator</strong> (updated 2026-05-27) — same domain, so search collisions are likely."
+      ],
+      why: "<b>Risk:</b> another agent tool already uses the name on npm and GitHub.",
+      placeholder: "Notes"
+    },
+    {
+      id: "N4",
+      claim: "The new name is <code>mem-search</code> (your suggestion)",
+      detail: [
+        "Free on NuGet, npm and PyPI. Says what the tool does: search over memory.",
+        "<strong><code>memsearch</code> (no dash) is zilliztech/memsearch, a 3,006-star agent-memory tool</strong>; the dashed form will be confused with it. <code>memsearch</code> itself is free on NuGet but taken on npm and PyPI."
+      ],
+      why: "<b>Risk:</b> people who search for us find Zilliz first, and the other way round.",
+      placeholder: "Notes"
+    },
+    {
+      id: "N5",
+      claim: "The new name is <code>dotnet-memory</code> (your suggestion)",
+      detail: [
+        "Free on NuGet, npm and PyPI. Signals .NET, which is rare in this space (all top-10 peers are Python or TypeScript).",
+        "In .NET, \"memory\" means RAM: <code>dotnet-gcdump</code>, <code>dotnet-counters</code>, JetBrains dotMemory. The <code>dotnet-</code> prefix also reads as a Microsoft SDK tool. 13 characters to type. <code>dotmem</code> has the same problem (dotMemory); <code>memnet</code> is taken on NuGet."
+      ],
+      why: "<b>Risk:</b> .NET users expect a memory profiler and leave; non-.NET users skip it as a .NET-only tool.",
+      placeholder: "Notes"
+    },
+    {
+      group: "Rename scope",
+      id: "S1",
+      claim: "Only the public surface takes the new name; internals keep AiRaccoon",
+      detail: [
+        "Changes: NuGet <code>PackageId</code>, <code>ToolCommandName</code>, <code>.mcp/server.json</code> name, README title and install lines, docs that show commands, the GitHub repo name. Keeps: C# namespaces <code>AiRaccoon.*</code>, <code>AIRACCOON_*</code> env vars, the <code>.ai-raccoon</code> data directory, and <code>IdentityProof.DomainLabel = \"ai-raccoon/identity/v1\"</code>.",
+        "Measured: the string <code>ai-raccoon</code> occurs 10,083 times in 1,110 tracked files; <code>AiRaccoon</code> appears in 1,672 .cs files; <code>AIRACCOON_</code> in 186 files."
+      ],
+      why: "<b>If we rename internals too:</b> every existing install loses its bank path and env config, and the identity label change breaks existing proofs. That is a migration, not a rename.",
+      placeholder: "Notes — e.g. also rename env vars with fallback to the old ones"
+    },
+    {
+      id: "S2",
+      claim: "The new package uses the new command; ai-raccoon ships one last version, then is deprecated",
+      detail: [
+        "Measured: two tool packages with the <strong>same</strong> command name cannot both be installed (\"Command conflicts with an existing command from another tool\"). With different command names they can.",
+        "So: new id ships command <code>&lt;new&gt;</code>. <code>ai-raccoon</code> gets one final version with the same code that prints a one-line move notice on stderr, then every version of <code>ai-raccoon</code> and <code>arasz.ai-raccoon</code> is deprecated with the new id as the alternate."
+      ],
+      why: "<b>Alternative:</b> the new package keeps command <code>ai-raccoon</code> for one release so no <code>.mcp.json</code> breaks — but then a user cannot hold both packages, and the name change is invisible where people type it.",
+      placeholder: "Notes"
+    },
+    {
+      id: "S3",
+      claim: "The GitHub repo Arasz/ai-raccoon is renamed to Arasz/&lt;new&gt;",
+      detail: [
+        "GitHub redirects the old URL for web, clone and API (seen for OpenMemory → LongMemory and cipher → byterover-cli). Badges, workflow badge URLs and links in docs get updated in the same PR.",
+        "This is a public action on your account; I run <code>gh repo rename</code> only after you approve here."
+      ],
+      why: "<b>If we do not:</b> the repo name and package name differ, and search on GitHub still shows ai-raccoon.",
+      placeholder: "Notes"
+    },
+    {
+      id: "S4",
+      claim: "The rename ships as 4.0.0",
+      detail: [
+        "A new package id and command name break install instructions and <code>.mcp.json</code> entries, so semver says major. Bumping VERSION on main auto-cuts a public release and needs your two release gates (branch protection + publish.yml production approval)."
+      ],
+      why: "<b>If minor:</b> users get a renamed command without a major-version warning.",
+      placeholder: "Notes"
+    },
+    {
+      group: "Publishing and README",
+      id: "P1",
+      claim: "publish.yml publishes server.json to the official MCP Registry with mcp-publisher",
+      detail: [
+        "Server name becomes <code>io.github.arasz/&lt;new&gt;</code> (every registry entry seen uses this reverse-DNS form; current <code>ai-raccoon/agent-memory</code> likely fails). Auth by GitHub OIDC, so no new secret. The step runs after the NuGet push.",
+        "Not yet checked: how the registry verifies NuGet ownership (likely a marker in the package README). The plan step reads the registry docs first."
+      ],
+      why: "<b>Today:</b> registry search for \"raccoon\" returns 0 servers. This is the channel MCP clients and directories read from.",
+      placeholder: "Notes"
+    },
+    {
+      id: "P2",
+      claim: "I open a PR on punkpeye/awesome-mcp-servers adding one line for the tool",
+      detail: [
+        "The list has 98,874 stars and 0 mentions of raccoon. One line in its \"Knowledge &amp; Memory\" section, in the list's own format, after the rename and the 4.0.0 release are live.",
+        "Public PR from your GitHub account."
+      ],
+      why: "<b>Order matters:</b> listing before the rename puts the old name into a list we do not control.",
+      placeholder: "Notes"
+    },
+    {
+      id: "P3",
+      claim: "The README gets a demo GIF made from a committed VHS tape",
+      detail: [
+        "A <code>docs/demo/demo.tape</code> script (charmbracelet/vhs, <code>brew install vhs</code>) records install → add memory → query with hybrid hits, ~20 s. The tape is in git, so anyone can re-record after a UI change.",
+        "Alternative: a GIF of Claude Code using the tool, recorded by you by hand — more convincing, not reproducible."
+      ],
+      why: "<b>Peers:</b> 5–48 images/GIFs per README; ours has 3 and leads with an architecture diagram.",
+      placeholder: "Notes — terminal demo or Claude Code demo?"
+    },
+    {
+      id: "P4",
+      claim: "The README top gets a factual comparison with mem0, basic-memory and claude-mem",
+      detail: [
+        "Rows: runs locally / needs cloud, storage, code index, per-project scope, hybrid search, MCP transport, language/runtime, license. Every cell taken from that project's own README or docs, link in a footnote. No speed claims we did not measure."
+      ],
+      why: "<b>If unsourced:</b> a wrong cell about a 70k-star project gets called out in public.",
+      placeholder: "Notes — add or drop a competitor?"
+    },
+    {
+      id: "P5",
+      claim: "The public benchmark is retrieval recall on a public dataset, with a runnable script",
+      detail: [
+        "Our existing granite eval runs on a private bank copy, so nobody else can rerun it. Proposal: a script that ingests a public dataset (LongMemEval-S, the set mem0 and supermemory quote) into a scratch bank and reports recall@5/@10 for keyword, semantic and hybrid, with the dataset hash and machine pinned in the output.",
+        "Large step (dataset adapter + harness + one full run). It ships after the rename, in its own PR."
+      ],
+      why: "<b>Caveat:</b> LongMemEval tests chat-history recall; our strength is project and code memory. A good number there is credible; a weak one is public too.",
+      placeholder: "Notes — dataset choice, or our own corpus made public?"
+    },
+    {
+      group: "Process",
+      id: "O1",
+      claim: "You email account@nuget.org for a consolidation popularity transfer after 4.0.0 is stable",
+      detail: [
+        "Request: move popularity of both <code>ai-raccoon</code> (29,222 downloads) and <code>arasz.ai-raccoon</code> (3,401) to the new id. I draft the email text; you send it. Also ask whether <code>ai-raccoon</code> already received a transfer in August — if yes, the chain rule blocks a separate transfer and only the consolidation form works."
+      ],
+      why: "<b>If skipped:</b> the new id starts at 0 downloads and ranks below MemoryLens.Mcp (5,030).",
+      placeholder: "Notes"
+    },
+    {
+      id: "O2",
+      claim: "The task runs the high-effort loop",
+      detail: [
+        "Rename across ~1,100 files plus a release, a registry step in CI, and README work: MoE plan review and MoE implementation review."
+      ],
+      why: "<b>Low loop</b> saves tokens but a missed reference in docs or CI breaks the first release under the new name.",
+      placeholder: "Notes"
+    }
+  ];
+</script>
+
+
+<style>
+  :root {
+    --ink: #141a21; --paper: #eef2f5; --surface: #f8fafb; --sunk: #e4eaef;
+    --line: #cbd5dd; --grey: #56626e; --dim: #7d8894;
+    --warn: #a8503a; --live: #12707c; --flag: #8a6a1f; --ok: #2f6d4f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #e6ecf2; --paper: #0f141a; --surface: #161d25; --sunk: #10161c;
+      --line: #2b3742; --grey: #9aa7b4; --dim: #6f7c89;
+      --warn: #d98467; --live: #4fc3cf; --flag: #d7b45a; --ok: #6fbf95;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ink: #e6ecf2; --paper: #0f141a; --surface: #161d25; --sunk: #10161c;
+    --line: #2b3742; --grey: #9aa7b4; --dim: #6f7c89;
+    --warn: #d98467; --live: #4fc3cf; --flag: #d7b45a; --ok: #6fbf95;
+  }
+  :root[data-theme="light"] {
+    --ink: #141a21; --paper: #eef2f5; --surface: #f8fafb; --sunk: #e4eaef;
+    --line: #cbd5dd; --grey: #56626e; --dim: #7d8894;
+    --warn: #a8503a; --live: #12707c; --flag: #8a6a1f; --ok: #2f6d4f;
+  }
+
+  body {
+    margin: 0; padding: clamp(1.5rem,4vw,3rem) 1.1rem 11rem;
+    background: var(--paper); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 54rem; margin: 0 auto; display: flex; flex-direction: column; gap: 2.5rem; }
+  .mono, h1, h2, .tag, .verdict-opt, .btn, .did { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; }
+
+  header { display: flex; flex-direction: column; gap: .8rem; }
+  .tag { font-size: .72rem; letter-spacing: .15em; text-transform: uppercase; color: var(--dim); }
+  h1 { margin: 0; font-size: clamp(1.5rem,4vw,2.2rem); line-height: 1.15; letter-spacing: -.03em; font-weight: 600; text-wrap: balance; }
+  .lede { margin: 0; max-width: 62ch; color: var(--grey); }
+  h2 {
+    margin: 0 0 -.6rem; font-size: .76rem; letter-spacing: .15em; text-transform: uppercase;
+    color: var(--dim); font-weight: 600; padding-bottom: .5rem; border-bottom: 1px solid var(--line);
+  }
+
+  .d { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 1.1rem 1.2rem; display: flex; flex-direction: column; gap: .85rem; }
+  .d.answered { border-left: 3px solid var(--ok); }
+  .d-head { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: baseline; }
+  .did { font-size: .74rem; letter-spacing: .1em; font-weight: 600; color: var(--live); white-space: nowrap; }
+  .d-claim { font-weight: 600; font-size: 1.02rem; flex: 1 1 18rem; }
+  .d-body { margin: 0; color: var(--grey); font-size: .94rem; }
+  .d-body + .d-body { margin-top: -.35rem; }
+  .d-body strong { color: var(--ink); font-weight: 600; }
+  code { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; font-size: .87em; background: var(--sunk); border: 1px solid var(--line); border-radius: 3px; padding: .06em .32em; }
+  .why { border-left: 3px solid var(--flag); background: var(--sunk); padding: .6rem .85rem; border-radius: 0 4px 4px 0; font-size: .9rem; color: var(--grey); }
+  .why b { color: var(--ink); }
+
+  fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .55rem; }
+  legend { padding: 0; font-size: .74rem; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); font-family: ui-monospace, Menlo, monospace; }
+  .verdicts { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .verdict-opt { position: relative; }
+  .verdict-opt input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .verdict-opt span {
+    display: inline-block; cursor: pointer; user-select: none;
+    border: 1px solid var(--line); background: var(--paper); border-radius: 3px;
+    padding: .32rem .7rem; font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; color: var(--grey);
+  }
+  .verdict-opt input:focus-visible + span { outline: 2px solid var(--live); outline-offset: 2px; }
+  .verdict-opt input:checked + span[data-v="approve"] { background: var(--ok);   border-color: var(--ok);   color: var(--paper); }
+  .verdict-opt input:checked + span[data-v="change"]  { background: var(--flag); border-color: var(--flag); color: var(--paper); }
+  .verdict-opt input:checked + span[data-v="reject"]  { background: var(--warn); border-color: var(--warn); color: var(--paper); }
+  .verdict-opt input:checked + span[data-v="defer"]   { background: var(--grey); border-color: var(--grey); color: var(--paper); }
+
+  textarea {
+    width: 100%; box-sizing: border-box; resize: vertical; min-height: 3.2rem;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 4px; padding: .55rem .7rem; font: inherit; font-size: .93rem; line-height: 1.5;
+  }
+  textarea:focus-visible { outline: 2px solid var(--live); outline-offset: 1px; border-color: var(--live); }
+  textarea::placeholder { color: var(--dim); }
+
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--surface); border-top: 1px solid var(--line); padding: .7rem 1.1rem; display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; justify-content: center; }
+  .count { font-size: .85rem; color: var(--grey); font-variant-numeric: tabular-nums; }
+  .btn { cursor: pointer; border: 1px solid var(--live); background: var(--live); color: var(--paper); border-radius: 3px; padding: .45rem 1rem; font-size: .76rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
+  .btn.secondary { background: transparent; color: var(--live); }
+  .btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* The status line is the whole point of the fallback chain: it names the mechanism used and
+     where the bytes went. Never let a save be silent. */
+  #status { flex-basis: 100%; text-align: center; font-size: .86rem; color: var(--grey); margin: 0; }
+  #status.ok   { color: var(--ok); }
+  #status.warn { color: var(--flag); }
+  #status.bad  { color: var(--warn); }
+  #status code { font-size: .85em; }
+
+  .out { display: flex; flex-direction: column; gap: .6rem; }
+  .out textarea { min-height: 14rem; font-family: ui-monospace, Menlo, monospace; font-size: .84rem; }
+  .hint { font-size: .85rem; color: var(--dim); margin: 0; }
+  .path { word-break: break-all; }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="tag" id="hdr-sub"></div>
+    <h1 id="hdr-title"></h1>
+    <p class="lede">
+      Rule on each item and add a note where it matters. Answers save in this browser as you type,
+      so you can leave and come back.
+    </p>
+    <p class="lede" id="hdr-stale"><strong>Reviewed something else in this browser before?</strong>
+      Press <b>Clear all</b> first — local pages share one storage area, and a stale answer that
+      looks like a fresh one is the failure mode this form exists to prevent.</p>
+    <p class="lede" id="hdr-src"></p>
+  </header>
+
+  <div id="cards"></div>
+
+  <div class="out" id="out" hidden>
+    <p class="hint" id="outHint">Select all and copy, then paste this back into the conversation.</p>
+    <textarea id="outText" readonly aria-label="Generated feedback"></textarea>
+  </div>
+</div>
+
+<div class="bar">
+  <span class="count" id="count"></span>
+  <button class="btn" id="save" type="button">Save feedback</button>
+  <button class="btn secondary" id="copy" type="button">Copy feedback</button>
+  <button class="btn secondary" id="show" type="button">Show as text</button>
+  <button class="btn secondary" id="clear" type="button">Clear all</button>
+  <p id="status" role="status" aria-live="polite"></p>
+</div>
+
+<script>
+  var VERDICTS = ["approve", "change", "reject", "defer"];
+
+  document.getElementById("hdr-title").textContent = CONFIG.title;
+  document.getElementById("hdr-sub").textContent = CONFIG.subtitle;
+  document.title = CONFIG.title;
+  if (CONFIG.source) {
+    document.getElementById("hdr-src").innerHTML = "Full document: <code>" + esc(CONFIG.source) + "</code>";
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  /* ---- render ---- */
+  var host = document.getElementById("cards");
+  var currentGroup = null;
+  DECISIONS.forEach(function (d) {
+    if (d.group && d.group !== currentGroup) {
+      currentGroup = d.group;
+      var h = document.createElement("h2");
+      h.textContent = d.group;
+      host.appendChild(h);
+    }
+    var card = document.createElement("div");
+    card.className = "d";
+    card.dataset.id = d.id;
+
+    var head = document.createElement("div");
+    head.className = "d-head";
+    var idSpan = document.createElement("span");
+    idSpan.className = "did";
+    idSpan.textContent = d.id;
+    var claimSpan = document.createElement("span");
+    claimSpan.className = "d-claim";
+    claimSpan.textContent = d.claim || "";
+    head.appendChild(idSpan);
+    head.appendChild(claimSpan);
+    card.appendChild(head);
+
+    (d.detail || []).forEach(function (p) {
+      var el = document.createElement("p");
+      el.className = "d-body";
+      el.innerHTML = p;
+      card.appendChild(el);
+    });
+
+    if (d.why) {
+      var why = document.createElement("div");
+      why.className = "why";
+      why.innerHTML = d.why;
+      card.appendChild(why);
+    }
+
+    var fs = document.createElement("fieldset");
+    var lg = document.createElement("legend");
+    lg.textContent = "Verdict";
+    fs.appendChild(lg);
+    var holder = document.createElement("div");
+    holder.className = "verdicts";
+    VERDICTS.forEach(function (v) {
+      var label = document.createElement("label");
+      label.className = "verdict-opt";
+      var input = document.createElement("input");
+      input.type = "radio";
+      input.name = "v-" + d.id;
+      input.value = v;
+      var span = document.createElement("span");
+      span.dataset.v = v;
+      span.textContent = v;
+      label.appendChild(input);
+      label.appendChild(span);
+      holder.appendChild(label);
+    });
+    fs.appendChild(holder);
+    card.appendChild(fs);
+
+    var ta = document.createElement("textarea");
+    ta.placeholder = d.placeholder || "Notes";
+    ta.setAttribute("aria-label", d.id + " notes");
+    card.appendChild(ta);
+
+    host.appendChild(card);
+  });
+
+  var cards = Array.prototype.slice.call(document.querySelectorAll(".d"));
+
+  /* ---- state ---- */
+  function state() {
+    var out = {};
+    cards.forEach(function (card) {
+      var id = card.dataset.id;
+      var picked = card.querySelector('input[name="v-' + id + '"]:checked');
+      var note = card.querySelector("textarea").value.trim();
+      if (picked || note) { out[id] = { verdict: picked ? picked.value : "", note: note }; }
+    });
+    return out;
+  }
+
+  function paint() {
+    var s = state();
+    cards.forEach(function (c) { c.classList.toggle("answered", !!(s[c.dataset.id] && s[c.dataset.id].verdict)); });
+    var n = Object.keys(s).filter(function (k) { return s[k].verdict; }).length;
+    document.getElementById("count").textContent = n + " of " + cards.length + " answered";
+  }
+
+  function save() {
+    try { localStorage.setItem(CONFIG.storageKey, JSON.stringify(state())); } catch (e) { /* private mode */ }
+    paint();
+  }
+
+  function load() {
+    var raw;
+    try { raw = localStorage.getItem(CONFIG.storageKey); } catch (e) { return; }
+    if (!raw) { return; }
+    var s;
+    try { s = JSON.parse(raw); } catch (e) { return; }
+    cards.forEach(function (card) {
+      var e = s[card.dataset.id];
+      if (!e) { return; }
+      if (e.verdict) {
+        var input = card.querySelector('input[name="v-' + card.dataset.id + '"][value="' + e.verdict + '"]');
+        if (input) { input.checked = true; }
+      }
+      if (e.note) { card.querySelector("textarea").value = e.note; }
+    });
+  }
+
+  /* ---- markdown (see references/result-template.md) ---- */
+  function markdownNote(note) {
+    return note.split("\n").map(function (line) { return "> " + line; }).join("\n");
+  }
+
+  function markdown() {
+    var s = state();
+    var lines = [];
+    var answered = cards.filter(function (c) { return s[c.dataset.id] && s[c.dataset.id].verdict; });
+    lines.push("# Refinement feedback — " + CONFIG.title);
+    lines.push("");
+    lines.push("<!-- refinement-form: " + CONFIG.storageKey +
+               " · saved " + new Date().toISOString() +
+               " · answered " + answered.length + "/" + cards.length + " -->");
+    if (CONFIG.source) { lines.push(""); lines.push("Source document: `" + CONFIG.source + "`"); }
+    lines.push("");
+
+    cards.forEach(function (card) {
+      var id = card.dataset.id;
+      var e = s[id];
+      if (!e || !e.verdict) { return; }
+      lines.push("## " + id + " — " + card.querySelector(".d-claim").textContent.trim());
+      lines.push("");
+      lines.push("**Verdict:** " + e.verdict.toUpperCase());
+      lines.push("");
+      lines.push("**Notes:**");
+      lines.push("");
+      lines.push(e.note ? markdownNote(e.note) : "_(none)_");
+      lines.push("");
+      lines.push("---");
+      lines.push("");
+    });
+
+    var missing = cards.filter(function (c) { return !(s[c.dataset.id] && s[c.dataset.id].verdict); });
+    lines.push("## Not answered");
+    lines.push("");
+    if (missing.length) {
+      missing.forEach(function (c) {
+        var e = s[c.dataset.id];
+        lines.push("- " + c.dataset.id + " — " + c.querySelector(".d-claim").textContent.trim() +
+                   (e && e.note ? " (note only, no verdict)" : ""));
+        if (e && e.note) { lines.push(""); lines.push(e.note.split("\n").map(function (line) {
+          return "  > " + line;
+        }).join("\n")); lines.push(""); }
+      });
+    } else {
+      lines.push("_(none — every item has a verdict)_");
+    }
+    lines.push("");
+    lines.push("<!-- end refinement feedback -->");
+    return lines.join("\n");
+  }
+
+  /* ---- status ---- */
+  var statusEl = document.getElementById("status");
+  function report(kind, html) {
+    statusEl.className = kind;
+    statusEl.innerHTML = html;
+  }
+
+  function revealText(hint) {
+    var out = document.getElementById("out");
+    document.getElementById("outText").value = markdown();
+    document.getElementById("outHint").textContent = hint || "Select all and copy, then paste this back into the conversation.";
+    out.hidden = false;
+    out.scrollIntoView({ block: "nearest" });
+  }
+
+  /* ---- remembered output directory -------------------------------------------------
+     A file:// page cannot discover its own folder, and startIn takes only the
+     WellKnownDirectory enum (a path throws TypeError) — so the folder cannot be preset.
+     What CAN be done: grant the directory ONCE, persist the FileSystemDirectoryHandle in
+     IndexedDB (which works on file://), and write silently on every later save. Handles
+     survive reload; the permission does not, so it is re-requested inside the click
+     handler, where a user gesture is available. Net effect: one dialog ever, not one per
+     save. Choose the folder holding this HTML file and the picker never returns. */
+  var DB = "refinement-fs", STORE = "handles", KEY = CONFIG.storageKey + ":dir";
+
+  function idb(mode, fn) {
+    return new Promise(function (resolve, reject) {
+      var open = indexedDB.open(DB, 1);
+      open.onupgradeneeded = function () { open.result.createObjectStore(STORE); };
+      open.onerror = function () { reject(open.error); };
+      open.onsuccess = function () {
+        var tx = open.result.transaction(STORE, mode);
+        var rq = fn(tx.objectStore(STORE));
+        rq.onsuccess = function () { resolve(rq.result); };
+        rq.onerror = function () { reject(rq.error); };
+      };
+    });
+  }
+
+  var loadDir = function () { return idb("readonly", function (s) { return s.get(KEY); }).catch(function () { return null; }); };
+  var saveDir = function (h) { return idb("readwrite", function (s) { return s.put(h, KEY); }).catch(function () { return null; }); };
+
+  /// Writes into a granted directory. Returns false if permission is refused or gone.
+  async function writeInto(dir, text) {
+    var opts = { mode: "readwrite" };
+    if ((await dir.queryPermission(opts)) !== "granted"
+        && (await dir.requestPermission(opts)) !== "granted") { return false; }
+    var fh = await dir.getFileHandle(CONFIG.outName, { create: true });
+    var w = await fh.createWritable();
+    await w.write(text);
+    await w.close();
+    return true;
+  }
+
+  /* ---- save chain: remembered dir -> directory grant -> download -> clipboard -> textarea ----
+     Verified on Chrome 150 (file://): the File System Access API is exposed and is a secure
+     context, but throws SecurityError unless called inside the click handler. Firefox and
+     WebKit do not expose it at all and fall straight through to the download. */
+  document.getElementById("save").addEventListener("click", async function () {
+    var text = markdown();
+
+    if (typeof window.showDirectoryPicker === "function") {
+      try {
+        // 1a) Already granted a folder in a previous session — write with no dialog at all.
+        var dir = await loadDir();
+        if (dir && await writeInto(dir, text)) {
+          report("ok", "Saved <code>" + esc(CONFIG.outName) + "</code> to the folder you granted earlier — no dialog needed.");
+          return;
+        }
+
+        // 1b) First save (or the grant was revoked): ask once, then remember it forever.
+        dir = await window.showDirectoryPicker({ id: "refinement-out", mode: "readwrite" });
+        if (await writeInto(dir, text)) {
+          await saveDir(dir);
+          report("ok", "Saved <code>" + esc(CONFIG.outName) + "</code> to <code>" + esc(dir.name) +
+            "</code>. That folder is remembered — later saves write straight there.");
+          return;
+        }
+        report("warn", "Write permission was refused — nothing was written.");
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          // Cancelled on purpose. Do NOT fall through to a download the reviewer didn't ask for.
+          report("warn", "Save cancelled — nothing was written.");
+          return;
+        }
+        report("warn", "Direct save failed (" + esc(err && err.name) + "). Falling back to a download…");
+      }
+    }
+
+    // 2) a[download] — lands in the browser's download folder, NOT next to this file.
+    try {
+      var blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = CONFIG.outName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      report("warn", "Download initiated for <code>" + esc(CONFIG.outName) + "</code> to your <b>browser's download folder</b> — " +
+        "this is <b>not</b> next to this page." +
+        (CONFIG.expectedDir ? " Move it to <code class=\"path\">" + esc(CONFIG.expectedDir) + "</code>, or tell the agent where it is." : ""));
+      revealText("The download was initiated. If it did not appear, copy this generated feedback manually.");
+      return;
+    } catch (err2) {
+      report("warn", "Download failed (" + esc(err2 && err2.name) + "). Trying the clipboard…");
+    }
+
+    // 3) clipboard
+    try {
+      await navigator.clipboard.writeText(text);
+      report("ok", "Copied to the clipboard — paste it back into the conversation.");
+      revealText("Also shown below, in case the paste goes wrong.");
+      return;
+    } catch (err3) {
+      // 4) always-visible textarea — the guaranteed way out
+      revealText("Could not save or copy automatically. Select all of this and copy it manually.");
+      report("bad", "Automatic save and copy both failed. The full feedback is in the box above — copy it by hand.");
+    }
+  });
+
+  document.getElementById("copy").addEventListener("click", async function (ev) {
+    var btn = ev.currentTarget;
+    try {
+      await navigator.clipboard.writeText(markdown());
+      btn.textContent = "Copied";
+      report("ok", "Copied to the clipboard — paste it back into the conversation.");
+    } catch (e) {
+      revealText("Clipboard access was refused. Select all of this and copy it manually.");
+      report("warn", "Clipboard refused — the text is in the box above.");
+    }
+    setTimeout(function () { btn.textContent = "Copy feedback"; }, 2200);
+  });
+
+  document.getElementById("show").addEventListener("click", function () {
+    revealText();
+    document.getElementById("outText").focus();
+    document.getElementById("outText").select();
+  });
+
+  document.getElementById("clear").addEventListener("click", function () {
+    cards.forEach(function (card) {
+      var picked = card.querySelector('input[name="v-' + card.dataset.id + '"]:checked');
+      if (picked) { picked.checked = false; }
+      card.querySelector("textarea").value = "";
+    });
+    document.getElementById("out").hidden = true;
+    report("", "Cleared. Nothing saved in this browser for this review.");
+    save();
+  });
+
+  document.addEventListener("input", save);
+  document.addEventListener("change", save);
+
+  load();
+  paint();
+</script>

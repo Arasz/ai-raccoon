@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Watch;
 using AiRaccoon.Settings;
@@ -143,12 +144,12 @@ public sealed class WatchRegistrationCommandsTests
     }
 
     [Theory]
-    [InlineData("watching-disabled", ErrorCode.Usage.InvalidValue, $"ai-raccoon settings watch enable {Project} true")]
-    [InlineData("path-outside-scope", ErrorCode.Usage.InvalidValue, $"ai-raccoon settings ingest scope add {Project} /repo")]
+    [InlineData("watching-disabled", ErrorCode.Usage.InvalidValue, $"{{command}} settings watch enable {Project} true")]
+    [InlineData("path-outside-scope", ErrorCode.Usage.InvalidValue, $"{{command}} settings ingest scope add {Project} /repo")]
     [InlineData("path-not-found", ErrorCode.Usage.InvalidValue, "a path that exists")]
     [InlineData("watch-overlap", ErrorCode.Usage.InvalidValue, "/cover")]
-    [InlineData("project-not-registered", ErrorCode.Usage.ProjectUnknown, $"ai-raccoon project id register {Project}")]
-    [InlineData("project-retired", ErrorCode.Usage.ProjectUnknown, "ai-raccoon project id check")]
+    [InlineData("project-not-registered", ErrorCode.Usage.ProjectUnknown, $"{{command}} project id register {Project}")]
+    [InlineData("project-retired", ErrorCode.Usage.ProjectUnknown, $"{{command}} project id check")]
     public async Task Add_Refused_ExitsNonZero_WithTheFix(string kind, int expectedExit, string fix)
     {
         var refusal = new WatchRefusal(kind, $"{kind} reason", kind == "watch-overlap" ? "/cover" : null);
@@ -159,7 +160,7 @@ public sealed class WatchRegistrationCommandsTests
         exit.ShouldBe(expectedExit);
         stdout.ShouldBeEmpty();
         stderr.ShouldStartWith($"ai-raccoon: {kind}: ");
-        stderr.ShouldContain(fix);
+        stderr.ShouldContain(ToolName.Describe(fix));
     }
 
     private static string[] Lines(string output) => output.TrimEnd().ReplaceLineEndings("\n").Split('\n');

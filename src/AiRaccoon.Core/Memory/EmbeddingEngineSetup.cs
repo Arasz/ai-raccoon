@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 namespace AiRaccoon.Core.Memory;
 
 /// <summary>
@@ -8,9 +9,9 @@ namespace AiRaccoon.Core.Memory;
 public static class EmbeddingEngineSetup
 {
     /// <summary>Installs the bundled default local engine (`model embedding set local`, ADR-0076); the memory twin of CodeEngineSetup.DefaultModelCommand.</summary>
-    public const string DefaultModelCommand = "ai-raccoon model embedding set local";
+    public static readonly string DefaultModelCommand = $"{ToolName.Command} model embedding set local";
 
     /// <summary>The em-dash clause `doctor` appends when a remote provider has no API key — verbatim from SettingsCommands.ModelSetOpenAiAsync's warning.</summary>
-    public const string NoApiKeyRemedy =
-        "no API key set; run 'ai-raccoon model embedding set openai <model> --api-key <key>' or embeddings will fail";
+    public static readonly string NoApiKeyRemedy =
+        $"no API key set; run '{ToolName.Command} model embedding set openai <model> --api-key <key>' or embeddings will fail";
 }

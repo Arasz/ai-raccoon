@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Diagnostics;
 using System.Globalization;
 using AiRaccoon.Core.Memory;
@@ -193,7 +194,7 @@ public sealed partial class DoctorCommands(
         IReadOnlyDictionary<CorpusEngineProbe, CorpusEngineState> engines,
         EmbeddingThreadsState threads, string? coreMl, MigrationState migration, StandardStreams streams)
     {
-        await streams.WriteOutputLineAsync($"ai-raccoon doctor: {bankPath}");
+        await streams.WriteOutputLineAsync($"{ToolName.Command} doctor: {bankPath}");
         await streams.WriteOutputLineAsync($"user_version: {report.StoredVersion} (this binary: {report.CurrentVersion})");
         await streams.WriteOutputLineAsync($"application_id: {report.StoredDigest} (expected: {report.ExpectedDigest})");
         foreach (var probe in CorpusEngineProbe.All)
@@ -235,7 +236,7 @@ public sealed partial class DoctorCommands(
         {
             case SchemaDoctorStatus.VersionAheadOfBinary:
                 await streams.WriteOutputLineAsync(
-                    $"status: SCHEMA NEWER THAN THIS BINARY (bank is v{report.StoredVersion}, this binary supports up to v{report.CurrentVersion}) — update ai-raccoon");
+                    $"status: SCHEMA NEWER THAN THIS BINARY (bank is v{report.StoredVersion}, this binary supports up to v{report.CurrentVersion}) — update {ToolName.Command}");
                 return ErrorCode.Bank.SchemaNewerThanBinary;
 
             case SchemaDoctorStatus.Healthy:
@@ -259,7 +260,7 @@ public sealed partial class DoctorCommands(
                 }
 
                 await streams.WriteOutputLineAsync(
-                    "remedy: start the server (ai-raccoon serve) — it repairs the schema on every open");
+                    $"remedy: start the server ({ToolName.Command} serve) — it repairs the schema on every open");
                 return ErrorCode.Bank.SchemaMismatch;
         }
     }

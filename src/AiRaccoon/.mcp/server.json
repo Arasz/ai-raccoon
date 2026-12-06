@@ -1,12 +1,12 @@
 {
     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
     "description": "Agent memory over MCP: project-scoped memory bank, workspace sandboxes, hybrid search, cloud sync.",
-    "name": "ai-raccoon/agent-memory",
+    "name": "io.github.Arasz/racmem",
     "version": "__VERSION__",
     "packages": [
         {
             "registryType": "nuget",
-            "identifier": "ai-raccoon",
+            "identifier": "racmem",
             "version": "__VERSION__",
             "transport": {
                 "type": "stdio"
@@ -23,7 +23,7 @@
     ],
     "repository": {
         "id": "1320945078",
-        "url": "https://github.com/Arasz/ai-raccoon",
+        "url": "https://github.com/Arasz/racmem",
         "source": "github"
     }
 }

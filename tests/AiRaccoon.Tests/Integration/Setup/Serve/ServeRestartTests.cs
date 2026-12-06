@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Net;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Infrastructure.Sqlite.Encryption.Providers;
@@ -249,10 +250,32 @@ public sealed class ServeRestartTests : IDisposable
         var exit = await run.Exit.WaitAsync(TestContext.Current.CancellationToken);
 
         // Nothing took the port: the same listener held it throughout.
-        run.Stderr.ShouldContain("does not identify as an ai-raccoon");
+        run.Stderr.ShouldContain($"does not identify as the {ToolName.Command} server");
         run.Stderr.ShouldNotContain("took the port");
         exit.ShouldBe(ErrorCode.Port.ForeignListener);
         fake.ShutdownRequests.ShouldBe(0);
+        run.Stdout.ShouldBeEmpty();
+    }
+
+    [RetryFact]
+    public async Task ANewerServer_IsNeverAskedToStop_AndBothVersionsAreNamed()
+    {
+        await using var env = await EnvScope.AcquireAsync(TestContext.Current.CancellationToken,
+            (EnvEncryptionKeyProvider.EnvVarName, null));
+        using var lease = LoopbackPort.Reserve();
+        var port = lease.Port;
+        (await new McpTokenFile(_dataRoot).EnsureAsync(TestContext.Current.CancellationToken)).ShouldNotBeNull();
+        lease.ReleaseForBind();
+        await using var fake = await StartProvenFakeAsync(port, HttpStatusCode.Accepted, version: "999.0.0+abc");
+        await using var run = Start(["--data-root", _dataRoot, "serve", "--port", port.ToString(), "--restart"]);
+
+        var exit = await run.Exit.WaitAsync(TestContext.Current.CancellationToken);
+
+        exit.ShouldBe(ErrorCode.Port.NewerServer);
+        fake.ShutdownRequests.ShouldBe(0);
+        run.Stderr.ShouldContain("999.0.0+abc");
+        run.Stderr.ShouldContain("newer than this binary");
+        run.Stderr.ShouldContain("serve --restart");
         run.Stdout.ShouldBeEmpty();
     }
 

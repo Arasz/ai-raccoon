@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Embedding;
 using AiRaccoon.Infrastructure.Embedding.Manifest;
 
@@ -36,7 +37,7 @@ public sealed class EmbeddingManifestLoader(
         if (!File.Exists(manifestPath))
         {
             throw new EmbeddingModelRejectedException(
-                $"Configured embedding model directory '{modelDirectory}' has no {EmbeddingManifest.FileName}. A local model directory must contain a {EmbeddingManifest.FileName} describing its files, tokenizer, pooling and dimensions — run 'ai-raccoon model download <repo-id>' to create one, or point embedding.model at a .onnx file for the legacy path.");
+                $"Configured embedding model directory '{modelDirectory}' has no {EmbeddingManifest.FileName}. A local model directory must contain a {EmbeddingManifest.FileName} describing its files, tokenizer, pooling and dimensions — run '{ToolName.Command} model download <repo-id>' to create one, or point embedding.model at a .onnx file for the legacy path.");
         }
 
         EmbeddingManifest manifest;
@@ -63,14 +64,14 @@ public sealed class EmbeddingManifestLoader(
             if (!File.Exists(path))
             {
                 throw new EmbeddingModelRejectedException(
-                    $"Manifest '{manifestPath}' declares file '{file.Path}' but it is missing from '{modelDirectory}'. Re-run 'ai-raccoon model download' to restore the model directory.");
+                    $"Manifest '{manifestPath}' declares file '{file.Path}' but it is missing from '{modelDirectory}'. Re-run '{ToolName.Command} model download' to restore the model directory.");
             }
 
             var actual = hasher.Sha256OfFile(path);
             if (!actual.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))
             {
                 throw new EmbeddingModelRejectedException(
-                    $"Manifest '{manifestPath}' pins '{file.Path}' to sha256 {file.Sha256}, but the file on disk hashes to {actual}. The model directory may have been tampered with or partially replaced — re-run 'ai-raccoon model download' to restore a clean copy.");
+                    $"Manifest '{manifestPath}' pins '{file.Path}' to sha256 {file.Sha256}, but the file on disk hashes to {actual}. The model directory may have been tampered with or partially replaced — re-run '{ToolName.Command} model download' to restore a clean copy.");
             }
         }
 

@@ -6,7 +6,7 @@ probes it through Hermes' memory-plugin discovery (spawning a real
 server against a TEMP ``--data-root`` bank, so the probe never touches
 the real bank), activates it with ``hermes config set memory.provider
 ai-raccoon``, and excludes the ``hermes/`` source prefix from shared
-extraction (``ai-raccoon settings extract exclude add hermes/`` — a settings
+extraction (``racmem settings extract exclude add hermes/`` — a settings
 write against the default bank, which is created on first open if
 absent).
 
@@ -49,7 +49,7 @@ if provider is None:
     print("PROBE FAIL: provider failed to load", flush=True)
     sys.exit(2)
 if not provider.is_available():
-    print("PROBE SKIP: provider not available (ai-raccoon binary missing?)", flush=True)
+    print("PROBE SKIP: provider not available (racmem binary missing?)", flush=True)
     sys.exit(0)
 provider.initialize("setup-probe", hermes_home=sys.argv[1], platform="cli",
                     agent_context="primary", agent_identity="probe",
@@ -185,15 +185,15 @@ def wire_exclude_prefix() -> None:
     Runs the config CLI against the default bank (~/.ai-raccoon); the bank is
     created on first open if it does not exist yet. Failure only warns: extraction
     is off by default and the operator can add the prefix later with
-    'ai-raccoon settings extract exclude add hermes/'.
+    'racmem settings extract exclude add hermes/'.
     """
-    binary = shutil.which("ai-raccoon")
+    binary = shutil.which("racmem") or shutil.which("ai-raccoon")
     if not binary:
-        print(f"[exclude] WARNING: ai-raccoon CLI not found; run manually: "
-              f"ai-raccoon settings extract exclude add {EXCLUDE_PREFIX}")
+        print(f"[exclude] WARNING: racmem CLI not found; run manually: "
+              f"racmem settings extract exclude add {EXCLUDE_PREFIX}")
         return
     result = subprocess.run(
-        ["ai-raccoon", "settings", "extract", "exclude", "add", EXCLUDE_PREFIX],
+        [binary, "settings", "extract", "exclude", "add", EXCLUDE_PREFIX],
         capture_output=True, text=True, timeout=60)
     if result.returncode != 0:
         print(f"[exclude] WARNING: settings extract exclude add failed ({result.returncode}): "

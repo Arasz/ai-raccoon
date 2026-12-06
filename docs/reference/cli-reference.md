@@ -1,6 +1,6 @@
 # CLI reference
 
-The complete `ai-raccoon` verb tree and exit codes, read directly from
+The complete `racmem` verb tree and exit codes, read directly from
 `src/AiRaccoon/Setup/Cli/CliCommandTree.cs` (the System.CommandLine grammar) and
 `src/AiRaccoon/ErrorCode.cs` (ADR-0107's exit codes). This page is the flat list; for
 the behavior behind `serve`, the proxy, attach-or-start, and what each config verb
@@ -12,7 +12,7 @@ page has no test wired to either one, so it drifts unless someone re-reads them 
 
 ## Launch (no verb)
 
-A bare `ai-raccoon [options]` runs the proxy (or, with `--transport http`, still the
+A bare `racmem [options]` runs the proxy (or, with `--transport http`, still the
 proxy; full servers come only from `serve`).
 
 | Option | Values | Default |
@@ -148,7 +148,7 @@ replays the import. An unreadable file exits with the IO failure code. See the
 
 ## settings
 
-Every family below lives under `ai-raccoon settings <family> …`, except the operations
+Every family below lives under `racmem settings <family> …`, except the operations
 listed above that read a non-settings table or mutate data (`watch registered|add|remove|status`,
 `extract prune`, `noise entries`, `model embedding set`, `model code set`, `encryption`,
 `serve`).
@@ -223,7 +223,7 @@ retired id exits 18 and writes nothing. An alias writes its winner's settings, a
 | `--idle-timeout <span>` | Idle shutdown span (`90s`/`30m`/`4h`/`1d`); `0` disables. Default `4h` |
 | `--mcp-entry` | Prints the MCP client config entry for the bound URL |
 | `--format <hermes\|claude\|all>` | Entry format for `--mcp-entry`. Default `hermes` |
-| `--restart` | Stops the ai-raccoon server already on the port and serves in its place |
+| `--restart` | Stops the racmem server already on the port and serves in its place |
 | `serve observability {counters\|trace\|otlp\|pid} [--port <n>]` | Prints a ready-to-run monitoring command for the live server |
 
 `serve observability` has four kinds. The CLI asks the running server's `/observability` endpoint for its PID (not a remembered file), so the value stays live.
@@ -251,7 +251,7 @@ non-retryable code needs the config, argv, environment or product fixed first.
 | 2 | `Key` | The encryption key cannot be resolved, is wrong, or its source is unusable |
 | 3 | `Bank` | The bank file itself: absent, corrupt, locked, wrong shape, mid-migration, repair not converging |
 | 4 | `Port` | Something holds the port and this run cannot bind, cycle or use it |
-| 5 | `Server` | An ai-raccoon server answered but cannot serve this invocation |
+| 5 | `Server` | An racmem server answered but cannot serve this invocation |
 | 6 | `Reach` | No server could be reached, and none could be started |
 | 7 | `Model` | An embedding model or endpoint is unusable |
 | 8 | `Environment` | The local machine refuses: permissions, read-only root, disk space, state-directory secrets |
@@ -292,10 +292,11 @@ non-retryable code needs the config, argv, environment or product fixed first.
 | 38 | `Bank.RepairWritersActive` | `repair project-ids --apply` hit its bound while writers are still active | yes |
 | 39 | `Bank.RepairAttentionNeeded` | The repair converged everything it can attribute; a person must pick the rest | no |
 | 40 | `Port.InUse` | The port is in use by a holder this run cannot cycle or identify | no |
-| 41 | `Port.ForeignListener` | The listener on the port is not an ai-raccoon server | no |
+| 41 | `Port.ForeignListener` | The listener on the port is not an racmem server | no |
 | 42 | `Port.LostDuringRestart` | `serve --restart`: another server took the port while this one was starting | yes |
 | 43 | `Port.HeldUnanswered` | `serve --restart`: the port gave the probe no answer | no |
 | 44 | `Port.RestartTimedOut` | `serve --restart`: the server accepted shutdown but still held the port at the bound | no |
+| 45 | `Port.NewerServer` | `serve --restart`: the running server is a newer version than this binary; nothing was stopped | no |
 | 50 | `Server.Unproven` | The configured listener could not prove it serves this data root; proxy/settings acquisition starts no additional backend (the message names why proof failed) | no |
 | 51 | `Server.NoToken` | This data root holds no token, so the server on the port cannot be asked anything | no |
 | 52 | `Server.RestartTokenRefused` | `serve --restart`: the server refused this root's token | no |

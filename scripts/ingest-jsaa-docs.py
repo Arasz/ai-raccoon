@@ -7,7 +7,7 @@ Walks the JSAA project tree, curates which files to ingest by content type
 (src/sources.py), and hands each one to AiRaccoon's own ingest_file MCP
 tool — chunking is the production FileIngestor's job, not this script's (see
 ADR-0042). Requires an ingest scope configured first:
-  ai-raccoon ingest scope add job-search-ai-assistant <JSAA_ROOT>
+  racmem ingest scope add job-search-ai-assistant <JSAA_ROOT>
 
 Usage:
   python3 scripts/ingest-jsaa-docs.py --dry-run       # enumerate only

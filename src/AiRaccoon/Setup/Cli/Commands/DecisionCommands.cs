@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Buffers;
 using System.CommandLine;
 using System.Text;
@@ -297,7 +298,7 @@ internal sealed class DecisionCommands
         }
 
         await streams.WriteErrorLineAsync("ai-raccoon: to apply exactly this preview, run:");
-        await streams.WriteErrorLineAsync(string.Join(' ', "ai-raccoon", "decisions", "import-semantica", "--project-id", Quote(projectId), "--input", Quote(input),
+        await streams.WriteErrorLineAsync(string.Join(' ', ToolName.Command, "decisions", "import-semantica", "--project-id", Quote(projectId), "--input", Quote(input),
             "--mapping", Quote(mappingPath), "--apply", "--request-id", Guid.CreateVersion7().ToString("N"),
             "--source-digest", report.GetProperty("sourceDigest").GetString()!, "--mapping-digest", report.GetProperty("mappingDigest").GetString()!,
             "--expected-project-revision", data.GetProperty("projectRevision").GetInt64()));

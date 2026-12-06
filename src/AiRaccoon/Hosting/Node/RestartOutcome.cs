@@ -34,6 +34,9 @@ public enum RestartOutcome
     /// <summary>The server has no /shutdown endpoint; it is too old to be cycled.</summary>
     Unsupported,
 
+    /// <summary>The running server's version is newer than this binary's; nothing was asked to stop, since this binary could not open the newer bank (ADR-0159 §6).</summary>
+    Newer,
+
     /// <summary>The shutdown was accepted but the port was still in use at the bound.</summary>
     TimedOut
 }

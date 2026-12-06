@@ -79,7 +79,7 @@ async def ingest_files_batched(
         if isinstance(embed_result, dict) and embed_result.get("processed", 0) == 0 and embed_result.get("pending", 0) > 0:
             log.warning(
                 "No embedding provider configured (%d rows stay pending). "
-                "Fix with `ai-raccoon model embedding set local` (single config channel) and re-run.",
+                "Fix with `racmem model embedding set local` (single config channel) and re-run.",
                 embed_result.get("pending", 0),
             )
 
@@ -193,7 +193,7 @@ async def run_pipeline(
     # ── 2. MCP ingest ──
     log.info("━━━ PHASE 2: MCP ingest ━━━")
     log.info("Requires ingest scope configured first: "
-             "ai-raccoon ingest scope add %s %s", PROJECT_ID, JSAA_ROOT)
+             "racmem ingest scope add %s %s", PROJECT_ID, JSAA_ROOT)
     client = AiRaccoonClient()
 
     async with httpx.AsyncClient() as http:

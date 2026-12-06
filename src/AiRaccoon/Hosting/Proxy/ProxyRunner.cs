@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Hosting.Common;
 using JetBrains.Annotations;
 using ModelContextProtocol.Client;
@@ -64,7 +65,7 @@ public partial class ProxyRunner(
 
     /// <summary>The line a port the proxy cannot dial ends on; names the supported random-port path.</summary>
     private static string Undialable(int port) =>
-        $"ai-raccoon: the proxy cannot dial --port {port}: expected 1-65535, and 0 means \"any free port\"; pass a fixed --port, or run: ai-raccoon serve --port 0";
+        $"ai-raccoon: the proxy cannot dial --port {port}: expected 1-65535, and 0 means \"any free port\"; pass a fixed --port, or run: {ToolName.Command} serve --port 0";
 
 
     internal static partial class Log

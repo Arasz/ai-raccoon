@@ -61,11 +61,11 @@ version. On a bank whose stored version is below v25 it names the remedy instead
 can create the tables and still skip the v25 rung.
 
 ```bash
-ai-raccoon logs dump                                  # the last 100 entries
-ai-raccoon logs dump --since 24h                      # a window back from now
-ai-raccoon logs dump --level Error --limit 500         # one level, more rows
-ai-raccoon logs dump --trace-id 4bf92f3577b34da6a3ce929d0e0e4736   # one failing call
-ai-raccoon logs dump --project-id acme --until 2026-12-05T12:00:00Z
+racmem logs dump                                  # the last 100 entries
+racmem logs dump --since 24h                      # a window back from now
+racmem logs dump --level Error --limit 500         # one level, more rows
+racmem logs dump --trace-id 4bf92f3577b34da6a3ce929d0e0e4736   # one failing call
+racmem logs dump --project-id acme --until 2026-12-05T12:00:00Z
 ```
 
 | Flag | Takes | Default |
@@ -104,7 +104,7 @@ settings snapshots:
 ## `logs prune`
 
 ```bash
-ai-raccoon logs prune
+racmem logs prune
 ```
 
 Rolls the live rows past the window (and the oldest rows past the ceiling) into `log_aggregates`,
@@ -190,7 +190,7 @@ activity", which is a real case, not an error.
 Read the pair either way:
 
 ```bash
-ai-raccoon logs dump --trace-id <hex>     # the log line and the metric rows sharing it
+racmem logs dump --trace-id <hex>     # the log line and the metric rows sharing it
 ```
 
 ```sql

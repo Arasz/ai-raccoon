@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Access;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.Memory;
@@ -141,7 +142,7 @@ public sealed class ReadRegistrationTests
 
         ex.Message.ShouldContain("get_project_id");
         ex.Message.ShouldContain("save_project_id_token");
-        ex.Message.ShouldContain($"'ai-raccoon project id register {id}'");
+        ex.Message.ShouldContain($"'{ToolName.Command} project id register {id}'");
         ex.Message.ShouldNotContain("before writing");
     }
 
