@@ -1,5 +1,3 @@
-using AiRaccoon.Core.Memory.QueryGuard.Structural;
-
 namespace AiRaccoon.Core.Memory.QueryGuard;
 
 /// <summary>
@@ -16,13 +14,12 @@ public interface IQueryGuardService
 }
 
 /// <summary>
-///     The tiered read-path guard (docs/adr/0040, docs/adr/0041), lifted out of `MemoryTools`
+///     The tiered read-path guard (docs/adr/0040), lifted out of `MemoryTools`
 ///     where it read its own settings inside the tools file and no other caller could reach it.
 ///     <para>
 ///         Disabled makes one settings-store call and returns Clean untouched — byte-identical to no
-///         guard at all. The structural detector only ever runs when the regex tiers found nothing: it is a
-///         third input to the warn tier, never able to override a regex Refuse or Warn, and gated
-///         by its own default-off setting. Shadow mode logs the verdict and returns Clean.
+///         guard at all. The regex policy returns Warn or Refuse, or Clean. Shadow mode returns
+///         Clean and preserves the suppressed verdict for the caller.
 ///     </para>
 /// </summary>
 public sealed class QueryGuardService(ISettingsStore settings) : IQueryGuardService
@@ -44,11 +41,6 @@ public sealed class QueryGuardService(ISettingsStore settings) : IQueryGuardServ
         var verdict = QueryGuardPolicy.Evaluate(query);
         if (verdict.Tier == QueryGuardTier.Clean)
         {
-            verdict = EvaluateStructural(query, values) ?? verdict;
-        }
-
-        if (verdict.Tier == QueryGuardTier.Clean)
-        {
             return new QueryGuardOutcome(verdict);
         }
 
@@ -56,26 +48,5 @@ public sealed class QueryGuardService(ISettingsStore settings) : IQueryGuardServ
         return shadow
             ? new QueryGuardOutcome(QueryGuardVerdict.Clean, verdict)
             : new QueryGuardOutcome(verdict);
-    }
-
-    /// <summary>
-    ///     Default off (<see cref="QueryGuardConfigKeys.DefaultStructuralEnabled" />). Returns null —
-    ///     defer to the regex verdict — unless the score clears the calibrated threshold; never
-    ///     returns Refuse.
-    /// </summary>
-    private static QueryGuardVerdict? EvaluateStructural(string query, IReadOnlyDictionary<string, string> values)
-    {
-        var structuralEnabled = QueryGuardConfigKeys.ParseStructuralEnabled(
-            values.GetValueOrDefault(QueryGuardConfigKeys.StructuralEnabledGlobal));
-        if (!structuralEnabled)
-        {
-            return null;
-        }
-
-        var threshold = QueryGuardConfigKeys.ParseStructuralThreshold(
-            values.GetValueOrDefault(QueryGuardConfigKeys.StructuralThresholdGlobal));
-
-        var verdict = StructuralQueryGuardPolicy.Evaluate(query, threshold);
-        return verdict.Tier == QueryGuardTier.Warn ? verdict : null;
     }
 }

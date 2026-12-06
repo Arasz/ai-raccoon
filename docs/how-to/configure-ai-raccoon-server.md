@@ -319,27 +319,22 @@ ai-raccoon noise entries              # summarize what has been rejected — rea
 
 ### Read-path query guard
 
-Refuses a `query` query that is itself machine output, and annotates one that merely
-contains log-like content ([ADR-0040](../adr/0040-read-path-query-guard.md)). Armed by default.
+<!-- trust:trustchecked kind=claim id=u-0157-queryguard-refuse date=2026-12-06 evidence="src/AiRaccoon.Core/Memory/QueryGuard/QueryGuardPolicy.cs:52" -->
+Refuses a query that is itself machine output.
+<!-- trust:trustchecked kind=claim id=u-0157-queryguard-warn date=2026-12-06 evidence="src/AiRaccoon.Core/Memory/QueryGuard/QueryGuardPolicy.cs:57" -->
+Annotates a query that contains log-like content ([ADR-0040](../adr/0040-read-path-query-guard.md)).
+<!-- trust:trustchecked kind=claim id=u-0157-queryguard-default date=2026-12-06 evidence="src/AiRaccoon.Core/Memory/QueryGuard/QueryGuardConfigKeys.cs:13" -->
+The guard is armed by default.
 
+<!-- trust:trustchecked kind=claim id=u-0157-queryguard-status date=2026-12-06 evidence="src/AiRaccoon/Setup/Cli/Commands/SettingsCommands.cs:763" -->
 ```bash
-ai-raccoon settings queryguard show             # enabled: True  shadow: False  structural: False  threshold: 0.98939822280316
+ai-raccoon settings queryguard show             # enabled: True  shadow: False
 ai-raccoon settings queryguard disable          # every query runs untouched
 ai-raccoon settings queryguard shadow enable    # record what the guard would have done, without acting on it
 ```
 
 Shadow mode is the safe way to measure your own traffic before arming anything: verdicts are
 logged and then discarded, so no caller sees a refusal or an annotation.
-
-The structural detector ([ADR-0041](../adr/0041-structural-noise-detector.md)) is a third input
-to the *warn* tier only — pure shape statistics, no embedding, and never able to refuse. It ships
-off:
-
-```bash
-ai-raccoon settings queryguard structural enable
-ai-raccoon settings queryguard structural threshold set 0.95   # 0..1; lower annotates more
-ai-raccoon settings queryguard structural disable
-```
 
 ### The sweep reaper
 
