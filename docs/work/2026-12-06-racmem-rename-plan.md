@@ -44,3 +44,15 @@ PR grouping: PR-A = S0+S1 (#986) · PR-B = S2+S3+S4 · PR-C = S5+S6 · PR-D = S7
 - `racmem` starts with 0 downloads until nuget.org consolidates.
 - Benchmark: dataset license and size; long embed drains need `--idle-timeout 0`; a zero weight may not fully remove a fusion leg.
 - Framework copies under `.ai-badger/` keep the old name until a framework follow-up.
+
+## Phase 2 — connected repos (after the release is live and the repo is renamed)
+
+Owner ruling 2026-12-06: change the connected repos at the end, and rename the integrations repo together with the main repo. One PR per repo, merged on the session's own review (no review bot is available). Measured on 2026-12-06 (`gh search code`): `ai-badger` 283 files mention `ai-raccoon`, `arasz-home-page` 95, `ai-raccoon-integrations` 55. History stays: `docs/changelog`, `docs/work`, `docs/adr` and `docs/plans` in each repo are records and are not rewritten.
+
+| id | repo | depends_on | change | acceptance criteria | gate |
+|---|---|---|---|---|---|
+| S15 | `Arasz/ai-raccoon-integrations` (public) | S10, owner action 1 | Rename the repo to `Arasz/racmem-integrations` at the same time as `ai-raccoon` → `racmem` (GitHub redirects the old URL). Update `common/src`, `harness/**`, `.claude-plugin/marketplace.json`, README, `docs/design`, workflows and tests: binary name `racmem` (fall back to `ai-raccoon` where a plugin finds the binary), install lines, repo links. Keep the MCP server key `ai-raccoon` and project ids that ADR-0159 §3 keeps. | `command grep -rn "ai-raccoon"` outside the allowlist is empty; plugin marketplace entry resolves under the new repo name | `bun test` (and the repo's CI) green; red-first check on the allowlist scan |
+| S16 | `Arasz/ai-badger` (public, framework) | S10 | Skill `ai-raccoon-memory` and the scripts under `skills/ai-raccoon-memory/scripts`, templates for `.ai-badger/CLAUDE.md` and MCP-tool sections, docs and tests: commands become `racmem`; the MCP server key and `mcp__ai-raccoon__*` tool ids stay (kept contract). Bump ai-badger's own version and changelog per its rules. A `den-refresh` follow-up in each scaffolded repo is the owner's call. | Scaffolding a fresh project gives `racmem` commands and a working memory-first hook; tests under `tests/` green | ai-badger test suite; scaffold smoke run on a scratch dir |
+| S17 | `Arasz/arasz-home-page` (private) | S10 | `content/articles`, `content/linkedin`, `frontend/src/app/data/**` and the vendored `.ai-badger` copy: product name, install lines and repo links point to `racmem`; add a redirect note for readers of the old name. Article prose about the past keeps the name that was true at the time, with a line stating the rename. | No page tells a reader to install `ai-raccoon`; site build passes | frontend build and its lint/tests |
+
+Owner actions for Phase 2: none beyond owner action 1 (repo renames); the integrations repo rename is done in the same step as the main repo rename. Local clones: after the renames, run `git remote set-url origin` through `git remote` in each clone (never edit `.git` by hand).
