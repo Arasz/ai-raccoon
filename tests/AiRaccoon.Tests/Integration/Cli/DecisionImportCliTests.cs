@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Text.Json.Nodes;
 using AiRaccoon.Core.Decisions;
 using AiRaccoon.Core.Memory;
@@ -65,12 +66,12 @@ public sealed class DecisionImportCliTests : IAsyncLifetime
         }
     }
 
-    /// <summary>The words after `ai-raccoon decisions` in the apply command the preview printed on stderr.</summary>
+    /// <summary>The words after `<command> decisions` in the apply command the preview printed on stderr.</summary>
     private static string[] PrintedApplyArgs(string stderr)
     {
         var line = stderr.Split('\n').Single(text => text.Contains("--apply", StringComparison.Ordinal)).Trim();
         var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        words[..2].ShouldBe(["ai-raccoon", "decisions"]);
+        words[..2].ShouldBe([ToolName.Command, "decisions"]);
         return words[2..];
     }
 
