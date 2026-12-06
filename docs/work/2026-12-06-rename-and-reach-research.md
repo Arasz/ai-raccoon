@@ -119,6 +119,12 @@ The package README must contain `mcp-name: <server name>`, which may sit in an H
 
 **Evidence:** HTTP 404 from `api.nuget.org/v3-flatcontainer/racmem/index.json`, `registry.npmjs.org/racmem`, `pypi.org/pypi/racmem/json`, `gh api repos/Arasz/racmem`; registry search `racmem` returned 0 servers; GitHub name search returned 2 unrelated 0-star repos. 2026-12-06.
 
+### F17 — The registry namespace for this repo is `io.github.Arasz/`, case-sensitive [READ]
+
+The GitHub OIDC handler grants `io.github.%s/*` from the raw `repository_owner` claim, with no lowercasing, and `isResourceMatch` uses `strings.HasPrefix`. The owner login is `Arasz`, so the server name must be `io.github.Arasz/racmem`. Live registry entries with mixed-case owners exist (`io.github.0Mattias/bettermemory`).
+
+**Evidence:** modelcontextprotocol/registry at `73003361b3a36d960020df645fd29076bb9e2ba4`: `internal/api/handlers/v0/auth/github_oidc.go:431`, `internal/auth/jwt.go:165-170`; `GET /v0/servers?search=io.github.`, 2026-12-06.
+
 ## Still open
 
 - Closed: no popularity transfer was made in August 2026 (F12, owner).
