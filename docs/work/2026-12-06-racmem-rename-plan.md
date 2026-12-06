@@ -15,8 +15,8 @@ Top-level criterion: every step's acceptance criteria are checked and met.
 | S5 | publish.yml: `legacy` input, both id sets, registry job | S4 | Globs and verify scripts take the id; registry job with job-scoped `id-token: write`, pinned + cosign-verified `mcp-publisher`, bounded nuget poll, `login github-oidc`, `publish`; actions pinned to SHAs | `WorkflowActionPinTests`; `actionlint`; Python tests for parametrized scripts (red first) |
 | S6 | Scripts and manual checklist | S3 | Scripts call `racmem` (fallback `ai-raccoon` where they locate a binary); checklist commands use `racmem` | stdlib scripts-harness list green; `checks.json` parses |
 | S7 | Live docs + move how-to | S3, S8 | No live doc tells users to run `ai-raccoon …` except the move how-to; BDD bindings unchanged | live-doc check seen red on a planted line; `dotnet test --filter Category=bdd`; docs tests |
-| S8 | Measure frozen-binary skew | S1 | Known: what `ai-raccoon` 4.0.0 does on a bank a newer binary changed; what `serve --restart` from the old command does to a newer server; guard added if damage | Repro on a scratch bank (`--data-root`, `--port` ≠ 7721) |
-| S9 | Release 4.0.0 | S3–S8 | VERSION, changelog `4.0.0-renamed-to-racmem.md`, README What's new + Breaking changes link | CI green, not short-circuited; merge after owner actions 2–3 |
+| S8 | Measure frozen-binary skew | S1 | Measured (research F18): old binary refuses a newer bank; old `serve --restart` stops a newer server. ADR-0159 §6 guard is required before release (PR #988): newer server stays running after refusal; same-version restart still succeeds (control) | Repro on a scratch bank (`--data-root`, `--port` ≠ 7721); guard tests in #988 |
+| S9 | Release 4.0.0 | S3–S8 | VERSION, changelog `4.0.0-renamed-to-racmem.md`, README What's new + Breaking changes link | CI green, not short-circuited; merge after owner actions 1–2 |
 | S10 | Post-publish proof | S9 | `racmem` installs and runs 4.0.0; `ai-raccoon` 4.0.0 prints the notice; registry returns the server; cross-command proxy attach works | scoped `run-manual-checklist` + the four commands |
 | S11 | README comparison table | S7 | Every cell for mem0, basic-memory, claude-mem links its source, dated | cell-by-cell link check |
 | S12 | Demo GIF from VHS tape | S10 | `docs/demo/demo.tape` regenerates the committed GIF; ≤ 5 MB | `vhs docs/demo/demo.tape` |
@@ -29,7 +29,7 @@ PR grouping: PR-A = S0+S1 (#986) · PR-B = S2+S3+S4 · PR-C = S5+S6 · PR-D = S7
 
 1. Rename the GitHub repo `Arasz/ai-raccoon` → `Arasz/racmem` after PR-C merges, before the release PR merges.
 2. Right after the rename, before the first publish: update the nuget.org Trusted Publishing policy to repo `racmem`, and confirm it lets the push create `racmem` and `racmem.<rid>` ×6.
-3. Merge the release; dispatch `publish.yml` with `legacy: true`; approve `production`.
+3. After the S9 merge: dispatch `publish.yml` with `legacy: true`; approve `production`.
 4. After S10: deprecate every version of `ai-raccoon`, `ai-raccoon.<rid>` ×6 and `arasz.ai-raccoon` with `racmem` as alternate (web UI only).
 5. Email nuget.org support to consolidate `ai-raccoon` and `arasz.ai-raccoon` into `racmem` (no earlier transfer exists, F12).
 6. Switch the local install to `racmem`; change only `command` in `.mcp.json`; tell other sessions first.
