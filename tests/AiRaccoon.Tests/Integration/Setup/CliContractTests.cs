@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Buffers.Text;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -40,8 +41,8 @@ public sealed class CliContractTests : IAsyncLifetime
     /// on the cold start and on reuse alike: the backend outlives this command under its own idle
     /// timeout. Present in every scenario that reaches the server, absent from the ones rejected
     /// before the acquire (argument and parse errors).</summary>
-    private const string BackendOutlivesCommand =
-        "info: AiRaccoon.Settings.CliSettingsBackend[687]\n      ai-raccoon: the backend on port {PORT} keeps running after this command exits, under its own idle timeout — stop it with ai-raccoon serve --restart --port {PORT}";
+    private static readonly string BackendOutlivesCommand =
+        $"info: AiRaccoon.Settings.CliSettingsBackend[687]\n      ai-raccoon: the backend on port {{PORT}} keeps running after this command exits, under its own idle timeout — stop it with {ToolName.Command} serve --restart --port {{PORT}}";
 
     private static readonly Scenario[] Recorded =
     [
@@ -75,7 +76,7 @@ public sealed class CliContractTests : IAsyncLifetime
             "Description:\n" +
             "  Background reaper configuration: the kill switch, the cadence and the rating threshold it deletes below. The reaper is ON by default — 'sweep disable' is how you disarm it. Per-entry TTLs are data, set by the set_memory_ttl tool, not configured here.\n\n" +
             "Usage:\n" +
-            "  ai-raccoon settings sweep [command] [options]\n\n" +
+            $"  {ToolName.Command} settings sweep [command] [options]\n\n" +
             "Options:\n" +
             "  -?, -h, --help  Show help and usage information\n\n" +
             "Commands:\n" +
@@ -89,7 +90,7 @@ public sealed class CliContractTests : IAsyncLifetime
             "Description:\n" +
             "  Routes through an OpenAI-compatible endpoint; key via --api-key (persisted in settings)\n\n" +
             "Usage:\n" +
-            "  ai-raccoon model embedding set openai <model> [<base-url>] [options]\n\n" +
+            $"  {ToolName.Command} model embedding set openai <model> [<base-url>] [options]\n\n" +
             "Arguments:\n" +
             "  <model-id>\n" +
             "  <url>\n\n" +

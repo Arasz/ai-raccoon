@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AiRaccoon.Tests.TestHelpers;
@@ -374,7 +375,7 @@ public sealed class DecisionApiTests : IAsyncLifetime
         var http = await _host.HttpAsync(DecisionOperations.Named("export_decisions"), _project, Ct);
 
         mcp.Kind.ShouldBe("decision-export-too-large", mcp.Body[..Math.Min(200, mcp.Body.Length)]);
-        mcp.Body.ShouldContain("ai-raccoon decisions export");
+        mcp.Body.ShouldContain($"{ToolName.Command} decisions export");
         mcp.Body.Length.ShouldBeLessThan(2000);
         http.Kind.ShouldBe("ok");
         http.Body.Length.ShouldBeGreaterThan(1024 * 1024);

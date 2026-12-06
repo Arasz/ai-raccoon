@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Text.RegularExpressions;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.Ingestion;
@@ -34,7 +35,7 @@ public sealed class ToolRefusalsRemedyTests
 
         result.IsError.ShouldBe(true);
         TextOf(result).ShouldBe(
-            "path-outside-scope: Path '/etc/passwd' is outside the ingest scope. Run 'ai-raccoon settings ingest scope add <projectId|*> <path>' to allow it.");
+            $"path-outside-scope: Path '/etc/passwd' is outside the ingest scope. Run '{ToolName.Command} settings ingest scope add <projectId|*> <path>' to allow it.");
     }
 
     [Fact]
@@ -45,7 +46,7 @@ public sealed class ToolRefusalsRemedyTests
 
         result.IsError.ShouldBe(true);
         TextOf(result).ShouldBe(
-            "watching-disabled: Watching is disabled for project 'acme'. Run 'ai-raccoon settings watch enable <projectId|*> true' to enable it.");
+            $"watching-disabled: Watching is disabled for project 'acme'. Run '{ToolName.Command} settings watch enable <projectId|*> true' to enable it.");
     }
 
     /// <summary>A refusal with no remedy entry must not grow one silently — the table is the whole set.</summary>
@@ -156,7 +157,7 @@ public sealed class ToolRefusalsRemedyTests
 
     /// <summary>Every single-quoted 'ai-raccoon ...' command in a message, with the binary name stripped.</summary>
     private static IEnumerable<string> ExtractCliCommands(string text) =>
-        Regex.Matches(text, "'ai-raccoon ([^']+)'").Select(m => m.Groups[1].Value);
+        Regex.Matches(text, $"'{ToolName.Command} ([^']+)'").Select(m => m.Groups[1].Value);
 
     private static string SubstitutePlaceholders(string args) =>
         args.Replace("<projectId|*>", "*", StringComparison.Ordinal)

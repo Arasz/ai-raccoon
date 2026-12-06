@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.ClientModel;
 using System.CommandLine;
 using System.Globalization;
@@ -150,7 +151,7 @@ public sealed class SettingsCommands(IRemoteDimensionProbe? dimensionProbe = nul
         else if (string.IsNullOrWhiteSpace(storedApiKey))
         {
             await streams.WriteErrorLineAsync(
-                "ai-raccoon: warning — no API key set; run 'ai-raccoon model embedding set openai <model> --api-key <key>' or embeddings will fail");
+                $"ai-raccoon: warning — no API key set; run '{ToolName.Command} model embedding set openai <model> --api-key <key>' or embeddings will fail");
         }
 
         var dims = parseResult.GetResult("--dims") is not null ? parseResult.GetValue<int?>("--dims") : null;
@@ -328,7 +329,7 @@ public sealed class SettingsCommands(IRemoteDimensionProbe? dimensionProbe = nul
             {
                 await streams.WriteErrorLineAsync(
                     "ai-raccoon: device cuda needs the path to the onnxruntime CUDA provider library " +
-                    "(ai-raccoon settings model device cuda <path-to-provider-library>)");
+                    $"({ToolName.Command} settings model device cuda <path-to-provider-library>)");
                 return ErrorCode.Usage.InvalidValue;
             }
 

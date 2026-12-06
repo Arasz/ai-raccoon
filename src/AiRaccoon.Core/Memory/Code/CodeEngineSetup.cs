@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 namespace AiRaccoon.Core.Memory.Code;
 
 /// <summary>
@@ -9,5 +10,5 @@ namespace AiRaccoon.Core.Memory.Code;
 public static class CodeEngineSetup
 {
     /// <summary>Activates the bundled engine (ADR-0108) for the code corpus; nothing is downloaded.</summary>
-    public const string DefaultModelCommand = "ai-raccoon model code set default";
+    public static readonly string DefaultModelCommand = $"{ToolName.Command} model code set default";
 }

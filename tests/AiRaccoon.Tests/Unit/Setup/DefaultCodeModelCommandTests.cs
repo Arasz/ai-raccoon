@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.ComponentModel;
 using System.Reflection;
 using AiRaccoon.Core.Memory.Code;
@@ -40,7 +41,7 @@ public sealed class DefaultCodeModelCommandTests
     [Fact]
     public void TheCommandString_IsUnderModelSetCode_NotUnderModelDownload()
     {
-        CodeEngineSetup.DefaultModelCommand.ShouldBe("ai-raccoon model code set default");
+        CodeEngineSetup.DefaultModelCommand.ShouldBe($"{ToolName.Command} model code set default");
 
         var parse = CliCommandTree.BuildFullRootCommand().Parse(["model", "download", "code"]);
 
@@ -101,7 +102,7 @@ public sealed class DefaultCodeModelCommandTests
     [Fact]
     public void TheHowTo_QuotesTheCommandVerbatim()
     {
-        var howTo = File.ReadAllText(TestData.RepoFile("docs/how-to/configure-embedding-engines.md"));
+        var howTo = TestData.ReadDocWithCurrentCommand("docs/how-to/configure-embedding-engines.md");
 
         howTo.ShouldContain(CodeEngineSetup.DefaultModelCommand);
         howTo.ShouldNotContain("contextWindowTokens` down to `128`",

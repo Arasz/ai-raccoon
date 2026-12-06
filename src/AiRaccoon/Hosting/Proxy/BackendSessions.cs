@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.Globalization;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Node;
@@ -192,7 +193,7 @@ public sealed class BackendSessions(
     }
 
     /// <summary>Every way the backend can be unusable ends on the same line, with the same serve pointer.</summary>
-    private static string Unavailable(string reason) => $"ai-raccoon: {reason}; no in-process fallback exists — start the backend first: ai-raccoon serve --port <port>";
+    private static string Unavailable(string reason) => $"ai-raccoon: {reason}; no in-process fallback exists — start the backend first: {ToolName.Command} serve --port <port>";
 
     internal static string Refusal(int port, IdentityProofFailure failure) =>
         $"ai-raccoon: the listener at {ServerProbe.EndpointFor(port)} is unproven ({IdentityProof.RefusalText(failure)}); no extra backend was started — check the data root and identity key, or explicitly stop the conflicting server before retrying";

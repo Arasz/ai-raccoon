@@ -92,9 +92,9 @@ public class VersionContractTests
 
         string Property(string name) => csproj.Descendants("PropertyGroup").Elements(name).First().Value;
 
-        Property("PackageId").ShouldBe("ai-raccoon");
-        root.GetProperty("packages")[0].GetProperty("identifier").GetString().ShouldBe("ai-raccoon");
-        Property("ToolCommandName").ShouldBe("ai-raccoon");
+        Property("PackageId").ShouldBe("racmem");
+        root.GetProperty("packages")[0].GetProperty("identifier").GetString().ShouldBe("racmem");
+        Property("ToolCommandName").ShouldBe("racmem");
     }
 
     [Fact]
@@ -122,6 +122,7 @@ public class VersionContractTests
             envVar.GetProperty("name").GetString().ShouldNotBeNullOrEmpty();
         }
 
-        root.GetProperty("repository").GetProperty("url").GetString().ShouldBe("https://github.com/Arasz/ai-raccoon");
+        root.GetProperty("repository").GetProperty("url").GetString().ShouldBe("https://github.com/Arasz/racmem");
+        root.GetProperty("name").GetString().ShouldBe("io.github.Arasz/racmem");
     }
 }

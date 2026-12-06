@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Setup;
 using System.CommandLine;
 using AiRaccoon.Core.Encryption;
 using AiRaccoon.Core.Memory;
@@ -79,7 +80,7 @@ public sealed partial class EncryptionCommands
             : "ai-raccoon: warning: rotating the secret in the Bitwarden UI without PRAGMA rekey bricks the bank — rotate the secret and rekey the bank together";
 
     private static string MismatchText(string source) =>
-        $"ai-raccoon: encryption mismatch: the bank cannot be opened with the {source} key — if the secret was rotated, the bank must be rekeyed (run 'ai-raccoon encryption {source}')";
+        $"ai-raccoon: encryption mismatch: the bank cannot be opened with the {source} key — if the secret was rotated, the bank must be rekeyed (run '{ToolName.Command} encryption {source}')";
 
     public async Task<int> BitwardenAsync(ParseResult parseResult, IMemoryStore store,
         StandardStreams streams,
@@ -347,7 +348,7 @@ public sealed partial class EncryptionCommands
                 var currentSource = _sidecar.Read().Source;
                 Log.UnsetSkippedRekey(_logger, currentSource);
                 await streams.WriteErrorLineAsync(
-                    $"ai-raccoon: warning: no AIRACCOON_DB_PASSPHRASE set — the bank stays keyed to the {currentSource} secret; set AIRACCOON_DB_PASSPHRASE and re-run 'ai-raccoon encryption unset' to rekey it back to the env passphrase (automatic decryption without an env passphrase is not supported)");
+                    $"ai-raccoon: warning: no AIRACCOON_DB_PASSPHRASE set — the bank stays keyed to the {currentSource} secret; set AIRACCOON_DB_PASSPHRASE and re-run '{ToolName.Command} encryption unset' to rekey it back to the env passphrase (automatic decryption without an env passphrase is not supported)");
                 return ErrorCode.Key.NoEnvPassphrase;
             }
         }
