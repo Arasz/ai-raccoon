@@ -64,7 +64,6 @@ public sealed partial class ServerRestart : IServerRestart
     ///     that server is newer than this binary (<see cref="RestartOutcome.Newer" />). A running version that is
     ///     unreported or unparsable is not treated as newer: the server is stopped, as before the guard.
     /// </summary>
-
     public async Task<RestartResult> CycleAsync(int port, McpTokenFile tokenFile, CancellationToken ctx)
     {
         Guard.IsNotNull(tokenFile);

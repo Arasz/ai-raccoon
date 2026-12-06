@@ -95,6 +95,29 @@ def entry_sha256(nupkg, path):
         return hashlib.sha256(zf.read(path)).hexdigest()
 
 
+def command_stamps(nupkg):
+    """The ToolCommandName values compiled into the packed AiRaccoon.Core.dll, empty when absent."""
+    # An attribute blob: prolog 01 00, then length-prefixed key and value.
+    key = b"\x01\x00\x0fToolCommandName"
+    stamps = []
+    with zipfile.ZipFile(nupkg) as zf:
+        for name in zf.namelist():
+            if name.endswith("/AiRaccoon.Core.dll"):
+                parts = zf.read(name).split(key)[1:]
+                stamps.extend(part[1:1 + part[0]].decode("utf-8", "replace") for part in parts)
+    return stamps
+
+
+def verify_command_stamp(nupkg, command):
+    """Check the packed binary was built for this command; print and return 0/1."""
+    stamps = command_stamps(nupkg)
+    if stamps != [command]:
+        print("FAIL: %s is stamped %s, expected ['%s']" % (nupkg, stamps, command), file=sys.stderr)
+        return 1
+    print("command stamp verified: %s" % command)
+    return 0
+
+
 def verify_nupkg(nupkg, version, package_id=DEFAULT_PACKAGE_ID):
     """Check every required entry is packed exactly once with the right sha; print and return 0/1."""
     missing = missing_entries(nupkg)
@@ -167,7 +190,7 @@ def pack_and_verify(csproj, rid, out_dir, package_id=DEFAULT_PACKAGE_ID):
     if not rid_nupkg.is_file():
         print("FAIL: %s was not produced" % rid_nupkg, file=sys.stderr)
         return 1
-    result = verify_nupkg(rid_nupkg, version, package_id)
+    result = verify_nupkg(rid_nupkg, version, package_id) or verify_command_stamp(rid_nupkg, package_id)
     if result != 0:
         return result
     top_nupkg = Path(out_dir) / ("%s.%s.nupkg" % (package_id, version))

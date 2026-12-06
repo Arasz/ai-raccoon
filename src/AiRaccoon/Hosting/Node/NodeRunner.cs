@@ -319,7 +319,7 @@ internal partial class NodeRunner(
                 $"ai-raccoon: cannot restart the server on port {descriptor.Port}: the {ToolName.Command} {result.Version ?? ServerRestart.UnknownVersion} serving it (pid {result.Pid}) is too old to be asked to stop — stop it yourself, then run serve again",
                 ErrorCode.Server.TooOldToRestart),
             RestartOutcome.Newer => new Refusal(
-                $"ai-raccoon: cannot restart the server on port {descriptor.Port}: it runs {result.Version}, newer than this binary ({ServerInfo.BinaryVersion}), which could not open its bank — nothing was stopped; run the newer command's serve --restart, or uninstall this older tool",
+                $"ai-raccoon: cannot restart the server on port {descriptor.Port}: it runs {result.Version}, newer than this binary ({ServerInfo.BinaryVersion}), which may not be able to open its bank — nothing was stopped; run the newer command's serve --restart, or uninstall this older tool",
                 ErrorCode.Port.NewerServer),
             RestartOutcome.TimedOut => new Refusal(
                 $"ai-raccoon: restart on port {descriptor.Port} timed out: the server (pid {result.Pid}) accepted the shutdown but still held the port {ServerRestart.PortFreeWithin.TotalSeconds:0}s later — stop it yourself, then run serve again",

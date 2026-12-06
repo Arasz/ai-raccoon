@@ -11,7 +11,7 @@ public static class ToolName
     /// <summary>The command name of this build, for example <c>racmem</c>.</summary>
     public static string Command { get; } = typeof(ToolName).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>()
-        .Single(attribute => attribute.Key == MetadataKey).Value
+        .SingleOrDefault(attribute => attribute.Key == MetadataKey)?.Value
         ?? throw new InvalidOperationException($"The assembly carries no {MetadataKey} metadata.");
 
     /// <summary>Returns <paramref name="template" /> with every <c>{command}</c> replaced by <see cref="Command" />.</summary>
