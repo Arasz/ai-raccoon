@@ -101,6 +101,22 @@ If it did, F6's chain rule blocks `ai-raccoon` from transferring onward; the fix
 
 The package id, command name, `AIRACCOON_*` env vars, data directory paths, `.mcp.json` entries in user projects and the `ai-raccoon-integrations` repo all carry the name. Not counted; a full sweep is needed before the decision record.
 
+### F14 — One .NET tool package can expose only one command [MEASURED]
+
+Edited a packed tool's `DotnetToolSettings.xml` to declare two `<Command>` entries and installed it: "The settings file in the tool's NuGet package is invalid: More than one command is defined for the tool." So `racmem` and `ai-raccoon` can both work only as two packages with different command names (F7 shows different names install side by side).
+
+**Evidence:** probe nupkg repacked with two commands, `dotnet tool install --tool-path <dir> probe-multi --add-source <feed>`, .NET SDK 11.0.100, macOS arm64, 2026-12-06.
+
+### F15 — The MCP Registry verifies a NuGet package by an `mcp-name:` marker in the package README [READ]
+
+The package README must contain `mcp-name: <server name>`, which may sit in an HTML comment and must be followed by a boundary (newline, space, tag or `-->`). `server.json` uses `registryType: "nuget"`, `identifier` = package id, and a version that matches the package. Publishing from GitHub Actions uses `mcp-publisher login github-oidc` with `id-token: write`; the docs pin `mcp-publisher` to a release and verify its Sigstore bundle with cosign.
+
+**Evidence:** modelcontextprotocol/registry `docs/modelcontextprotocol-io/package-types.mdx` (NuGet Packages, Ownership Verification) and `docs/modelcontextprotocol-io/github-actions.mdx`, via Context7, 2026-12-06.
+
+### F16 — `racmem` is free on NuGet, npm, PyPI, GitHub (Arasz/racmem) and the MCP Registry [MEASURED]
+
+**Evidence:** HTTP 404 from `api.nuget.org/v3-flatcontainer/racmem/index.json`, `registry.npmjs.org/racmem`, `pypi.org/pypi/racmem/json`, `gh api repos/Arasz/racmem`; registry search `racmem` returned 0 servers; GitHub name search returned 2 unrelated 0-star repos. 2026-12-06.
+
 ## Still open
 
 - Did nuget.org apply a popularity transfer to `ai-raccoon` in August 2026? Ask account@nuget.org before planning (F12).
