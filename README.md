@@ -5,6 +5,7 @@
 [![NuGet](https://img.shields.io/nuget/v/racmem.svg)](https://www.nuget.org/packages/racmem)
 [![MCP Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0.1%2Fservers%2Fio.github.Arasz%252Fracmem%2Fversions%2Flatest&query=%24.server.version&label=MCP%20Registry&prefix=v)](https://registry.modelcontextprotocol.io/?q=racmem)
 [![M8ven Score](https://m8ven.ai/badge/mcp/arasz/racmem)](https://m8ven.ai/mcp/arasz/racmem)
+[![Glama](https://glama.ai/mcp/servers/Arasz/racmem/badges/score.svg)](https://glama.ai/mcp/servers/Arasz/racmem)
 
 An MCP server that gives AI agents persistent, project-scoped memory and a searchable index of the project's own code. It runs locally on .NET 11 and SQLite, with hybrid keyword and semantic search, workspace sandboxes, a shared
 cross-project tier, and optional cloud sync.
@@ -187,7 +188,7 @@ Design background: [Architecture](docs/explanation/architecture.md) and the [ADR
 
 ## Integrations
 
-Skills and harness integrations (Claude Code first; pi and Codex planned) live in [ai-raccoon-integrations](https://github.com/Arasz/ai-raccoon-integrations). racmem works without it.
+Skills and harness integrations (Claude Code first; pi and Codex planned) live in [racmem-integrations](https://github.com/Arasz/racmem-integrations). racmem works without it.
 
 ## Documentation
 

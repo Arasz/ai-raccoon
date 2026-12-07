@@ -44,7 +44,6 @@ public sealed class LiveDocsNameTests
         new("ai-raccoon-db-key", "key-derivation label; changing it makes encrypted banks unreadable"),
         new("ai-raccoon-sync-auth", "sync blob authentication key info"),
         new("ai-raccoon: ", "internal diagnostic prefix the binary still prints"),
-        new("ai-raccoon-integrations", "name of the separate skills repository"),
         new("configure-ai-raccoon-server", "file name of the server how-to"),
         new("get-started-with-ai-raccoon", "file name of the tutorial"),
         new("\"ai-raccoon\":", "MCP server entry key in generated config"),
