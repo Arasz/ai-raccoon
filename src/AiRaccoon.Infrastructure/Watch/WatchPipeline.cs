@@ -302,14 +302,15 @@ public sealed partial class WatchPipeline(
         var attempt = DigestAttempt.Begin(evt.Path, timeProvider);
         try
         {
-            var skip = await executor.DigestAsync(evt.ProjectId, job.WatchPath, evt.Path, evt.Kind, evt.OldPath,
+            var outcome = await executor.DigestAsync(evt.ProjectId, job.WatchPath, evt.Path, evt.Kind, evt.OldPath,
                 cancellationToken);
-            if (evt.OldPath is null && Directory.Exists(evt.Path))
+            if (evt.OldPath is null && outcome.WasDirectory)
             {
                 MarkSynced(evt.ProjectId, job.WatchPath);
                 return;
             }
 
+            var skip = outcome.Skipped;
             _fileFailures.RecordSuccess(new WatchKey(evt.ProjectId, job.WatchPath), new WatchKey(evt.ProjectId, evt.Path));
             if (evt.OldPath is not null)
             {

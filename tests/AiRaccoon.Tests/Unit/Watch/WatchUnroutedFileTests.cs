@@ -92,7 +92,7 @@ public sealed class WatchUnroutedFileTests
         return stack;
     }
 
-    private static Task<SkipReason?> DigestAsync(WatchTestStack stack, TempDir dir, string file) =>
-        stack.Executor.DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null,
-            TestContext.Current.CancellationToken);
+    private static async Task<SkipReason?> DigestAsync(WatchTestStack stack, TempDir dir, string file) =>
+        (await stack.Executor.DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null,
+            TestContext.Current.CancellationToken)).Skipped;
 }

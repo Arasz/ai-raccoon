@@ -2,6 +2,7 @@ using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Watch;
 using AiRaccoon.Infrastructure.Watch;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
 using Xunit;
 
@@ -106,6 +107,27 @@ public sealed class WatchPipelineFailingFileTests : IDisposable
 
         Status().State.ShouldBe(WatchState.Retrying);
         Status().SkippedCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task DirectoryRemovedDuringItsEvent_IsStillNotASuccess()
+    {
+        var bad = await WriteAsync("bad.md");
+        var sub = _dir.File("sub");
+        var pipeline = new WatchPipeline(new WatchScheduler(), new RemovesDirectoryAfterDigest(_stack.Executor),
+            _stack.RetryPolicy, _stack.ScanGuard, _stack.Memory, _stack.Time, NullLogger<WatchPipeline>.Instance);
+        pipeline.RegisterWatch(Project, _dir.Path);
+
+        for (var i = 0; i < 4; i++)
+        {
+            Directory.CreateDirectory(sub);
+            await DigestAsync(bad, new ArgumentException("poison"), pipeline);
+            await DigestAsync(sub, null, pipeline);
+        }
+
+        var status = pipeline.GetStatuses(Project).Single();
+        status.State.ShouldBe(WatchState.Retrying);
+        status.SkippedCount.ShouldBe(0);
     }
 
     [Theory]
@@ -216,11 +238,34 @@ public sealed class WatchPipelineFailingFileTests : IDisposable
         return file;
     }
 
-    private async Task DigestAsync(string file, Exception? error)
+    private async Task DigestAsync(string file, Exception? error, WatchPipeline? pipeline = null)
     {
+        pipeline ??= _stack.Pipeline;
         _stack.Memory.IngestError = error;
-        _stack.Pipeline.Enqueue(new WatchEvent(Project, file, WatchEventKind.Changed));
+        pipeline.Enqueue(new WatchEvent(Project, file, WatchEventKind.Changed));
         _stack.Time.Advance(TimeSpan.FromMinutes(1));
-        await _stack.Pipeline.TickOnceAsync(TestContext.Current.CancellationToken);
+        await pipeline.TickOnceAsync(TestContext.Current.CancellationToken);
+    }
+
+    private sealed class RemovesDirectoryAfterDigest(IWatchDigestExecutor inner) : IWatchDigestExecutor
+    {
+        public async Task<WatchDigestOutcome> DigestAsync(string projectId, string watchPath, string filePath,
+            WatchEventKind kind, string? oldPath, CancellationToken cancellationToken = default)
+        {
+            var result = await inner.DigestAsync(projectId, watchPath, filePath, kind, oldPath, cancellationToken);
+            if (Directory.Exists(filePath))
+            {
+                Directory.Delete(filePath);
+            }
+
+            return result;
+        }
+
+        public Task<bool> WasSetAsideAsync(string projectId, string filePath, CancellationToken cancellationToken = default) =>
+            inner.WasSetAsideAsync(projectId, filePath, cancellationToken);
+
+        public Task<bool> SetAsideAsync(string projectId, string filePath, DigestAttempt attempt,
+            CancellationToken cancellationToken = default) =>
+            inner.SetAsideAsync(projectId, filePath, attempt, cancellationToken);
     }
 }

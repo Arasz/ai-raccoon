@@ -35,7 +35,7 @@ public sealed class WatchDigestExecutor(
 
     private readonly ISharedProjectScope _scope = scope;
 
-    public async Task<SkipReason?> DigestAsync(string projectId, string watchPath, string filePath, WatchEventKind kind,
+    public async Task<WatchDigestOutcome> DigestAsync(string projectId, string watchPath, string filePath, WatchEventKind kind,
         string? oldPath, CancellationToken cancellationToken = default)
     {
         // Bank-write boundary (air-merge: in-flight scans outlive the repair rename holding the
@@ -84,7 +84,7 @@ public sealed class WatchDigestExecutor(
             // A directory's own Created/Changed event: nothing to digest, and NOT a vanished file —
             // taking the delete cascade here would wipe the files inside it that a sibling digest in
             // the same batch just ingested (#509).
-            return null;
+            return new WatchDigestOutcome(null, WasDirectory: true);
         }
 
         if (!File.Exists(normalized))
@@ -92,7 +92,7 @@ public sealed class WatchDigestExecutor(
             if (!isIgnoreFile && await IsExcludedAsync(projectId, normalizedWatch, normalized, cancellationToken))
             {
                 await DeleteIfFingerprintedAsync(projectId, normalizedWatch, normalized, cancellationToken);
-                return null;
+                return default;
             }
 
             await DeletePathAsync(projectId, normalizedWatch, normalized, cancellationToken);
@@ -101,7 +101,7 @@ public sealed class WatchDigestExecutor(
                 scanInitiator.Value.EnqueueInitialScan(projectId, normalizedWatch);
             }
 
-            return null;
+            return default;
         }
 
         if (!isIgnoreFile && await IsExcludedAsync(projectId, normalizedWatch, normalized, cancellationToken))
@@ -111,19 +111,20 @@ public sealed class WatchDigestExecutor(
             // DeleteSourcePathAsync already cascades the fingerprint delete for this exact path
             // (MemorySql.DeleteWatchFilesByProjectPathCascade).
             await DeleteIfFingerprintedAsync(projectId, normalizedWatch, normalized, cancellationToken);
-            return null;
+            return default;
         }
 
         try
         {
-            return await DigestExistingFileAsync(projectId, normalizedWatch, normalized, isIgnoreFile, cancellationToken);
+            return new WatchDigestOutcome(
+                await DigestExistingFileAsync(projectId, normalizedWatch, normalized, isIgnoreFile, cancellationToken));
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException && !File.Exists(normalized))
         {
             // Deleted after the existence check above, e.g. by a branch switch: a delete, not a
             // digest failure that would count against the whole watch.
             await DeletePathAsync(projectId, normalizedWatch, normalized, cancellationToken);
-            return null;
+            return default;
         }
     }
 
