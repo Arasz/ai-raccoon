@@ -299,6 +299,7 @@ public sealed partial class WatchPipeline(
     private async Task RunJobAsync(WatchJob job, CancellationToken cancellationToken)
     {
         var evt = job.Event;
+        var attempt = DigestAttempt.Begin(evt.Path, timeProvider);
         try
         {
             var skip = await executor.DigestAsync(evt.ProjectId, job.WatchPath, evt.Path, evt.Kind, evt.OldPath,
@@ -328,7 +329,7 @@ public sealed partial class WatchPipeline(
         catch (Exception ex)
         {
             Log.DigestFailed(logger, evt.Path, ex);
-            if (ex is not (DbException or TimeoutException) && await TrySetAsideAsync(job, cancellationToken))
+            if (ex is not (DbException or TimeoutException) && await TrySetAsideAsync(job, attempt, cancellationToken))
             {
                 return;
             }
@@ -382,7 +383,7 @@ public sealed partial class WatchPipeline(
     ///     Counts the failure and sets the file aside when it was set aside before, or when it keeps
     ///     failing while other files of the watch succeed; false leaves the failure to the watch's retry.
     /// </summary>
-    private async Task<bool> TrySetAsideAsync(WatchJob job, CancellationToken cancellationToken)
+    private async Task<bool> TrySetAsideAsync(WatchJob job, DigestAttempt attempt, CancellationToken cancellationToken)
     {
         var evt = job.Event;
         var atFault = _fileFailures.RecordFailure(new WatchKey(evt.ProjectId, job.WatchPath),
@@ -395,7 +396,7 @@ public sealed partial class WatchPipeline(
                 return false;
             }
 
-            if (!await executor.SetAsideAsync(evt.ProjectId, evt.Path, cancellationToken))
+            if (!await executor.SetAsideAsync(evt.ProjectId, evt.Path, attempt, cancellationToken))
             {
                 return false;
             }

@@ -161,6 +161,41 @@ public sealed class WatchPipelineFailingFileTests : IDisposable
         Status().Skipped.ShouldBe([new SkippedFile(file, SkipReason.Failed)]);
     }
 
+    [Theory]
+    [InlineData("v2", 0)]
+    [InlineData("a longer v2", -60)]
+    public async Task FileChangedDuringTheFailedAttempt_StaysDueForTheNextScan(string content, int mtimeOffsetSeconds)
+    {
+        var file = await WriteAsync("a.md");
+        await FailBetweenSuccessesAsync(file, new ArgumentException("poison"), 2);
+        _stack.Memory.OnFailingIngest = _ =>
+        {
+            File.WriteAllText(file, content);
+            File.SetLastWriteTimeUtc(file, _stack.Time.GetUtcNow().AddSeconds(mtimeOffsetSeconds).UtcDateTime);
+            _stack.Time.Advance(TimeSpan.FromSeconds(5));
+        };
+
+        await DigestAsync(file, new ArgumentException("poison"));
+
+        Status().Skipped.ShouldBe([new SkippedFile(file, SkipReason.Failed)]);
+        WatchCatchUp.IsDue(file, await StampsAsync()).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task SetAsideFile_LeftUnchanged_IsNotDueForTheNextScan()
+    {
+        var file = await WriteAsync("a.md");
+        File.SetLastWriteTimeUtc(file, _stack.Time.GetUtcNow().AddMinutes(-1).UtcDateTime);
+
+        await FailBetweenSuccessesAsync(file, new ArgumentException("poison"), 3);
+
+        Status().SkippedCount.ShouldBe(1);
+        WatchCatchUp.IsDue(file, await StampsAsync()).ShouldBeFalse();
+    }
+
+    private Task<IReadOnlyDictionary<string, WatchFileStamp>> StampsAsync() =>
+        _stack.Store.ListFileStampsAsync(Project, TestContext.Current.CancellationToken);
+
     private async Task FailBetweenSuccessesAsync(string bad, Exception error, int times)
     {
         var good = _dir.File("good.md");

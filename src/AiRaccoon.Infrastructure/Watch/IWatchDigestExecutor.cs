@@ -15,5 +15,6 @@ public interface IWatchDigestExecutor
     ///     Stamps the file skipped, so a scan queues it again only after a change; its chunks stay.
     ///     False when the file is gone.
     /// </summary>
-    Task<bool> SetAsideAsync(string projectId, string filePath, CancellationToken cancellationToken = default);
+    Task<bool> SetAsideAsync(string projectId, string filePath, DigestAttempt attempt,
+        CancellationToken cancellationToken = default);
 }

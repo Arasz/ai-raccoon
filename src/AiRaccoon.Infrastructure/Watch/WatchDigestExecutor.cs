@@ -132,7 +132,8 @@ public sealed class WatchDigestExecutor(
         await watchStore.GetFileHashAsync(await FoldAsync(projectId, cancellationToken), IngestPath.Normalize(filePath),
             cancellationToken) == SetAsideHash;
 
-    public async Task<bool> SetAsideAsync(string projectId, string filePath, CancellationToken cancellationToken = default)
+    public async Task<bool> SetAsideAsync(string projectId, string filePath, DigestAttempt attempt,
+        CancellationToken cancellationToken = default)
     {
         projectId = await FoldAsync(projectId, cancellationToken);
         var normalized = IngestPath.Normalize(filePath);
@@ -141,8 +142,12 @@ public sealed class WatchDigestExecutor(
             return false;
         }
 
-        await watchStore.UpsertFileHashAsync(projectId, normalized, SetAsideHash, Now(), cancellationToken);
-        await watchStore.SetFileSizeAsync(projectId, normalized, new FileInfo(normalized).Length, cancellationToken);
+        await watchStore.UpsertFileHashAsync(projectId, normalized, SetAsideHash, attempt.StartedAt, cancellationToken);
+        if (attempt.Size is { } size)
+        {
+            await watchStore.SetFileSizeAsync(projectId, normalized, size, cancellationToken);
+        }
+
         return true;
     }
 
