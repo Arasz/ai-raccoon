@@ -93,16 +93,16 @@ public class McpExceptionPathInstrumentationTests
         var metrics = new ToolCallMetrics(SharedTraceContext.Current);
         using var collector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
         var store = new SimpleFakeStore();
-        var tools = new SyncTools(new SimpleFakeSyncService(),
+        var tools = MaintenanceCalls.ForSync(new SimpleFakeSyncService(),
             new SyncCloudStoreFactory(store, NullLoggerFactory.Instance),
             new ToolGate(new DenyWriteGuard(), new FakePromotionQueue(), new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck));
 
         await Should.ThrowAsync<McpException>(() =>
-            ThroughFilterAsync(metrics, "sync_to_cloud", "proj-a", token => tools.Sync("proj-a", token)));
+            ThroughFilterAsync(metrics, "trigger_maintenance", "proj-a", token => tools.Sync("proj-a", token)));
 
         var snapshot = collector.GetMeasurementSnapshot();
         snapshot.Count.ShouldBe(1);
-        snapshot[0].Tags["tool"].ShouldBe("sync_to_cloud");
+        snapshot[0].Tags["tool"].ShouldBe("trigger_maintenance");
         snapshot[0].Tags["result"].ShouldBe("error");
     }
 

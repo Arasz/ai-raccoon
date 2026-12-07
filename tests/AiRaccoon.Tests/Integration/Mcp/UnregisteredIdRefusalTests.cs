@@ -3,8 +3,8 @@ using AiRaccoon.Tests.TestHelpers;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Mcp;
 
@@ -27,38 +27,27 @@ public sealed class UnregisteredIdRefusalTests(UnregisteredIdRefusalTests.Server
         ["get_entry"] = new() { ["hash"] = new string('a', 64), ["entryType"] = "memory" },
         ["add_memory"] = new() { ["content"] = "x" },
         ["query"] = new() { ["query"] = "x", ["sessionId"] = "sess-refusal" },
-        ["get_quality_report"] = new(),
-        ["get_index"] = new(),
-        ["get_store_statistics"] = new(),
-        ["delete_entry"] = new() { ["hash"] = new string('a', 64) },
-        ["delete_context"] = new() { ["context"] = "ctx" },
-        ["ingest_file"] = new() { ["path"] = Path.Combine(Path.GetTempPath(), "refusal.md") },
-        ["ingest_directory"] = new() { ["path"] = Path.GetTempPath() },
-        ["embed_deferred_entries"] = new(),
-        ["get_engine_statistics"] = new(),
-        ["get_memories_sharing_ranking"] = new(),
-        ["delete_memory_from_ranking"] = new(),
-        ["set_memory_usage_record"] = new() { ["correlationId"] = "corr", ["filePath"] = "a.md" },
-        ["set_query_result_grade"] = new() { ["correlationId"] = "corr", ["grade"] = 1 },
+        ["get_index"] = [],
+        ["get_statistics"] = [],
+        ["delete_memory"] = new() { ["hash"] = new string('a', 64) },
+        ["ingest"] = new() { ["path"] = Path.Combine(Path.GetTempPath(), "refusal.md") },
+        ["record_usage"] = new() { ["correlationId"] = "corr", ["grade"] = 1 },
         ["share_memory"] = new() { ["hash"] = new string('a', 64) },
-        ["trigger_memory_sharing"] = new(),
-        ["trigger_memory_cleanup"] = new(),
-        ["set_memory_ttl"] = new() { ["hash"] = new string('a', 64), ["ttlDays"] = 1 },
-        ["sync_to_cloud"] = new(),
+        ["trigger_maintenance"] = new() { ["action"] = "memory_sharing" },
+        ["update_memory"] = new() { ["hash"] = new string('a', 64), ["ttlDays"] = 1 },
         ["add_watch"] = new() { ["path"] = Path.GetTempPath() },
-        ["get_watch_status"] = new(),
+        ["get_watch_status"] = [],
         ["remove_watch"] = new() { ["path"] = Path.GetTempPath() },
-        ["initialize_workspace"] = new(),
+        ["initialize_workspace"] = [],
         ["get_workspace_status"] = new() { ["workspaceId"] = "ws-1" },
-        ["close_workspace"] = new() { ["workspaceId"] = "ws-1", ["keep"] = Array.Empty<string>() },
-        ["discard_workspace"] = new() { ["workspaceId"] = "ws-1" }
+        ["close_workspace"] = new() { ["workspaceId"] = "ws-1", ["keep"] = Array.Empty<string>() }
     };
 
     static UnregisteredIdRefusalTests()
     {
         foreach (var operation in DecisionOperations.All)
         {
-            MinimalArgs[operation.Tool] = new Dictionary<string, object?>(operation.Args);
+            MinimalArgs[operation.Tool] = [with(operation.Args)];
         }
     }
 
@@ -92,7 +81,7 @@ public sealed class UnregisteredIdRefusalTests(UnregisteredIdRefusalTests.Server
     public async Task EveryProjectIdTool_RefusesAnUnregisteredGuid(string toolName)
     {
         var arguments = new Dictionary<string, object?>(MinimalArgs[toolName]);
-        if (toolName == "trigger_memory_sharing")
+        if (toolName == "trigger_maintenance")
         {
             arguments["projectIds"] = new[] { Unregistered };
         }

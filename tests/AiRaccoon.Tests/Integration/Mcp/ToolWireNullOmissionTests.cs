@@ -1,8 +1,8 @@
 using AiRaccoon.Tests.E2E;
 using ModelContextProtocol.Protocol;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Mcp;
 
@@ -15,8 +15,15 @@ public sealed class ToolWireNullOmissionTests
     public async Task ToolResults_FromTheRealServer_CarryNoNullMembers()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var factory = new McpServerFactory { Projects = ["acme"] };
+        IReadOnlyList<string> projects = ["acme"];
+        await using var factory = new McpServerFactory { Projects = projects };
         await using var client = await factory.CreateClientAsync();
+
+        // Each of these envelopes has members that are null on an empty bank.
+        (await TextOf("get_statistics", new Dictionary<string, object?> { ["projectId"] = "acme" })).ShouldNotContain(":null");
+        (await TextOf("initialize_workspace", new Dictionary<string, object?> { ["projectId"] = "acme" })).ShouldNotContain(":null");
+        (await TextOf("query", new Dictionary<string, object?> { ["projectId"] = "acme", ["query"] = "quick fox", ["sessionId"] = "wire-test" })).ShouldNotContain(":null");
+        return;
 
         async Task<string> TextOf(string tool, Dictionary<string, object?> arguments)
         {
@@ -25,10 +32,5 @@ public sealed class ToolWireNullOmissionTests
             result.IsError.ShouldNotBe(true, text);
             return text;
         }
-
-        // Each of these envelopes has members that are null on an empty bank.
-        (await TextOf("get_store_statistics", new() { ["projectId"] = "acme" })).ShouldNotContain(":null");
-        (await TextOf("initialize_workspace", new() { ["projectId"] = "acme" })).ShouldNotContain(":null");
-        (await TextOf("query", new() { ["projectId"] = "acme", ["query"] = "quick fox", ["sessionId"] = "wire-test" })).ShouldNotContain(":null");
     }
 }

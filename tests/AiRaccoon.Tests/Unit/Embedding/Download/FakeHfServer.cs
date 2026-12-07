@@ -74,8 +74,7 @@ public class HfTreeClientTests : IDisposable
     {
         _server.Tree("nope/missing", "main", "[]", status: 404);
 
-        var ex = await Should.ThrowAsync<HfApiException>(
-            () => Client().GetTreeAsync("nope/missing", "main", TestContext.Current.CancellationToken));
+        var ex = await Should.ThrowAsync<HfApiException>(() => Client().GetTreeAsync("nope/missing", "main", TestContext.Current.CancellationToken));
 
         ex.Message.ShouldContain("nope/missing");
         ex.Message.ShouldContain("main");
@@ -87,8 +86,7 @@ public class HfTreeClientTests : IDisposable
     {
         _server.Tree("slow/repo", "main", "[]", status: 503);
 
-        var ex = await Should.ThrowAsync<HfApiException>(
-            () => Client().GetTreeAsync("slow/repo", "main", TestContext.Current.CancellationToken));
+        var ex = await Should.ThrowAsync<HfApiException>(() => Client().GetTreeAsync("slow/repo", "main", TestContext.Current.CancellationToken));
 
         ex.Message.ShouldContain("503");
     }
@@ -99,10 +97,10 @@ public class HfTreeClientTests : IDisposable
 /// <summary>Minimal canned-response HTTP server on 127.0.0.1 for the mocked-HF fixture tests.</summary>
 internal sealed class FakeHfServer : IDisposable
 {
+    private readonly CancellationTokenSource _cts = new();
+    private readonly Dictionary<string, int> _hits = [with(StringComparer.Ordinal)];
     private readonly HttpListener _listener = new();
     private readonly List<(string Prefix, Func<string, FakeHfResponse?> Handler)> _routes = [];
-    private readonly Dictionary<string, int> _hits = new(StringComparer.Ordinal);
-    private readonly CancellationTokenSource _cts = new();
 
     private FakeHfServer(int port)
     {
@@ -116,6 +114,13 @@ internal sealed class FakeHfServer : IDisposable
 
     /// <summary>Request count keyed by absolute path (tree and resolve URLs share no path space).</summary>
     public IReadOnlyDictionary<string, int> Hits => _hits;
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _listener.Stop();
+        _listener.Close();
+    }
 
     public static FakeHfServer Start()
     {
@@ -165,13 +170,6 @@ internal sealed class FakeHfServer : IDisposable
         {
             _routes.Add((prefix, handler));
         }
-    }
-
-    public void Dispose()
-    {
-        _cts.Cancel();
-        _listener.Stop();
-        _listener.Close();
     }
 
     private async Task AcceptLoopAsync()

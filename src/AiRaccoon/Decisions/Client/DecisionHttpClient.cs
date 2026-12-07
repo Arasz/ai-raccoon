@@ -97,11 +97,8 @@ internal sealed class DecisionHttpClient : IDecisionClient
             bounded.CancelAfter(limit);
         }
 
-        using var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post,
-            $"decisions/projects/{Uri.EscapeDataString(projectId)}/{operation}")
-        {
-            Content = body
-        };
+        using var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, $"decisions/projects/{Uri.EscapeDataString(projectId)}/{operation}");
+        request.Content = body;
         HttpResponseMessage response;
         try
         {

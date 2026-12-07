@@ -4,10 +4,11 @@ using System.Net;
 using System.Net.Sockets;
 using AiRaccoon.Core.Encryption;
 using AiRaccoon.Core.Memory;
+using AiRaccoon.Decisions.Client;
 using AiRaccoon.Hosting.Common;
+using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Encryption;
 using AiRaccoon.Infrastructure.Sqlite.Encryption;
-using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Settings;
 using AiRaccoon.Setup.Cli.Commands;
 using AiRaccoon.Tests.TestHelpers;
@@ -43,7 +44,7 @@ public sealed class CommandFailureExitCodeTests
     [InlineData("decision-conflict", 409, ErrorCode.Usage.RequestRejected)]
     public void ADecisionRefusal_ExitsWithTheCaseItsKindNames(string kind, int status, int expected)
     {
-        CliFailureErrorCode.For(new AiRaccoon.Decisions.Client.DecisionRefusedException(kind, status, "refused")).ShouldBe(expected);
+        CliFailureErrorCode.For(new DecisionRefusedException(kind, status, "refused")).ShouldBe(expected);
     }
 
     /// <summary>A cancellation the caller never asked for is a timeout (an HttpClient timeout surfaces this way).</summary>
@@ -142,7 +143,7 @@ public sealed class CommandFailureExitCodeTests
         var (exit, _, err) = await CliRun.RunAsync(["settings", "sweep", "show"],
             (parsed, streams, _) => commands.RunAsync(parsed, streams, cts.Token));
 
-        exit.ShouldBe(ErrorCode.Ok.SIGC);
+        exit.ShouldBe(ErrorCode.Ok.Sigc);
         err.ShouldContain("changed nothing");
     }
 
@@ -299,9 +300,9 @@ public sealed class CommandFailureExitCodeTests
 
     private static ServerSettingsStore RespondingWith(HttpStatusCode status) =>
         new(new HttpClient(new StubHandler((_, _) => Task.FromResult(new HttpResponseMessage(status))))
-        {
-            BaseAddress = new Uri("http://127.0.0.1:1/")
-        },
+            {
+                BaseAddress = new Uri("http://127.0.0.1:1/")
+            },
             "test-token", CliSettingsBackend.RequestDeadline);
 
     private static Task<(int Exit, string Out, string Err)> RunWithStoreThrowing(Exception toThrow) =>
@@ -310,23 +311,19 @@ public sealed class CommandFailureExitCodeTests
 
     private sealed class ThrowingStore(Exception toThrow) : FakeMemoryStore
     {
-        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            throw toThrow;
+        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => throw toThrow;
     }
 
     private sealed class SettingsRoutedStore(ISettingsStore inner) : FakeMemoryStore
     {
-        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            inner.GetSettingAsync(key, cancellationToken);
+        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => inner.GetSettingAsync(key, cancellationToken);
 
-        public override Task DeleteSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            inner.DeleteSettingAsync(key, cancellationToken);
+        public override Task DeleteSettingAsync(string key, CancellationToken cancellationToken = default) => inner.DeleteSettingAsync(key, cancellationToken);
     }
 
     private sealed class FailingProbe : IRemoteDimensionProbe
     {
-        public Task<int> ProbeAsync(string model, string? baseUrl, string? apiKey, CancellationToken cancellationToken) =>
-            throw new HttpRequestException("Connection refused");
+        public Task<int> ProbeAsync(string model, string? baseUrl, string? apiKey, CancellationToken cancellationToken) => throw new HttpRequestException("Connection refused");
     }
 
     /// <summary>Fails the test if ever invoked — proves the bad-base-url refusal never reaches the probe.</summary>
@@ -339,8 +336,7 @@ public sealed class CommandFailureExitCodeTests
     /// <summary>Throws the real exception type the OpenAI SDK raises for a 401/403 response.</summary>
     private sealed class RejectedKeyProbe : IRemoteDimensionProbe
     {
-        public Task<int> ProbeAsync(string model, string? baseUrl, string? apiKey, CancellationToken cancellationToken) =>
-            throw new ClientResultException(new FakeStatusResponse(401));
+        public Task<int> ProbeAsync(string model, string? baseUrl, string? apiKey, CancellationToken cancellationToken) => throw new ClientResultException(new FakeStatusResponse(401));
     }
 
     /// <summary>The minimal concrete <see cref="PipelineResponse" /> a status-only fake needs.</summary>
@@ -351,21 +347,20 @@ public sealed class CommandFailureExitCodeTests
         public override Stream? ContentStream { get; set; }
         public override BinaryData Content => BinaryData.FromString("");
         protected override PipelineResponseHeaders HeadersCore => FakeHeaders.Instance;
+
         public override void Dispose()
         {
         }
 
         public override BinaryData BufferContent(CancellationToken cancellationToken = default) => Content;
 
-        public override ValueTask<BinaryData> BufferContentAsync(CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(Content);
+        public override ValueTask<BinaryData> BufferContentAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(Content);
 
         private sealed class FakeHeaders : PipelineResponseHeaders
         {
             public static readonly FakeHeaders Instance = new();
 
-            public override IEnumerator<KeyValuePair<string, string>> GetEnumerator() =>
-                Enumerable.Empty<KeyValuePair<string, string>>().GetEnumerator();
+            public override IEnumerator<KeyValuePair<string, string>> GetEnumerator() => Enumerable.Empty<KeyValuePair<string, string>>().GetEnumerator();
 
             public override bool TryGetValue(string name, out string? value)
             {
@@ -383,8 +378,7 @@ public sealed class CommandFailureExitCodeTests
 
     private sealed class StubProbe(int dimensions) : IRemoteDimensionProbe
     {
-        public Task<int> ProbeAsync(string model, string? baseUrl, string? apiKey, CancellationToken cancellationToken) =>
-            Task.FromResult(dimensions);
+        public Task<int> ProbeAsync(string model, string? baseUrl, string? apiKey, CancellationToken cancellationToken) => Task.FromResult(dimensions);
     }
 
     /// <summary>Records the apiKey it was probed with, so a re-run's fallback to the stored key is provable.</summary>

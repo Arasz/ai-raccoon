@@ -14,7 +14,7 @@ namespace AiRaccoon.Tests.Unit.Projects;
 public sealed class ProjectIdTextTests
 {
     [Theory]
-    [InlineData("bad\u001bname", "\\u001B")]
+    [InlineData("bad\ename", "\\u001B")]
     [InlineData("bad\r\nname", "\\u000D\\u000A")]
     [InlineData("bad\u202ename", "\\u202E")]
     [InlineData("bad\uE000name", "\\uE000")]
@@ -54,7 +54,7 @@ public sealed class ProjectIdTextTests
     [Fact]
     public void Truncation_NeverSplitsAnEscape()
     {
-        var printable = ProjectIdText.Printable("ab\u001bcd", maxLength: 5);
+        var printable = ProjectIdText.Printable("ab\ecd", maxLength: 5);
 
         printable.ShouldBe("ab");
     }

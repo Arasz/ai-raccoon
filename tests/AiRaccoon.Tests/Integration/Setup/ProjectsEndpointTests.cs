@@ -170,7 +170,7 @@ public sealed class ProjectsEndpointTests : IAsyncLifetime
     }
 
     [RetryTheory]
-    [InlineData("acme\u001b")]
+    [InlineData("acme\e")]
     [InlineData("ac\rme")]
     public async Task Post_NameWithControlCharacter_Is400WithAPrintableEcho(string name)
     {

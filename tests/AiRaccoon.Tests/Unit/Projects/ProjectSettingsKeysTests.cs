@@ -15,35 +15,36 @@ public class ProjectSettingsKeysTests
 {
     private const string Id = "0199a1b2-0000-7000-8000-0000000000c1";
 
-    public static TheoryData<string> EveryPrefix => new()
-    {
+    public static TheoryData<string> EveryPrefix =>
+    [
         "ingest.scope.",
         "watch.scope.",
         "watch.enabled.",
         "watch.concurrency.",
         "access.mode.project:"
-    };
+    ];
 
     /// <summary>Census attribution before the list moved to Core: key, then the owner (null when unattributed).</summary>
-    public static TheoryData<string, string?> CensusAttribution => new()
-    {
-        { $"ingest.scope.{Id}", Id },
-        { $"watch.scope.{Id}", Id },
-        { $"watch.enabled.{Id}", Id },
-        { $"watch.concurrency.{Id}", Id },
-        { $"access.mode.project:{Id}", Id },
-        { "ingest.scope.global", null },
-        { "watch.enabled.global", null },
-        { "watch.concurrency.global", null },
-        { "watch.scope.global", "global" },
-        { "access.mode.project:global", "global" },
-        { "access.mode.global", null },
-        { "ingest.scope.", null },
-        { "access.mode.project:", null },
-        { "watch.enabled.globalx", "globalx" },
-        { "sweep.threshold", null },
-        { "queryGuard.enabled.global", null }
-    };
+    public static TheoryData<string, string?> CensusAttribution =>
+        new()
+        {
+            { $"ingest.scope.{Id}", Id },
+            { $"watch.scope.{Id}", Id },
+            { $"watch.enabled.{Id}", Id },
+            { $"watch.concurrency.{Id}", Id },
+            { $"access.mode.project:{Id}", Id },
+            { "ingest.scope.global", null },
+            { "watch.enabled.global", null },
+            { "watch.concurrency.global", null },
+            { "watch.scope.global", "global" },
+            { "access.mode.project:global", "global" },
+            { "access.mode.global", null },
+            { "ingest.scope.", null },
+            { "access.mode.project:", null },
+            { "watch.enabled.globalx", "globalx" },
+            { "sweep.threshold", null },
+            { "queryGuard.enabled.global", null }
+        };
 
     [Theory]
     [MemberData(nameof(EveryPrefix))]

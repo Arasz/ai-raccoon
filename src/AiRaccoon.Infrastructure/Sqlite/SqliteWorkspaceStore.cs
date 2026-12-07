@@ -10,13 +10,11 @@ namespace AiRaccoon.Infrastructure.Sqlite;
 public sealed class SqliteWorkspaceStore(ISqliteConnectionFactory factory, ISharedProjectScope scope)
     : IWorkspaceStore
 {
-    private readonly ISharedProjectScope _scope = scope;
-
     public async Task BeginAsync(WorkspaceRecord workspace, DateTimeOffset startedAt,
         CancellationToken cancellationToken = default)
     {
         Guard.IsNotNull(workspace);
-        _scope.EnsureCanExecuteInSharedScope(workspace.ProjectId, "workspaces");
+        scope.EnsureCanExecuteInSharedScope(workspace.ProjectId, "workspaces");
         await using var connection = await factory.OpenBankAsync(cancellationToken);
 
         await connection.ExecuteAsync(

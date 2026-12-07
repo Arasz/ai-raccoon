@@ -15,7 +15,6 @@ using AiRaccoon.Core.Projects;
 using AiRaccoon.Core.SearchQuality;
 using AiRaccoon.Core.Watch;
 using AiRaccoon.Hosting.Proxy;
-using AiRaccoon.Infrastructure.Observability;
 using AiRaccoon.Infrastructure.Chunking;
 using AiRaccoon.Infrastructure.Decisions;
 using AiRaccoon.Infrastructure.Degradation;
@@ -28,6 +27,7 @@ using AiRaccoon.Infrastructure.Ingestion;
 using AiRaccoon.Infrastructure.Logging;
 using AiRaccoon.Infrastructure.Maintenance;
 using AiRaccoon.Infrastructure.Metrics;
+using AiRaccoon.Infrastructure.Observability;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Promotion;
 using AiRaccoon.Infrastructure.Sqlite;
@@ -41,6 +41,7 @@ using AiRaccoon.Infrastructure.Workspace;
 using AiRaccoon.Observability;
 using AiRaccoon.Projects;
 using AiRaccoon.Setup.Models;
+using AiRaccoon.Sharing;
 using AiRaccoon.Tools;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.FileProviders;
@@ -266,7 +267,7 @@ internal static partial class AppRegistrations
         /// </summary>
         private void RegisterLogServices()
         {
-            services.AddSingleton<ILogBuffer>(_ => new LogBuffer(LogConfigKeys.DefaultBufferCapacity));
+            services.AddSingleton<ILogBuffer>(static _ => new LogBuffer(LogConfigKeys.DefaultBufferCapacity));
             services.AddSingleton<LogLevelFloor>();
             services.AddSingleton<ISecretValuesReader, SecretValuesReader>();
             services.AddRequiredSingleton<ILogStore, SqliteLogStore>();
@@ -315,6 +316,7 @@ internal static partial class AppRegistrations
             services.AddRequiredSingleton<IEvictionPolicy, UniformCountEvictionPolicy>();
             services.AddRequiredSingleton<IPromotionQueueMetrics, PromotionQueueMetrics>();
             services.AddRequiredSingleton<IPromotionQueue, PromotionQueueService>();
+            services.AddRequiredSingleton<IPromotionCandidates, PromotionCandidates>();
         }
 
         private void RegisterStores()

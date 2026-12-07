@@ -1,9 +1,9 @@
-using AiRaccoon.Core.Setup;
 using System.CommandLine;
 using System.Globalization;
 using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Projects;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Watch;
 using AiRaccoon.Infrastructure.Watch;
 
@@ -18,6 +18,7 @@ namespace AiRaccoon.Setup.Cli.Commands;
 /// </summary>
 public sealed class WatchCommands
 {
+    private const string ProjectIdName = "project-id";
     private readonly IWatchRegisteredStore _watchStore;
 
     public WatchCommands(IWatchRegisteredStore watchStore)
@@ -112,8 +113,6 @@ public sealed class WatchCommands
     public async Task<int> ListAsync(IMemoryStore store, StandardStreams streams,
         CancellationToken cancellationToken)
     {
-        // Two prefixes since the scope moved out of watch.*: enabled/concurrency stay watch-only,
-        // the scope allowlist bounds all ingestion.
         var rows = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var prefix in (string[])["watch.", "ingest.scope."])
         {
@@ -146,16 +145,15 @@ public sealed class WatchCommands
     public async Task<int> RegisteredAsync(ParseResult parseResult, StandardStreams streams,
         CancellationToken cancellationToken)
     {
-        var filter = parseResult.GetValue<string?>("project-id");
-        // P4 boundary fold: a loser spelling lists its winner's registrations (the stored rows are
-        // canonical post-repair; the fold is idempotent on canonical spellings).
+        var filter = parseResult.GetValue<string?>(ProjectIdName);
         var wanted = filter is null ? null : ProjectIdAliasMap.Default.Fold(filter);
         var watches = await _watchStore.ListWatchesAsync(cancellationToken);
         var rows = watches
             .Where(w => wanted is null || w.ProjectId == wanted)
-            .OrderBy(w => w.ProjectId, StringComparer.Ordinal)
-            .ThenBy(w => w.Path, IngestPath.PathComparer)
+            .OrderBy(static w => w.ProjectId, StringComparer.Ordinal)
+            .ThenBy(static w => w.Path, IngestPath.PathComparer)
             .ToArray();
+
         if (rows.Length == 0)
         {
             await streams.WriteOutputLineAsync("no registered watches");

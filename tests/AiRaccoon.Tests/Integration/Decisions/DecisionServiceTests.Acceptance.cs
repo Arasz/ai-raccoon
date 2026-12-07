@@ -156,6 +156,35 @@ public sealed partial class DecisionServiceTests
     }
 
     [RetryFact]
+    public async Task DecisionGetWithGraph_ConcurrentWriterSingleSnapshot()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (_, first, _, revision) = await AcceptedPairAsync();
+        var writer = Service();
+        var wrote = false;
+        async Task WriteBetweenReads()
+        {
+            if (wrote)
+            {
+                return;
+            }
+
+            wrote = true;
+            await writer.AmendAsync("a", new DecisionWrite("task", "s", "amend-late"), first, 1, "late edit", new DecisionContent("Late edit", "c", "s", "o", "r"), ct);
+        }
+
+        var interleaved = new DecisionService(new InterleavedStore(Store(), WriteBetweenReads), new FakeTimeProvider(new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.Zero)));
+        var result = await interleaved.GetWithGraphAsync("a", first, null, false,
+            new DecisionGraphRequest(first, DecisionDirection.Both, 2, 100, false), ct);
+
+        wrote.ShouldBeTrue();
+        result.ProjectRevision.ShouldBe(revision);
+        result.Value.Details.Record.CurrentVersion.ShouldBe(1);
+        result.Value.Graph.Nodes.Single(node => node.DecisionId == first).CurrentVersion.ShouldBe(1,
+            "the decision and its graph must come from one snapshot");
+    }
+
+    [RetryFact]
     public async Task DecisionPreview_CountsAndUnicodeBudget()
     {
         var ct = TestContext.Current.CancellationToken;

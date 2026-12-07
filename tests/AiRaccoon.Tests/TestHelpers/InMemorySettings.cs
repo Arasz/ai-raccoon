@@ -15,7 +15,7 @@ namespace AiRaccoon.Tests.TestHelpers;
 public sealed class InMemorySettings : ISettingsStore, IModelMigrationStore, IRepairStore,
     IPromotionQueuePruneStore, IMaintenanceStatsStore, INoiseSummaryStore, IWatchRegisteredStore
 {
-    public Dictionary<string, string> Values { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, string> Values { get; } = [with(StringComparer.Ordinal)];
 
     /// <summary>Every argument this was last called with, for a test to assert routing without a real bank (ADR-0076).</summary>
     public (string Provider, string? Model, string? BaseUrl)? LastModelMigrationRequest { get; private set; }
@@ -43,38 +43,7 @@ public sealed class InMemorySettings : ISettingsStore, IModelMigrationStore, IRe
 
     public IReadOnlyList<WatchRegistration> Watches { get; set; } = [];
 
-    public Task<ReingestRepairReport> ReportReingestAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(ReingestReport);
-
-    public Task<ChunkIndexRepairReport> ReportChunkIndexAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(ChunkIndexReport);
-
-    public Task<ProjectIdCensusReport> ReportProjectIdsAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(ProjectIdsReport);
-
-    public Task RequestRepairAsync(RepairKind kind, CancellationToken cancellationToken = default, string? projectIdsMapJson = null)
-    {
-        LastRepairRequest = kind;
-        LastRepairMapJson = projectIdsMapJson;
-        return Task.CompletedTask;
-    }
-
-    public Task<PromotionQueueOrphanReport> ReportPruneOrphansAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(PruneReport);
-
-    public Task RequestPruneOrphansAsync(CancellationToken cancellationToken = default)
-    {
-        PruneRequested = true;
-        return Task.CompletedTask;
-    }
-
     public Task<BankStats> GetStatsAsync(CancellationToken cancellationToken = default) => Task.FromResult(Stats);
-
-    public Task<NoiseEntrySummary> SummarizeAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(NoiseSummary);
-
-    public Task<IReadOnlyList<WatchRegistration>> ListWatchesAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(Watches);
 
     public Task<EmbeddingConfig> StartModelMigrationAsync(string provider, string? model, string? baseUrl,
         CancellationToken cancellationToken = default)
@@ -83,11 +52,32 @@ public sealed class InMemorySettings : ISettingsStore, IModelMigrationStore, IRe
         return Task.FromResult(new EmbeddingConfig(provider, model ?? "bundled", $"{provider}:{model}"));
     }
 
-    public Task<bool> HasOpenModelMigrationAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(false);
+    public Task<bool> HasOpenModelMigrationAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
 
-    public Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Values.GetValueOrDefault(key));
+    public Task<NoiseEntrySummary> SummarizeAsync(CancellationToken cancellationToken = default) => Task.FromResult(NoiseSummary);
+
+    public Task<PromotionQueueOrphanReport> ReportPruneOrphansAsync(CancellationToken cancellationToken = default) => Task.FromResult(PruneReport);
+
+    public Task RequestPruneOrphansAsync(CancellationToken cancellationToken = default)
+    {
+        PruneRequested = true;
+        return Task.CompletedTask;
+    }
+
+    public Task<ReingestRepairReport> ReportReingestAsync(CancellationToken cancellationToken = default) => Task.FromResult(ReingestReport);
+
+    public Task<ChunkIndexRepairReport> ReportChunkIndexAsync(CancellationToken cancellationToken = default) => Task.FromResult(ChunkIndexReport);
+
+    public Task<ProjectIdCensusReport> ReportProjectIdsAsync(CancellationToken cancellationToken = default) => Task.FromResult(ProjectIdsReport);
+
+    public Task RequestRepairAsync(RepairKind kind, CancellationToken cancellationToken = default, string? projectIdsMapJson = null)
+    {
+        LastRepairRequest = kind;
+        LastRepairMapJson = projectIdsMapJson;
+        return Task.CompletedTask;
+    }
+
+    public Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult(Values.GetValueOrDefault(key));
 
     public Task SetSettingAsync(string key, string value, CancellationToken cancellationToken = default)
     {
@@ -106,4 +96,6 @@ public sealed class InMemorySettings : ISettingsStore, IModelMigrationStore, IRe
         Values.Remove(key);
         return Task.CompletedTask;
     }
+
+    public Task<IReadOnlyList<WatchRegistration>> ListWatchesAsync(CancellationToken cancellationToken = default) => Task.FromResult(Watches);
 }

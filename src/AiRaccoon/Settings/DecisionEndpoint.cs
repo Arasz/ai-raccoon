@@ -16,6 +16,13 @@ internal static class DecisionEndpoint
     /// <summary>The gate operation name of both import routes; they have no MCP tool.</summary>
     private const string ImportSemantica = "import-semantica";
 
+    /// <summary>The gate operation names of the routes with no MCP tool of their own; get_decision reads the graph over MCP.</summary>
+    private const string Graph = "decisions-graph";
+
+    private const string Export = "decisions-export";
+
+    private const string Preview = "decisions-preview";
+
     /// <summary>The web defaults minimal APIs bind with, refusing a member the request type does not declare.</summary>
     private static readonly JsonSerializerOptions BodyOptions = new(JsonSerializerDefaults.Web)
     {
@@ -52,11 +59,11 @@ internal static class DecisionEndpoint
             app.MapPost($"{Root}/precedents", (string projectId, HttpRequest body, IToolGate gate, IDecisionService service, CancellationToken ct) =>
                 Run(projectId, body, ToolNames.FindDecisionPrecedents, AccessRequirement.Read, gate, ct, (PrecedentsRequest r, string p) => r.SendAsync(service, p, ct)));
             app.MapPost($"{Root}/graph", (string projectId, HttpRequest body, IToolGate gate, IDecisionService service, CancellationToken ct) =>
-                Run(projectId, body, ToolNames.GetDecisionGraph, AccessRequirement.Read, gate, ct, (DecisionGraphRequest r, string p) => service.GraphAsync(p, r, ct)));
+                Run(projectId, body, Graph, AccessRequirement.Read, gate, ct, (DecisionGraphRequest r, string p) => service.GraphAsync(p, r, ct)));
             app.MapPost($"{Root}/export", (string projectId, HttpRequest body, IToolGate gate, IDecisionService service, CancellationToken ct) =>
-                Run(projectId, body, ToolNames.ExportDecisions, AccessRequirement.Read, gate, ct, (SelectionRequest r, string p) => r.SendAsync(service, p, ct)));
+                Run(projectId, body, Export, AccessRequirement.Read, gate, ct, (SelectionRequest r, string p) => r.SendAsync(service, p, ct)));
             app.MapPost($"{Root}/preview", (string projectId, HttpRequest body, IToolGate gate, IDecisionService service, CancellationToken ct) =>
-                Run(projectId, body, ToolNames.PreviewDecisions, AccessRequirement.Read, gate, ct, (DecisionPreviewOptions r, string p) => service.PreviewAsync(p, r, ct)));
+                Run(projectId, body, Preview, AccessRequirement.Read, gate, ct, (DecisionPreviewOptions r, string p) => service.PreviewAsync(p, r, ct)));
             app.MapPost($"{Root}/imports/semantica/preview", (string projectId, HttpRequest body, IToolGate gate, IDecisionService service, CancellationToken ct) =>
                 Run(projectId, body, ImportSemantica, AccessRequirement.Read, gate, ct, (ImportPreviewRequest r, string p) => r.SendAsync(service, p, ct)));
             app.MapPost($"{Root}/imports/semantica/apply", (string projectId, HttpRequest body, IToolGate gate, IDecisionService service, CancellationToken ct) =>
@@ -69,13 +76,12 @@ internal static class DecisionEndpoint
     ///     unknown enum name) the same invalid-argument kind the MCP tools report.
     /// </summary>
     internal static void KindBindingFailures(ProblemDetailsOptions options) =>
-        options.CustomizeProblemDetails = context =>
+        options.CustomizeProblemDetails = static context =>
         {
             if (context.HttpContext.Request.Path.StartsWithSegments("/decisions")
-                && context.ProblemDetails.Status == StatusCodes.Status400BadRequest
-                && !context.ProblemDetails.Extensions.ContainsKey("kind"))
+                && context.ProblemDetails.Status == StatusCodes.Status400BadRequest)
             {
-                context.ProblemDetails.Extensions["kind"] = DecisionRefusals.InvalidArgument;
+                context.ProblemDetails.Extensions.TryAdd("kind", DecisionRefusals.InvalidArgument);
             }
         };
 

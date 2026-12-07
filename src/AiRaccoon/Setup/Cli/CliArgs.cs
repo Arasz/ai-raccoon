@@ -1,7 +1,7 @@
-using AiRaccoon.Core.Setup;
 using System.CommandLine;
 using System.CommandLine.Help;
 using System.CommandLine.Parsing;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Setup.Cli.Options;
 using AiRaccoon.Setup.Logging;
 
@@ -161,7 +161,7 @@ internal static class CliArgs
     ///     argument) twice in one ParseResult.Errors — collapse to one message per distinct text
     ///     so nothing downstream has to.
     /// </summary>
-    private static List<string> DistinctErrors(ParseResult parseResult) => [.. parseResult.Errors.Select(e => e.Message).Distinct(StringComparer.Ordinal)];
+    private static List<string> DistinctErrors(ParseResult parseResult) => [.. parseResult.Errors.Select(static e => e.Message).Distinct(StringComparer.Ordinal)];
 
     /// <summary>
     ///     True when the args name a top-level verb. The verb and flag sets are read off the root
@@ -173,12 +173,14 @@ internal static class CliArgs
     private static bool ContainsVerb(string[] args, Command root)
     {
         var verbs = root.Children.OfType<Command>()
-            .SelectMany(command => command.Aliases.Append(command.Name))
+            .SelectMany(static command => command.Aliases.Append(command.Name))
             .ToHashSet(StringComparer.Ordinal);
+
         var flagOptions = root.Options
-            .Where(option => option.ValueType == typeof(bool))
-            .SelectMany(option => option.Aliases.Append(option.Name))
+            .Where(static option => option.ValueType == typeof(bool))
+            .SelectMany(static option => option.Aliases.Append(option.Name))
             .ToHashSet(StringComparer.Ordinal);
+
         for (var i = 0; i < args.Length; i++)
         {
             var token = args[i];
@@ -186,15 +188,15 @@ internal static class CliArgs
             {
                 if (!token.Contains('=') && !token.Contains(':') && !flagOptions.Contains(token))
                 {
-                    i++; // the option's value
+                    i++;
                 }
 
                 continue;
             }
 
-            if (token.StartsWith("-", StringComparison.Ordinal))
+            if (token.StartsWith('-'))
             {
-                continue; // -h / -? / bundled short options
+                continue;
             }
 
             if (verbs.Contains(token))

@@ -1,4 +1,3 @@
-using AiRaccoon.Core.Setup;
 using System.Text.Json;
 using AiRaccoon.Core.Decisions;
 using AiRaccoon.Tools;
@@ -23,9 +22,6 @@ internal static class DecisionRefusals
 {
     internal const string InvalidArgument = "invalid-argument";
 
-    /// <summary>The largest serialized result an MCP decision tool returns; larger exports go through the CLI.</summary>
-    internal const int McpResultLimit = 1024 * 1024;
-
     private static readonly IReadOnlyDictionary<string, object?> None = new Dictionary<string, object?>();
 
     /// <summary>The refusal for <paramref name="exception" />, or null when it is a genuine failure.</summary>
@@ -42,17 +38,6 @@ internal static class DecisionRefusals
                 exception.Message + ToolRefusals.RemedyFor(kind), None),
             _ => null
         };
-
-    /// <summary>Refuses a result whose serialized form is over <see cref="McpResultLimit" />, naming the command that streams it.</summary>
-    internal static void EnsureWithinMcpLimit<T>(T result, string projectId, JsonSerializerOptions options)
-    {
-        var size = JsonSerializer.SerializeToUtf8Bytes(result, options).Length;
-        if (size > McpResultLimit)
-        {
-            throw new DecisionException(DecisionErrorKinds.ExportTooLarge,
-                $"The export is {size} bytes, over the {McpResultLimit}-byte MCP limit, so nothing was returned. Run '{ToolName.Command} decisions export --project-id {projectId}' with the same selector to stream it in full.");
-        }
-    }
 
     private static int StatusFor(string kind) =>
         kind switch

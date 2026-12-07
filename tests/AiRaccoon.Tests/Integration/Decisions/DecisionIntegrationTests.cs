@@ -90,14 +90,16 @@ public sealed class DecisionIntegrationTests : IAsyncLifetime
 
         var get = await ReadAsync(second, mcp, "get_decision", new() { ["decisionId"] = stored }, ["get", stored, "--project-id", _project]);
         get.ToJsonString().ShouldContain("Store decisions in the bank");
-        var query = (await ReadAsync(second, mcp, "query_decisions", new(), ["query", "--project-id", _project])).ToJsonString();
+        var query = (await ReadAsync(second, mcp, "query_decisions", [], ["query", "--project-id", _project])).ToJsonString();
         foreach (var id in new[] { stored, bank, cli })
         {
             query.ShouldContain(id);
         }
 
-        var graph = await ReadAsync(second, mcp, "get_decision_graph", new() { ["decisionId"] = stored }, null);
-        var edges = graph["value"]!["edges"]!.AsArray();
+        var graphCall = await Mcp(second, mcp, "get_decision", new Dictionary<string, object?> { ["decisionId"] = stored, ["includeGraph"] = true });
+        graphCall.ShouldBeOk();
+        var graph = JsonNode.Parse(graphCall.Body)!["data"]!;
+        var edges = graph["value"]!["graph"]!["edges"]!.AsArray();
         edges.Count.ShouldBe(1, graph.ToJsonString());
         edges[0]!.ToJsonString().ShouldContain(bank);
         edges[0]!.ToJsonString().ShouldContain("depends_on");
@@ -182,17 +184,19 @@ public sealed class DecisionIntegrationTests : IAsyncLifetime
     private async Task<JsonNode> ReadAsync(DecisionHost host, McpClient client, string tool, Dictionary<string, object?> args, string[]? cliArgs)
     {
         var http = await host.HttpAsync(DecisionOperations.Named(tool) with { Args = args }, _project, Ct);
-        var overMcp = await Mcp(host, client, tool, new Dictionary<string, object?>(args));
+        var overMcp = await Mcp(host, client, tool, args);
         http.ShouldBeOk();
         overMcp.ShouldBeOk();
         var data = WithoutNulls(JsonNode.Parse(http.Body)!["data"]!);
         JsonNode.DeepEquals(WithoutNulls(JsonNode.Parse(overMcp.Body)!["data"]!), data).ShouldBeTrue($"{tool}: HTTP {http.Body}\nMCP {overMcp.Body}");
-        if (cliArgs is not null)
+        if (cliArgs is null)
         {
-            var (exit, stdout, stderr) = await Cli(host, cliArgs);
-            exit.ShouldBe(0, stderr);
-            JsonNode.DeepEquals(WithoutNulls(JsonNode.Parse(stdout)!), data).ShouldBeTrue($"{tool}: HTTP {http.Body}\nCLI {stdout}");
+            return data;
         }
+
+        var (exit, stdout, stderr) = await Cli(host, cliArgs);
+        exit.ShouldBe(0, stderr);
+        JsonNode.DeepEquals(WithoutNulls(JsonNode.Parse(stdout)!), data).ShouldBeTrue($"{tool}: HTTP {http.Body}\nCLI {stdout}");
 
         return data;
     }
@@ -217,7 +221,9 @@ public sealed class DecisionIntegrationTests : IAsyncLifetime
 
     private static async Task<(int Exit, string Out, string Err)> Cli(DecisionHost host, string[] args)
     {
-        using var http = new HttpClient { BaseAddress = host.Http.BaseAddress, Timeout = Timeout.InfiniteTimeSpan };
+        using var http = new HttpClient();
+        http.BaseAddress = host.Http.BaseAddress;
+        http.Timeout = Timeout.InfiniteTimeSpan;
         var store = new LazyServerSettingsStore(_ =>
             Task.FromResult<ISettingsStore>(new ServerSettingsStore(http, DecisionHost.Token, CliSettingsBackend.RequestDeadline)));
         var commands = TestData.CreateConfigCommands(new FakeConfigStore(), decisions: new DecisionCommands(store));

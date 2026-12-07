@@ -1,6 +1,4 @@
-using FluentValidation;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using AiRaccoon.Access;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.Ingestion;
@@ -8,6 +6,8 @@ using AiRaccoon.Core.Isolation;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Memory.Fusion;
 using AiRaccoon.Core.Memory.QueryGuard;
+using AiRaccoon.Core.Metrics;
+using AiRaccoon.Core.SearchQuality;
 using AiRaccoon.Core.Sync;
 using AiRaccoon.Infrastructure.Degradation;
 using AiRaccoon.Infrastructure.Embedding;
@@ -15,11 +15,13 @@ using AiRaccoon.Infrastructure.Sync;
 using AiRaccoon.Infrastructure.Workspace;
 using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tools;
+using FluentValidation;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using ModelContextProtocol;
+using NSubstitute;
 using Shouldly;
 using Xunit;
 
@@ -29,18 +31,29 @@ namespace AiRaccoon.Tests.Unit.Mcp;
 [Trait(TestCategories.Speed, TestCategories.Fast)]
 public class MemoryToolsTests
 {
+    // search_quality id 173 (project ai-raccoon): one of 12 graded queries matching this shape,
+    // all scored 2/5, never higher — see docs/adr/0040.
+    private const string RealHermesProcessNotification =
+        """
+        [IMPORTANT: Background process proc_97aa3ea5eb50 completed normally (exit code 0).
+        Command: cd /Users/arasz/RiderProjects/ai-raccoon && dotnet test --no-build
+        Output:
+        ]
+        """;
+
     private static readonly DateTimeOffset FixedNow = new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
+    private readonly CountingEmbeddingService _embeddings = new();
+    private readonly EntryTools _entries;
     private readonly FakePromotionQueue _queue = new();
     private readonly ShareTools _share;
+    private readonly MaintenanceTools _sharing;
 
     private readonly FakeStore _store = new();
-    private readonly SweepTools _sweep;
+    private readonly MaintenanceTools _sweep;
     private readonly FakeSyncService _sync = new();
-    private readonly SyncTools _syncTools;
+    private readonly MaintenanceTools _syncTools;
     private readonly MemoryTools _tools;
-    private readonly EntryTools _entries;
     private readonly WorkspaceTools _workspace;
-    private readonly CountingEmbeddingService _embeddings = new();
 
     public MemoryToolsTests()
     {
@@ -49,14 +62,16 @@ public class MemoryToolsTests
         var workspaces = new WorkspaceService(_store, new FakeWorkspaceStore(), new FakeTimeProvider(FixedNow), TestData.SharedScope, new EntryKindClassifier());
         var sweeper = new SweepService(_store, new FakeTimeProvider(FixedNow));
         var gate = new ToolGate(access, _queue, new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck);
-        _entries = new EntryTools(_store, new NoOpCodeSearchService(), gate, new EntryKindClassifier());
-        _tools = new MemoryTools(_store, gate, new SearchDispatcher(_store, new NoOpCodeSearchService(), new NoOpSearchQualityService(), TestData.SharedScope), new QueryGuardService(_store), new MemoryWriteService(_store, new FakePromotionQueue(), TestData.SharedScope), new NoOpMeasurementRecorder(), _store, NullLogger<MemoryTools>.Instance, embeddings: _embeddings);
-        _share = new ShareTools(_store, gate, new ShareExtractService(_store,
+        _entries = new EntryTools(_store, new NoOpCodeSearchService(), gate, new EntryKindClassifier(), new NoOpSearchQualityService(), NullLogger<EntryTools>.Instance);
+        _tools = new MemoryTools(_store, gate, new SearchDispatcher(_store, new NoOpCodeSearchService(), new NoOpSearchQualityService(), TestData.SharedScope), new QueryGuardService(_store),
+            new MemoryWriteService(_store, new FakePromotionQueue(), TestData.SharedScope), new NoOpMeasurementRecorder(), _store, NullLogger<MemoryTools>.Instance, embeddings: _embeddings);
+        _share = new ShareTools(_store, gate);
+        _sharing = MaintenanceCalls.ForSharing(new ShareExtractService(_store,
             new SharedExtractionRunner(_store, new SharedExtractionService(), _queue,
-                new FakeTimeProvider(FixedNow)), _queue));
+                new FakeTimeProvider(FixedNow)), _queue), gate);
         _workspace = new WorkspaceTools(workspaces, gate);
-        _sweep = new SweepTools(sweeper, new ForgettingPolicyService(_store, access), gate);
-        _syncTools = new SyncTools(_sync,
+        _sweep = MaintenanceCalls.ForCleanup(sweeper, new ForgettingPolicyService(_store, access), gate);
+        _syncTools = MaintenanceCalls.ForSync(_sync,
             new SyncCloudStoreFactory(_store, NullLoggerFactory.Instance), gate);
     }
 
@@ -77,7 +92,7 @@ public class MemoryToolsTests
     {
         _store.GetEntry = new MemoryEntry("h1", "p.md", "project:acme", "the full remembered content", 5, EntryKind: "memory");
 
-        var result = await _entries.GetEntry("acme", "h1", "memory", TestContext.Current.CancellationToken);
+        var result = await _entries.GetEntry("acme", "h1", "memory", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Data!.Hash.ShouldBe("h1");
         result.Data!.Value.ShouldBe("the full remembered content");
@@ -92,7 +107,7 @@ public class MemoryToolsTests
         _store.GetEntry = null;
 
         var ex = await Should.ThrowAsync<UnknownHashException>(() =>
-            _entries.GetEntry("acme", "deadbeef", "memory", TestContext.Current.CancellationToken));
+            _entries.GetEntry("acme", "deadbeef", "memory", cancellationToken: TestContext.Current.CancellationToken));
 
         ex.Message.ShouldContain("deadbeef");
         ex.Message.ShouldContain("acme");
@@ -126,7 +141,7 @@ public class MemoryToolsTests
             "organic fact about job-search-ai-assistant", null, 0.5, 0,
             DateTimeOffset.UtcNow.AddDays(-5), null));
 
-        var result = await _share.ShareExtract(["acme"], cancellationToken: TestContext.Current.CancellationToken);
+        var result = await _sharing.ShareExtract(["acme"], cancellationToken: TestContext.Current.CancellationToken);
 
         result.Data!.Candidates.ShouldHaveSingleItem();
         result.Data!.Candidates[0].Hash.ShouldBe("h1");
@@ -140,7 +155,7 @@ public class MemoryToolsTests
     {
         _queue.PromoteOutcome = new PromoteOutcome(["h1"], 0, new Dictionary<string, int>());
 
-        var result = await _share.ShareExtract(["acme"], mode: "promote",
+        var result = await _sharing.ShareExtract(["acme"], mode: "promote",
             cancellationToken: TestContext.Current.CancellationToken);
 
         result.Data!.PromotedHashes.ShouldBe(["h1"]);
@@ -158,7 +173,7 @@ public class MemoryToolsTests
             Failures = [new PromoteFailure("acme", "h2", "stale-hash")]
         };
 
-        var result = await _share.ShareExtract(["acme"], mode: "promote",
+        var result = await _sharing.ShareExtract(["acme"], mode: "promote",
             cancellationToken: TestContext.Current.CancellationToken);
 
         result.Data!.SkippedDuplicates.ShouldBe(2);
@@ -179,7 +194,7 @@ public class MemoryToolsTests
                 DateTimeOffset.UtcNow.AddDays(-5), null));
         }
 
-        var result = await _share.ShareExtract(["acme"],
+        var result = await _sharing.ShareExtract(["acme"],
             cancellationToken: TestContext.Current.CancellationToken);
 
         result.Data!.Candidates.Count.ShouldBe(SharedExtractionService.DefaultCandidateLimit);
@@ -192,7 +207,7 @@ public class MemoryToolsTests
             DateTimeOffset.UtcNow.AddDays(-5), null));
         _store.Index = new SharedIndex(["samefact"], []);
 
-        var result = await _share.ShareExtract(["acme"], cancellationToken: TestContext.Current.CancellationToken);
+        var result = await _sharing.ShareExtract(["acme"], cancellationToken: TestContext.Current.CancellationToken);
 
         result.Data!.Candidates.ShouldBeEmpty();
         _store.Shared.ShouldBeNull();
@@ -202,15 +217,7 @@ public class MemoryToolsTests
     public async Task ShareExtract_InvalidProjectIds_ThrowsTyped()
     {
         var ex = await Should.ThrowAsync<ValidationException>(() =>
-            _share.ShareExtract([], cancellationToken: TestContext.Current.CancellationToken));
-        ToolRefusals.PrefixFor(ex).ShouldBe("invalid-params", "the wire prefix is the contract, not the exception type");
-    }
-
-    [Fact]
-    public async Task ShareExtract_InvalidMode_ThrowsTyped()
-    {
-        var ex = await Should.ThrowAsync<ValidationException>(() =>
-            _share.ShareExtract(["acme"], mode: "auto", cancellationToken: TestContext.Current.CancellationToken));
+            _sharing.ShareExtract([], cancellationToken: TestContext.Current.CancellationToken));
         ToolRefusals.PrefixFor(ex).ShouldBe("invalid-params", "the wire prefix is the contract, not the exception type");
     }
 
@@ -218,7 +225,7 @@ public class MemoryToolsTests
     public async Task ShareExtract_InvalidLimit_ThrowsTyped()
     {
         var ex = await Should.ThrowAsync<ValidationException>(() =>
-            _share.ShareExtract(["acme"], limit: 0, cancellationToken: TestContext.Current.CancellationToken));
+            _sharing.ShareExtract(["acme"], limit: 0, cancellationToken: TestContext.Current.CancellationToken));
         ToolRefusals.PrefixFor(ex).ShouldBe("invalid-params", "the wire prefix is the contract, not the exception type");
     }
 
@@ -226,7 +233,7 @@ public class MemoryToolsTests
     public async Task ShareExtract_AutoPromote_WithoutConfirm_IsGated()
     {
         var ex = await Should.ThrowAsync<ConfirmationRequiredException>(() =>
-            _share.ShareExtract(["acme"], autoPromote: true, cancellationToken: TestContext.Current.CancellationToken));
+            _sharing.ShareExtract(["acme"], autoPromote: true, cancellationToken: TestContext.Current.CancellationToken));
         ToolRefusals.PrefixFor(ex).ShouldBe("confirm-required", "the wire prefix is the contract, not the exception type");
         ex.Message.ShouldContain("ALL projects");
         _store.Shared.ShouldBeNull();
@@ -237,7 +244,7 @@ public class MemoryToolsTests
     {
         _queue.PromoteOutcome = new PromoteOutcome(["h1"], 0, new Dictionary<string, int>());
 
-        var result = await _share.ShareExtract(["acme"], autoPromote: true, confirm: true,
+        var result = await _sharing.ShareExtract(["acme"], autoPromote: true, confirm: true,
             cancellationToken: TestContext.Current.CancellationToken);
 
         result.Data!.PromotedHashes.ShouldBe(["h1"]);
@@ -251,7 +258,7 @@ public class MemoryToolsTests
             "organic fact about job-search-ai-assistant", null, 0.5, 0,
             DateTimeOffset.UtcNow.AddDays(-5), null));
 
-        var result = await _share.ShareExtract(["acme"], cancellationToken: TestContext.Current.CancellationToken);
+        var result = await _sharing.ShareExtract(["acme"], cancellationToken: TestContext.Current.CancellationToken);
 
         result.Data!.PromotedHashes.ShouldBeEmpty();
         _store.Shared.ShouldBeNull();
@@ -457,7 +464,7 @@ public class MemoryToolsTests
         _store.LastQuery.VectorWeight.ShouldBe(1);
         _store.LastQuery.SourceLambda.ShouldBe(0.3);
         _store.LastQuery.ConsolidationThreshold.ShouldBe(0.05);
-        _store.LastQuery.DocScoreFormula.ShouldBe(Core.Memory.DocScoreFormula.Sum);
+        _store.LastQuery.DocScoreFormula.ShouldBe(DocScoreFormula.Sum);
         _store.LastQuery.CandidateWindow.ShouldBe(CandidateWindowMode.Max5X50);
     }
 
@@ -523,16 +530,6 @@ public class MemoryToolsTests
 
         _store.LastQuery!.ContextLabel.ShouldBe("docs:adr");
     }
-
-    // search_quality id 173 (project ai-raccoon): one of 12 graded queries matching this shape,
-    // all scored 2/5, never higher — see docs/adr/0040.
-    private const string RealHermesProcessNotification =
-        """
-        [IMPORTANT: Background process proc_97aa3ea5eb50 completed normally (exit code 0).
-        Command: cd /Users/arasz/RiderProjects/ai-raccoon && dotnet test --no-build
-        Output:
-        ]
-        """;
 
     [Fact]
     public async Task Search_WithAMachineOutputQuery_RefusesWithoutCallingTheStore()
@@ -659,7 +656,8 @@ public class MemoryToolsTests
     {
         var logger = new FakeLogger<MemoryTools>();
         var tools = new MemoryTools(_store, new ToolGate(new MemoryAccessGuard(_store), _queue, new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck),
-            new SearchDispatcher(_store, new NoOpCodeSearchService(), new NoOpSearchQualityService(), TestData.SharedScope), new QueryGuardService(_store), new MemoryWriteService(_store, new FakePromotionQueue(), TestData.SharedScope), new NoOpMeasurementRecorder(), _store, logger, new CountingEmbeddingService());
+            new SearchDispatcher(_store, new NoOpCodeSearchService(), new NoOpSearchQualityService(), TestData.SharedScope), new QueryGuardService(_store),
+            new MemoryWriteService(_store, new FakePromotionQueue(), TestData.SharedScope), new NoOpMeasurementRecorder(), _store, logger, new CountingEmbeddingService());
         _store.Settings[QueryGuardConfigKeys.ShadowGlobal] = "true";
 
         var result = await tools.Search("acme", RealHermesProcessNotification, sessionId: "sess-test",
@@ -678,7 +676,8 @@ public class MemoryToolsTests
     {
         var logger = new FakeLogger<MemoryTools>();
         var tools = new MemoryTools(_store, new ToolGate(new MemoryAccessGuard(_store), _queue, new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck),
-            new SearchDispatcher(_store, new NoOpCodeSearchService(), new NoOpSearchQualityService(), TestData.SharedScope), new QueryGuardService(_store), new MemoryWriteService(_store, new FakePromotionQueue(), TestData.SharedScope), new NoOpMeasurementRecorder(), _store, logger, new CountingEmbeddingService());
+            new SearchDispatcher(_store, new NoOpCodeSearchService(), new NoOpSearchQualityService(), TestData.SharedScope), new QueryGuardService(_store),
+            new MemoryWriteService(_store, new FakePromotionQueue(), TestData.SharedScope), new NoOpMeasurementRecorder(), _store, logger, new CountingEmbeddingService());
         _store.Settings[QueryGuardConfigKeys.ShadowGlobal] = "true";
 
         await tools.Search("acme", "why did the auth build start failing", sessionId: "sess-test",
@@ -692,7 +691,8 @@ public class MemoryToolsTests
     {
         var logger = new FakeLogger<MemoryTools>();
         var tools = new MemoryTools(_store, new ToolGate(new MemoryAccessGuard(_store), _queue, new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck),
-            new SearchDispatcher(_store, new NoOpCodeSearchService(), new NoOpSearchQualityService(), TestData.SharedScope), new QueryGuardService(_store), new MemoryWriteService(_store, new FakePromotionQueue(), TestData.SharedScope), new NoOpMeasurementRecorder(), _store, logger, new CountingEmbeddingService());
+            new SearchDispatcher(_store, new NoOpCodeSearchService(), new NoOpSearchQualityService(), TestData.SharedScope), new QueryGuardService(_store),
+            new MemoryWriteService(_store, new FakePromotionQueue(), TestData.SharedScope), new NoOpMeasurementRecorder(), _store, logger, new CountingEmbeddingService());
         _store.Settings[QueryGuardConfigKeys.EnabledGlobal] = "false";
         _store.Settings[QueryGuardConfigKeys.ShadowGlobal] = "true";
 
@@ -730,7 +730,7 @@ public class MemoryToolsTests
     }
 
     // SyncService decides IsConfigured, via NullCloudStore (see SyncServiceTests); this proves
-    // SyncTools propagates rather than swallows or wraps what the service throws. CallToolFilter
+    // MaintenanceTools propagates rather than swallows or wraps what the service throws. CallToolFilter
     // maps it to "sync-not-configured:" on the wire (see ToolRefusalsTests).
     [Fact]
     public async Task Sync_WhenServiceThrowsSyncNotConfigured_PropagatesItUnchanged()
@@ -814,7 +814,7 @@ public class MemoryToolsTests
             new MemoryEntry("h2", "b.md", "workspace:ws-1", "two", 2)
         ];
 
-        var result = await _workspace.WorkspaceConsolidate("acme", "ws-1", ["all"],
+        var result = await _workspace.WorkspaceClose("acme", "ws-1", ["all"],
             TestContext.Current.CancellationToken);
 
         result.Data!.Promoted.ShouldBe(2);
@@ -824,21 +824,26 @@ public class MemoryToolsTests
     public async Task Stats_ReturnsEntriesPendingAndContexts()
     {
         _store.Stats = new MemoryStats(5, 2, ["shared", "project:acme"]);
+        var gate = new ToolGate(new MemoryAccessGuard(_store), _queue, new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck);
+        var statistics = new StatisticsTools(_store, Substitute.For<IMetricsReportService>(), Substitute.For<ISearchQualityService>(), gate);
 
-        var result = await _tools.Stats("acme", TestContext.Current.CancellationToken);
+        var result = await statistics.GetStatistics("acme", cancellationToken: TestContext.Current.CancellationToken);
 
-        result.Data!.Entries.ShouldBe(5);
-        result.Data!.Pending.ShouldBe(2);
-        result.Data!.Contexts.ShouldContain("shared");
+        var store = result.Data!.Store.ShouldNotBeNull();
+        store.Entries.ShouldBe(5);
+        store.Pending.ShouldBe(2);
+        store.Contexts.ShouldContain("shared");
     }
 
     [Fact]
-    public async Task List_ReturnsFilesAsJsonObject()
+    public async Task List_ReturnsTypedFileTree()
     {
         var result = await _tools.List("acme", CancellationToken.None);
 
-        result.Data!.Files.ShouldBeOfType<JsonObject>();
-        JsonSerializer.Serialize(result).ShouldContain("\"files\":{\"root\":\"\"}");
+        var files = result.Data!.Files.ShouldBeOfType<MemoryTools.FileTreeNode>();
+        files.Keys.ShouldBe(["root"]);
+        files["root"].ShouldBeEmpty();
+        JsonSerializer.Serialize(result).ShouldContain("\"files\":{\"root\":{}}");
     }
 
     [Fact]
@@ -856,7 +861,7 @@ public class MemoryToolsTests
     {
         _store.Settings[AccessModePolicy.ProjectSettingKey("acme")] = "full";
 
-        var result = await _workspace.WorkspaceDiscard("acme", "ws-1", CancellationToken.None);
+        var result = await _workspace.WorkspaceClose("acme", "ws-1", [], CancellationToken.None);
 
         var json = JsonSerializer.Serialize(result);
         json.ShouldContain("\"discarded\":");
@@ -888,7 +893,7 @@ public class MemoryToolsTests
         _store.IngestError = new PathOutsideScopeException("/etc/passwd");
 
         var ex = await Should.ThrowAsync<PathOutsideScopeException>(() =>
-            _tools.IngestFile("acme", "/etc/passwd", null, TestContext.Current.CancellationToken));
+            _tools.Ingest("acme", "/etc/passwd", null, TestContext.Current.CancellationToken));
 
         ex.Message.ShouldContain("/etc/passwd");
     }
@@ -899,7 +904,7 @@ public class MemoryToolsTests
         _store.IngestError = new PathOutsideScopeException("/etc");
 
         var ex = await Should.ThrowAsync<PathOutsideScopeException>(() =>
-            _tools.IngestDirectory("acme", "/etc", null, TestContext.Current.CancellationToken));
+            _tools.Ingest("acme", "/etc", null, TestContext.Current.CancellationToken));
 
         ex.Message.ShouldContain("/etc");
     }
@@ -924,7 +929,7 @@ public class MemoryToolsTests
 
         public Dictionary<string, IReadOnlyList<MemoryEntry>> EntriesByContext { get; } = [];
 
-        public Dictionary<string, string> Settings { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Settings { get; } = [with(StringComparer.Ordinal)];
 
         public string FilesJson { get; set; } = "{\"root\":\"\"}";
 
@@ -938,15 +943,15 @@ public class MemoryToolsTests
 
         public Exception? IngestError { get; set; }
 
+        /// <summary>Null on the default path; set only to exercise the flag-enabled fusion evidence (docs/adr/0078).</summary>
+        public FusionDiff? Fusion { get; set; }
+
         public override Task<MemoryEntry> WriteAsync(MemoryWriteRequest request,
             CancellationToken cancellationToken = default)
         {
             LastRequest = request;
             return WriteError is not null ? Task.FromException<MemoryEntry>(WriteError) : Task.FromResult(Entry);
         }
-
-        /// <summary>Null on the default path; set only to exercise the flag-enabled fusion evidence (docs/adr/0078).</summary>
-        public FusionDiff? Fusion { get; set; }
 
         public override Task<SearchResults> SearchAsync(SearchQuery query,
             CancellationToken cancellationToken = default)
@@ -955,8 +960,7 @@ public class MemoryToolsTests
             return Task.FromResult(new SearchResults([], SearchTimings.Empty, Fusion));
         }
 
-        protected override Task<MemoryEntry?> GetAsyncCore(string projectId, string hash, CancellationToken cancellationToken) =>
-            Task.FromResult(GetEntry);
+        protected override Task<MemoryEntry?> GetAsyncCore(string projectId, string hash, CancellationToken cancellationToken) => Task.FromResult(GetEntry);
 
         public override Task<MemoryStats> GetStatsAsync(string projectId,
             CancellationToken cancellationToken = default) =>
@@ -973,14 +977,11 @@ public class MemoryToolsTests
             bool includeTtlRows, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ExtractionCandidateRow>>(Candidates);
 
-        public override Task<SharedIndex> GetSharedIndexAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(Index);
+        public override Task<SharedIndex> GetSharedIndexAsync(CancellationToken cancellationToken = default) => Task.FromResult(Index);
 
-        public override Task<IReadOnlyList<string>> GetProjectIdsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<string>>(ProjectIds);
+        public override Task<IReadOnlyList<string>> GetProjectIdsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<string>>(ProjectIds);
 
-        public override Task<string> ListFilesAsync(string projectId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(FilesJson);
+        public override Task<string> ListFilesAsync(string projectId, CancellationToken cancellationToken = default) => Task.FromResult(FilesJson);
 
         public override Task<int> IngestFileAsync(string projectId, string path, string? context,
             CancellationToken cancellationToken = default) =>
@@ -998,8 +999,7 @@ public class MemoryToolsTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<EntryMetadata?>(new EntryMetadata(Rating, 30));
 
-        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Settings.TryGetValue(key, out var value) ? value : null);
+        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult(Settings.TryGetValue(key, out var value) ? value : null);
 
         public override Task SetSettingAsync(string key, string value, CancellationToken cancellationToken = default)
         {
@@ -1049,7 +1049,7 @@ public class MemoryToolsTests
     /// <summary>Round-trips the begun record so the tools' provenance mapping is exercised end to end.</summary>
     private sealed class FakeWorkspaceStore : IWorkspaceStore
     {
-        private readonly Dictionary<string, Workspace> _begun = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, Workspace> _begun = [with(StringComparer.Ordinal)];
 
         public Task BeginAsync(Workspace workspace, DateTimeOffset startedAt,
             CancellationToken cancellationToken = default)

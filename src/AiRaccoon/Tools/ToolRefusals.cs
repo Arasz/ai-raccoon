@@ -1,6 +1,3 @@
-using AiRaccoon.Core.Setup;
-using AiRaccoon.Observability;
-using AiRaccoon.Setup.Logging;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -11,11 +8,14 @@ using AiRaccoon.Core.Isolation;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Memory.Code;
 using AiRaccoon.Core.Projects;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Sync;
 using AiRaccoon.Core.Watch;
 using AiRaccoon.Decisions;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Sqlite;
+using AiRaccoon.Observability;
+using AiRaccoon.Setup.Logging;
 using FluentValidation;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -235,14 +235,13 @@ internal static partial class ToolRefusals
         };
 
     /// <summary>The logger every line of this filter is written through; null when the request carries no services.</summary>
-    private static ILogger? CreateLogger(RequestContext<CallToolRequestParams> request) =>
-        request.Services?.GetService<ILoggerFactory>()?.CreateLogger("AiRaccoon.Tools.ToolRefusals");
+    private static ILogger? CreateLogger(RequestContext<CallToolRequestParams> request) => request.Services?.GetService<ILoggerFactory>()?.CreateLogger("AiRaccoon.Tools.ToolRefusals");
 
     /// <summary>Names the call's projects to log lines written here, outside the tool's own activity.</summary>
     private static IDisposable? BeginProjectScope(RequestContext<CallToolRequestParams> request) =>
         CreateLogger(request)
             ?.BeginScope(new LogProjectScope(
-                ToolTelemetry.BankProjectIds(request.Params?.Name ?? "", request.Params?.Arguments)));
+                ToolTelemetry.BankProjectIds(request.Params.Name, request.Params.Arguments)));
 
     /// <summary>
     ///     What the caller is told about an exception nothing maps: the type, and nothing else. The
@@ -261,7 +260,7 @@ internal static partial class ToolRefusals
         var logger = CreateLogger(request);
         if (logger is not null)
         {
-            Log.ToolFailed(logger, request.Params?.Name ?? "", exception.GetType().Name, exception);
+            Log.ToolFailed(logger, request.Params.Name, exception.GetType().Name, exception);
         }
 
         return new CallToolResult
@@ -279,7 +278,7 @@ internal static partial class ToolRefusals
     /// </summary>
     private static CallToolResult Cancelled(RequestContext<CallToolRequestParams> request)
     {
-        var toolName = request.Params?.Name ?? "";
+        var toolName = request.Params.Name;
         const string reason = "request was cancelled";
         var logger = CreateLogger(request);
         if (logger is not null)
@@ -309,9 +308,9 @@ internal static partial class ToolRefusals
             return;
         }
 
-        var name = request.Params?.Name ?? "";
+        var name = request.Params.Name;
         var elapsedMs = (long)elapsed.TotalMilliseconds;
-        if (request.Params?.Arguments is { } arguments
+        if (request.Params.Arguments is { } arguments
             && arguments.TryGetValue("query", out var value)
             && value.ValueKind == JsonValueKind.String)
         {
@@ -332,13 +331,13 @@ internal static partial class ToolRefusals
     /// </summary>
     private static bool IsUnknownTool(RequestContext<CallToolRequestParams> request)
     {
-        var name = request.Params?.Name;
+        var name = request.Params.Name;
         return !string.IsNullOrEmpty(name) && !UnknownToolGuidance.IsKnownTool(name);
     }
 
     private static CallToolResult UnknownTool(RequestContext<CallToolRequestParams> request)
     {
-        var name = request.Params?.Name ?? "";
+        var name = request.Params.Name;
         return Refused(request, UnknownToolGuidance.Message(name), UnknownToolGuidance.Reason(name), LogLevel.Information);
     }
 
@@ -346,16 +345,18 @@ internal static partial class ToolRefusals
         string reason, LogLevel level)
     {
         var logger = CreateLogger(request);
-        if (logger is not null)
+        if (logger is null)
         {
-            if (level == LogLevel.Warning)
-            {
-                Log.ToolRefusedAtWarning(logger, request.Params?.Name ?? "", reason);
-            }
-            else
-            {
-                Log.ToolRefused(logger, request.Params?.Name ?? "", reason);
-            }
+            return new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = message }] };
+        }
+
+        if (level == LogLevel.Warning)
+        {
+            Log.ToolRefusedAtWarning(logger, request.Params.Name, reason);
+        }
+        else
+        {
+            Log.ToolRefused(logger, request.Params.Name, reason);
         }
 
         return new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = message }] };

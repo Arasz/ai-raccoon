@@ -1,10 +1,10 @@
-using AiRaccoon.Core.Setup;
 using AiRaccoon.Access;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.Memory;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Tests.TestHelpers;
-using Shouldly;
 using AiRaccoon.Tests.Unit.Projects;
+using Shouldly;
 using Xunit;
 
 namespace AiRaccoon.Tests.Unit.Access;
@@ -122,7 +122,8 @@ public sealed class AccessModeGuardTests
 
         // The "access-denied:" wire prefix is added by the CallToolFilter (ToolRefusalsTests), not the guard itself.
         // F53: the refusal names the remedy so an agent can relay what to run.
-        ex.Message.ShouldBe($"delete_entry requires mode full (current rw); run '{ToolName.Command} settings access set acme full' to raise this project's mode, or '{ToolName.Command} settings access default set full' for all projects");
+        ex.Message.ShouldBe(
+            $"delete_entry requires mode full (current rw); run '{ToolName.Command} settings access set acme full' to raise this project's mode, or '{ToolName.Command} settings access default set full' for all projects");
     }
 
     [Fact]
@@ -150,12 +151,11 @@ public sealed class AccessModeGuardTests
     /// <summary>Permits every guarded call, so a denial in a test comes from the guard and not the store.</summary>
     private sealed class FakeStore : PermissiveFakeMemoryStore
     {
-        public Dictionary<string, string> Settings { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Settings { get; } = [with(StringComparer.Ordinal)];
 
         public Dictionary<string, int?> TtlByHash { get; } = [];
 
-        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Settings.TryGetValue(key, out var value) ? value : null);
+        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult(Settings.TryGetValue(key, out var value) ? value : null);
 
         public override Task SetSettingAsync(string key, string value, CancellationToken cancellationToken = default)
         {

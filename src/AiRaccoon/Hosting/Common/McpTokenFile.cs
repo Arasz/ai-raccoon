@@ -87,27 +87,27 @@ public sealed class McpTokenFile : OwnerOnlySecretFile<string>
     /// <summary>A project root's legacy top-level token is adopted before a mint; never mints at the legacy path.</summary>
     protected override async Task<string?> EnsureLockedAsync(CancellationToken cancellationToken)
     {
-        // State-dir wins: an existing file (token or debris) is handled by the normal read/heal/mint;
-        // the legacy path is consulted only when the state path does not exist at all.
-        if (!File.Exists(Path) && _legacyPath is not null && File.Exists(_legacyPath))
+        if (File.Exists(Path) || _legacyPath is null || !File.Exists(_legacyPath))
         {
-            if (!OwnerOnlyFile.IsFilePrivate(_legacyPath))
-            {
-                NotOwnerOnly = true;
-                RefusalReason =
-                    $"'{_legacyPath}' is not owner-only and may hold a secret — remove it, or run 'chmod 600 \"{_legacyPath}\"' and start again";
-                return null;
-            }
+            return await base.EnsureLockedAsync(cancellationToken);
+        }
 
-            if (await MigrateLegacyAsync(cancellationToken) is { } adopted)
-            {
-                return adopted;
-            }
+        if (!OwnerOnlyFile.IsFilePrivate(_legacyPath))
+        {
+            NotOwnerOnly = true;
+            RefusalReason =
+                $"'{_legacyPath}' is not owner-only and may hold a secret — remove it, or run 'chmod 600 \"{_legacyPath}\"' and start again";
+            return null;
+        }
 
-            if (RefusalReason is not null)
-            {
-                return null; // the legacy file was refused; fail closed rather than mint over it
-            }
+        if (await MigrateLegacyAsync(cancellationToken) is { } adopted)
+        {
+            return adopted;
+        }
+
+        if (RefusalReason is not null)
+        {
+            return null; // the legacy file was refused; fail closed rather than mint over it
         }
 
         return await base.EnsureLockedAsync(cancellationToken);
@@ -123,11 +123,9 @@ public sealed class McpTokenFile : OwnerOnlySecretFile<string>
         string legacyToken;
         try
         {
-            // A legacy file that exists must hold either a token or be refused; a truncated write
-            // is debris, and adopting it would lower the secret's entropy silently.
-            legacyToken = Parse(File.ReadAllText(_legacyPath!), out _) ??
-                          throw new OwnerOnlyViolation(
-                              $"'{_legacyPath}' does not hold a token — remove it, or restore the token, and start again");
+            Guard.IsNotNull(_legacyPath);
+            legacyToken = Parse(await File.ReadAllTextAsync(_legacyPath, cancellationToken), out _) ??
+                          throw new OwnerOnlyViolation($"'{_legacyPath}' does not hold a token — remove it, or restore the token, and start again");
         }
         catch (OwnerOnlyViolation ex)
         {

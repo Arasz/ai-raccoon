@@ -6,6 +6,7 @@ using AiRaccoon.Core.Projects;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Tests.TestHelpers;
+using AiRaccoon.Sharing;
 using AiRaccoon.Tools;
 using Dapper;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -22,7 +23,7 @@ namespace AiRaccoon.Tests.Integration.Projects;
 ///     ADR-0089 decision 2: two spellings of one guid are one project, never two. Register a
 ///     guidv7 once, then write/list under a re-spelled form (upper-case, braced) — a behavioural
 ///     check that the canonical id actually reaches storage, not a syntactic check that some local
-///     was assigned. <c>ShareTools.ShareExtract</c> and <c>PromotionTools.List</c> are covered
+///     was assigned. <c>MaintenanceTools.TriggerMaintenance</c> and <c>PromotionTools.List</c> are covered
 ///     directly because §6c of the WP6 plan names them as the two call sites the assignment alone
 ///     cannot fix.
 ///     <para>
@@ -148,7 +149,7 @@ public sealed class CanonicalProjectIdReachesStorageTests : IAsyncLifetime
     {
         var extraction = new RecordingExtractionRunner();
         var gate = new ToolGate(new MemoryAccessGuard(_store), new FakePromotionQueue(), new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck);
-        var tools = new ShareTools(_store, gate, new ShareExtractService(_store, extraction, new FakePromotionQueue()));
+        var tools = MaintenanceCalls.ForSharing(new ShareExtractService(_store, extraction, new FakePromotionQueue()), gate);
 
         await tools.ShareExtract([_respelled], cancellationToken: TestContext.Current.CancellationToken);
 
@@ -161,12 +162,12 @@ public sealed class CanonicalProjectIdReachesStorageTests : IAsyncLifetime
     {
         var queue = new FakePromotionQueue();
         var gate = new ToolGate(new MemoryAccessGuard(_store), queue, new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck);
-        var tools = new PromotionTools(queue, gate);
+        var tools = new PromotionCandidates(queue, gate);
 
-        await tools.List(_respelled, cancellationToken: TestContext.Current.CancellationToken);
+        await tools.ListAsync(_respelled, 50, false, false, TestContext.Current.CancellationToken);
 
         queue.LastListProject.ShouldBe(_canonical,
-            "PromotionTools.List declares its canonical local before the projectId-is-not-null branch (PromotionTools.cs)");
+            "PromotionCandidates.ListAsync declares its canonical local before the projectId-is-not-null branch");
     }
 
     /// <summary>
@@ -210,9 +211,9 @@ public sealed class CanonicalProjectIdReachesStorageTests : IAsyncLifetime
         var queue = new FakePromotionQueue();
         var gate = new ToolGate(new MemoryAccessGuard(_store), queue, new NeverMigratingStore(),
             new AllowingRegistrationGuard(), TestData.ScopeCheck);
-        var tools = new PromotionTools(queue, gate);
+        var tools = new PromotionCandidates(queue, gate);
 
-        await tools.List("job-search-ai-assistant", cancellationToken: TestContext.Current.CancellationToken);
+        await tools.ListAsync("job-search-ai-assistant", 50, false, false, TestContext.Current.CancellationToken);
 
         queue.LastListProject.ShouldBe("job-search-ai-assistant");
     }
@@ -228,7 +229,7 @@ public sealed class CanonicalProjectIdReachesStorageTests : IAsyncLifetime
         var extraction = new RecordingExtractionRunner();
         var gate = new ToolGate(new MemoryAccessGuard(_store), new FakePromotionQueue(), new NeverMigratingStore(),
             new AllowingRegistrationGuard(), TestData.ScopeCheck);
-        var tools = new ShareTools(_store, gate, new ShareExtractService(_store, extraction, new FakePromotionQueue()));
+        var tools = MaintenanceCalls.ForSharing(new ShareExtractService(_store, extraction, new FakePromotionQueue()), gate);
 
         await tools.ShareExtract(["job-search-ai-assistant"], cancellationToken: TestContext.Current.CancellationToken);
 

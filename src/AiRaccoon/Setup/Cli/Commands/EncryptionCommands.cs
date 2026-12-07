@@ -1,7 +1,7 @@
-using AiRaccoon.Core.Setup;
 using System.CommandLine;
 using AiRaccoon.Core.Encryption;
 using AiRaccoon.Core.Memory;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Infrastructure.Encryption;
 using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Sqlite.Encryption;
@@ -101,7 +101,7 @@ public sealed partial class EncryptionCommands
             return failure;
         }
 
-        return await SwitchSourceAsync(CliSecretTool.Bitwarden, BitwardenEncryptionKeyProvider.EncryptionSource, fetched, null,
+        return await SwitchSourceAsync(BitwardenEncryptionKeyProvider.EncryptionSource, fetched, null,
             new EncryptionData(BitwardenEncryptionKeyProvider.EncryptionSource) { ProjectId = projectId, SecretId = secretId }, store, streams, ctx);
     }
 
@@ -125,7 +125,7 @@ public sealed partial class EncryptionCommands
             return failure;
         }
 
-        return await SwitchSourceAsync(CliSecretTool.OnePassword, OnePasswordEncryptionKeyProvider.EncryptionSource, fetched, NotAKeyHint,
+        return await SwitchSourceAsync(OnePasswordEncryptionKeyProvider.EncryptionSource, fetched, NotAKeyHint,
             new EncryptionData(OnePasswordEncryptionKeyProvider.EncryptionSource) { SecretId = reference }, store, streams, ctx);
     }
 
@@ -176,7 +176,7 @@ public sealed partial class EncryptionCommands
     ///     The shared tail of both source commands: derive the key, rekey the bank when it needs it, then
     ///     persist sidecar before settings. <paramref name="notAKeyHint" /> is appended to the not-a-key error.
     /// </summary>
-    private async Task<int> SwitchSourceAsync(CliSecretTool tool, string source, CliSecretResult fetched, string? notAKeyHint,
+    private async Task<int> SwitchSourceAsync(string source, CliSecretResult fetched, string? notAKeyHint,
         EncryptionData data, IMemoryStore store, StandardStreams streams, CancellationToken ctx)
     {
         string derived;
@@ -299,24 +299,24 @@ public sealed partial class EncryptionCommands
         var fromSidecar = encryptionData.Source != EncryptionData.NoneEncryptedSource;
         var source = fromSidecar ? encryptionData.Source : await store.GetSettingAsync(EncryptionSettingsKeys.Source, cancellationToken);
         var secretId = fromSidecar ? encryptionData.SecretId : await store.GetSettingAsync(EncryptionSettingsKeys.SecretId, cancellationToken);
-        if (source == BitwardenEncryptionKeyProvider.EncryptionSource)
+        switch (source)
         {
-            var projectId = fromSidecar ? encryptionData.ProjectId : await store.GetSettingAsync(EncryptionSettingsKeys.ProjectId, cancellationToken);
-            await streams.WriteOutputLineAsync("source: bitwarden");
-            await streams.WriteOutputLineAsync($"projectId: {projectId ?? "(unset)"}");
-            await streams.WriteOutputLineAsync($"secretId: {secretId ?? "(unset)"}");
-            return 0;
+            case BitwardenEncryptionKeyProvider.EncryptionSource:
+            {
+                var projectId = fromSidecar ? encryptionData.ProjectId : await store.GetSettingAsync(EncryptionSettingsKeys.ProjectId, cancellationToken);
+                await streams.WriteOutputLineAsync("source: bitwarden");
+                await streams.WriteOutputLineAsync($"projectId: {projectId ?? "(unset)"}");
+                await streams.WriteOutputLineAsync($"secretId: {secretId ?? "(unset)"}");
+                return 0;
+            }
+            case OnePasswordEncryptionKeyProvider.EncryptionSource:
+                await streams.WriteOutputLineAsync("source: 1password");
+                await streams.WriteOutputLineAsync($"reference: {secretId ?? "(unset)"}");
+                return 0;
+            default:
+                await streams.WriteOutputLineAsync("source: env");
+                return 0;
         }
-
-        if (source == OnePasswordEncryptionKeyProvider.EncryptionSource)
-        {
-            await streams.WriteOutputLineAsync("source: 1password");
-            await streams.WriteOutputLineAsync($"reference: {secretId ?? "(unset)"}");
-            return 0;
-        }
-
-        await streams.WriteOutputLineAsync("source: env");
-        return 0;
     }
 
     public async Task<int> UnsetAsync(IMemoryStore store, StandardStreams streams,

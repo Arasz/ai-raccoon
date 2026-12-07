@@ -36,7 +36,7 @@ public sealed class ProjectNameTests
     }
 
     [Theory]
-    [InlineData("acme\u001b")]
+    [InlineData("acme\e")]
     [InlineData("ac\rme")]
     [InlineData("ac\nme")]
     [InlineData("ac\tme")]

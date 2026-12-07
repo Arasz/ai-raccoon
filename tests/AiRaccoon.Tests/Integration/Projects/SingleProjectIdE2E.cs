@@ -8,6 +8,7 @@ using AiRaccoon.Infrastructure.Maintenance;
 using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Projects;
 using AiRaccoon.Tests.TestHelpers;
+using AiRaccoon.Sharing;
 using AiRaccoon.Tools;
 using Dapper;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -160,7 +161,7 @@ public sealed class SingleProjectIdE2E : IAsyncLifetime
     /// <summary>
     ///     The split queue meets under the winner in storage, and the wire folds a loser
     ///     spelling through to it (Package E): either spelling lists the merged queue. The P4
-    ///     boundary fold observed through the MCP list tool on a repaired bank.
+    ///     boundary fold observed through the share-candidates list on a repaired bank.
     ///     Ledger — revert-jsaa-fold : --filter "FullyQualifiedName~SingleProjectIdE2E.QueueMeetsOnWire" :
     ///     winner + loser queue rows (2 × 2), real repair, wire List under both spellings.
     /// </summary>
@@ -183,10 +184,10 @@ public sealed class SingleProjectIdE2E : IAsyncLifetime
         }
 
         var queue = new FakePromotionQueue();
-        var promotion = PromotionToolsFor(queue);
-        await promotion.List(Winner, cancellationToken: ct);
+        var promotion = PromotionCandidatesFor(queue);
+        await promotion.ListAsync(Winner, 50, false, false, ct);
         queue.LastListProject.ShouldBe(Winner);
-        await promotion.List(Loser, cancellationToken: ct);
+        await promotion.ListAsync(Loser, 50, false, false, ct);
 
         queue.LastListProject.ShouldBe(Winner,
             "Package E: the loser spelling folds through at the gate — a stale client lists the merged queue");
@@ -237,13 +238,13 @@ public sealed class SingleProjectIdE2E : IAsyncLifetime
             NoOpMeasurementRecorder.Instance, settings, NullLogger<MemoryTools>.Instance, new CountingEmbeddingService());
     }
 
-    private PromotionTools PromotionToolsFor(FakePromotionQueue queue)
+    private PromotionCandidates PromotionCandidatesFor(FakePromotionQueue queue)
     {
         var marker = new SqliteProjectIdsMigrationGate(_factory);
         var guard = new ProjectRegistrationGuard(_store, NullLogger<ProjectRegistrationGuard>.Instance, marker, TestData.SharedScope);
         var gate = new ToolGate(new MemoryAccessGuard(_store), queue,
             new NeverMigratingStore(), guard, TestData.ScopeCheck);
-        return new PromotionTools(queue, gate);
+        return new PromotionCandidates(queue, gate);
     }
 
     private ProjectIdsRepairJob NewRepairJob() =>

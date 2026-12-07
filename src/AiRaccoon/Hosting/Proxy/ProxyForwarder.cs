@@ -9,7 +9,7 @@ namespace AiRaccoon.Hosting.Proxy;
 ///     Builds the incoming-message filter that relays a client's traffic to one backend session,
 ///     switching on JSON-RPC message kind only (docs/adr/0020-always-on-http-stdio-proxy.md).
 /// </summary>
-internal partial class ProxyForwarder(ILogger<ProxyForwarder> logger) : IProxyForwarder
+internal sealed partial class ProxyForwarder(ILogger<ProxyForwarder> logger) : IProxyForwarder
 {
     /// <summary>
     ///     Relays requests and notifications to the backend, suppressing the local handlers; any other

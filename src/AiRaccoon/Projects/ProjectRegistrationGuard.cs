@@ -1,6 +1,6 @@
-using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.Projects;
+using AiRaccoon.Core.Setup;
 using CommunityToolkit.Diagnostics;
 
 namespace AiRaccoon.Projects;
@@ -18,11 +18,8 @@ public sealed partial class ProjectRegistrationGuard(
     ISharedProjectScope scope)
     : IProjectRegistrationGuard
 {
-    private readonly ISharedProjectScope _scope = scope;
-
-    // One warning per legacy id per process; the guard is a singleton and tool calls run concurrently.
-    private readonly Lock warnedGate = new();
-    private readonly HashSet<string> warnedLegacyIds = [];
+    private readonly Lock _warnedGate = new();
+    private readonly HashSet<string> _warnedLegacyIds = [];
 
     /// <inheritdoc />
     public async Task EnsureAsync(string projectId, AccessRequirement requirement,
@@ -30,7 +27,7 @@ public sealed partial class ProjectRegistrationGuard(
     {
         Guard.IsNotNullOrWhiteSpace(projectId);
 
-        if (_scope.IsReserved(projectId))
+        if (scope.IsReserved(projectId))
         {
             // The real registry checks for an incompatible legacy owner before allowing the target.
             await registry.IsRegisteredAsync(projectId, cancellationToken);
@@ -63,9 +60,9 @@ public sealed partial class ProjectRegistrationGuard(
 
     private void WarnOnce(string projectId)
     {
-        lock (warnedGate)
+        lock (_warnedGate)
         {
-            if (!warnedLegacyIds.Add(projectId))
+            if (!_warnedLegacyIds.Add(projectId))
             {
                 return;
             }

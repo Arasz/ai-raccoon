@@ -30,24 +30,25 @@ public sealed class CodeCorpusSteps(ScenarioContext scenarioContext)
 {
     private const string DefaultProject = "acme";
     private const string SyncObjectKey = "bdd-code-corpus-sync";
+    private FakeCloudStore? _cloud;
+
+    private CodeCorpusFeatureContext? _ctx;
+    private ApiEnvelope<EntryTools.GetEntryResult>? _lastCodeGetEnvelope;
+
+    private Exception? _lastError;
+    private string? _lastFilePath;
+
+    private int _lastIngestIndexed;
+    private ApiEnvelope<MemoryTools.SearchResultList>? _lastSearchEnvelope;
+    private JsonObject? _lastSearchJson;
+    private string? _manifestDir;
+    private string? _pushedSnapshotPath;
+    private string? _rescanProbePath;
 
     /// <summary>Default query term shared by memory entry and code chunk fixtures so one search hits both.</summary>
     private string _searchQuery = "wombatzephyrshared";
 
-    private CodeCorpusFeatureContext? _ctx;
-    private readonly ScenarioContext _scenarioContext = scenarioContext;
-
-    private Exception? _lastError;
-    private ApiEnvelope<MemoryTools.SearchResultList>? _lastSearchEnvelope;
-    private JsonObject? _lastSearchJson;
-    private ApiEnvelope<EntryTools.GetEntryResult>? _lastCodeGetEnvelope;
-    private string? _lastFilePath;
-    private string? _manifestDir;
-    private string? _rescanProbePath;
-    private FakeCloudStore? _cloud;
-    private string? _pushedSnapshotPath;
-
-    private CodeCorpusFeatureContext Ctx => _ctx ??= _scenarioContext.ScenarioContainer.Resolve<CodeCorpusFeatureContext>();
+    private CodeCorpusFeatureContext Ctx => _ctx ??= scenarioContext.ScenarioContainer.Resolve<CodeCorpusFeatureContext>();
 
     // ── Helpers ──
 
@@ -206,12 +207,10 @@ public sealed class CodeCorpusSteps(ScenarioContext scenarioContext)
     }
 
     [Given("^a project with a code chunk spanning lines (\\d+) to (\\d+)$")]
-    public Task GivenCodeChunkSpanningLines(int lineStart, int lineEnd) =>
-        SeedCodeEntryAsync("code-hash-range", "src/Range.cs", $"sealed class RangeToken {{ {_searchQuery} }}", lineStart, lineEnd);
+    public Task GivenCodeChunkSpanningLines(int lineStart, int lineEnd) => SeedCodeEntryAsync("code-hash-range", "src/Range.cs", $"sealed class RangeToken {{ {_searchQuery} }}", lineStart, lineEnd);
 
     [Given("^a project with code chunks$")]
-    public Task GivenProjectWithCodeChunks() =>
-        SeedCodeEntryAsync("code-hash-scope", "src/Scope.cs", $"sealed class ScopeToken {{ {_searchQuery} }}", 1, 2);
+    public Task GivenProjectWithCodeChunks() => SeedCodeEntryAsync("code-hash-scope", "src/Scope.cs", $"sealed class ScopeToken {{ {_searchQuery} }}", 1, 2);
 
     [When("^I call query for the project without an entry type$")]
     public Task WhenSearchWithoutEntryType() => RunSearchAsync(DefaultProject, _searchQuery);
@@ -277,8 +276,7 @@ public sealed class CodeCorpusSteps(ScenarioContext scenarioContext)
     // ── Rule: get_entry reads one code chunk's full source by content hash ──
 
     [Given("^a code chunk ingested with a known content hash$")]
-    public Task GivenCodeChunkWithKnownHash() =>
-        SeedCodeEntryAsync("code-hash-known", "src/Known.cs", "sealed class KnownChunk { }", 4, 7);
+    public Task GivenCodeChunkWithKnownHash() => SeedCodeEntryAsync("code-hash-known", "src/Known.cs", "sealed class KnownChunk { }", 4, 7);
 
     [When("^I call get_entry for the project on that hash$")]
     public Task WhenCodeGetOnKnownHash() => RunCodeGetAsync(DefaultProject, "code-hash-known");
@@ -378,15 +376,13 @@ public sealed class CodeCorpusSteps(ScenarioContext scenarioContext)
         try
         {
             await Ctx.AddWatchScopeGlobalAsync(Ctx.MapPath(virtualPath));
-            await Ctx.MemoryTools.IngestDirectory(DefaultProject, Ctx.MapPath(virtualPath));
+            await Ctx.MemoryTools.Ingest(DefaultProject, Ctx.MapPath(virtualPath));
         }
         catch (Exception ex)
         {
             _lastError = ex;
         }
     }
-
-    private int _lastIngestIndexed;
 
     [When("^I call ingest_file for the project on path \"([^\"]*)\"$")]
     public async Task WhenCallIngestFile(string virtualPath)
@@ -396,8 +392,8 @@ public sealed class CodeCorpusSteps(ScenarioContext scenarioContext)
         {
             var target = Ctx.MapPath(virtualPath);
             await Ctx.AddWatchScopeGlobalAsync(Path.GetDirectoryName(target)!);
-            var result = await Ctx.MemoryTools.IngestFile(DefaultProject, target);
-            _lastIngestIndexed = result.Data!.Indexed;
+            var result = await Ctx.MemoryTools.Ingest(DefaultProject, target);
+            _lastIngestIndexed = result.Data!.Count;
         }
         catch (Exception ex)
         {
@@ -460,8 +456,7 @@ public sealed class CodeCorpusSteps(ScenarioContext scenarioContext)
     }
 
     [Then("^the stale chunks for \"([^\"]*)\" are deleted from the code corpus$")]
-    public async Task ThenStaleChunksDeletedFromCodeCorpus(string fileName) =>
-        (await CountCodeEntriesForPathAsync(_lastFilePath!)).ShouldBe(0);
+    public async Task ThenStaleChunksDeletedFromCodeCorpus(string fileName) => (await CountCodeEntriesForPathAsync(_lastFilePath!)).ShouldBe(0);
 
     [Then("^its last-change timestamp is updated without a new fingerprint$")]
     public async Task ThenLastChangeUpdatedWithoutNewFingerprint()
@@ -554,8 +549,8 @@ public sealed class CodeCorpusSteps(ScenarioContext scenarioContext)
         await Ctx.AddWatchScopeGlobalAsync(Ctx.RepoDir);
         var path = Path.Combine(Ctx.RepoDir, "Widget.cs");
         Ctx.WriteFile(path, $"sealed class {_searchQuery} {{ }}");
-        var result = await Ctx.MemoryTools.IngestFile(DefaultProject, path);
-        _lastIngestIndexed = result.Data!.Indexed;
+        var result = await Ctx.MemoryTools.Ingest(DefaultProject, path);
+        _lastIngestIndexed = result.Data!.Count;
         _lastFilePath = path;
     }
 
@@ -651,18 +646,15 @@ public sealed class CodeCorpusSteps(ScenarioContext scenarioContext)
     }
 
     [Then("^no code engine setting is changed$")]
-    public async Task ThenNoCodeEngineSettingChanged() =>
-        (await Ctx.Store.GetSettingAsync(EmbeddingSettingsKeys.CodeModel)).ShouldBeNull();
+    public async Task ThenNoCodeEngineSettingChanged() => (await Ctx.Store.GetSettingAsync(EmbeddingSettingsKeys.CodeModel)).ShouldBeNull();
 
     [Then("^the code embedding engine is activated$")]
-    public async Task ThenCodeEngineActivated() =>
-        (await Ctx.Store.GetSettingAsync(EmbeddingSettingsKeys.CodeModel)).ShouldNotBeNull();
+    public async Task ThenCodeEngineActivated() => (await Ctx.Store.GetSettingAsync(EmbeddingSettingsKeys.CodeModel)).ShouldNotBeNull();
 
     // ── Rule: The code corpus never leaves the machine ──
 
     [Given("^a project with code chunks ingested$")]
-    public Task GivenProjectWithCodeChunksIngested() =>
-        SeedCodeEntryAsync("sync-code-hash", "src/Synced.cs", "sealed class Synced { }", 1, 1);
+    public Task GivenProjectWithCodeChunksIngested() => SeedCodeEntryAsync("sync-code-hash", "src/Synced.cs", "sealed class Synced { }", 1, 1);
 
     [Given("^a project with code chunks ingested and a pending merge$")]
     public async Task GivenProjectWithCodeChunksAndPendingMerge()
@@ -701,10 +693,10 @@ public sealed class CodeCorpusSteps(ScenarioContext scenarioContext)
     {
         await using var connection = await Ctx.OpenBankAsync();
         (await connection.ExecuteScalarAsync<long>(
-            "SELECT COUNT(*) FROM code_entries WHERE hash = 'local-code-hash'"))
+                "SELECT COUNT(*) FROM code_entries WHERE hash = 'local-code-hash'"))
             .ShouldBe(1L, "a pull/merge must never touch the local code corpus");
         (await connection.ExecuteScalarAsync<long>(
-            "SELECT COUNT(*) FROM entries WHERE hash = 'remote-only-hash'"))
+                "SELECT COUNT(*) FROM entries WHERE hash = 'remote-only-hash'"))
             .ShouldBe(1L, "the remote memory entry must have merged in");
     }
 
@@ -752,8 +744,7 @@ public sealed class CodeCorpusSteps(ScenarioContext scenarioContext)
     public Task WhenMemorySearchIsCalledForProjectWithEntryType(string entryType) => RunSearchAsync(DefaultProject, _searchQuery, entryType: entryType);
 
     [When("^I call query for the project with entry type \"([^\"]*)\" with session \"([^\"]*)\"$")]
-    public Task WhenSearchWithEntryTypeAndSession(string entryType, string session) =>
-        RunSearchAsync(DefaultProject, _searchQuery, entryType: entryType, sessionId: session);
+    public Task WhenSearchWithEntryTypeAndSession(string entryType, string session) => RunSearchAsync(DefaultProject, _searchQuery, entryType: entryType, sessionId: session);
 
     [Then("^the call succeeds without a migration-in-progress refusal$")]
     public void ThenCallSucceedsWithoutMigrationRefusal()

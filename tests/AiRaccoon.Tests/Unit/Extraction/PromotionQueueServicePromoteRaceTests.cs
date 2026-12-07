@@ -179,13 +179,15 @@ public sealed class PromotionQueueServicePromoteRaceTests
 
     private sealed class RaceyQueueStore : IPromotionQueueStore
     {
-        public Task<int> PurgeOldDiscardsAsync(long nowUnixSeconds, int retentionDays,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public List<PromotionQueueRow> Rows { get; } = [];
-        public HashSet<string> AlreadyGoneHashes { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> AlreadyGoneHashes { get; } = [with(StringComparer.Ordinal)];
 
         /// <summary>Simulates promotion_queue.claimed_at — (project, hash) pairs currently claimed.</summary>
         public HashSet<(string ProjectId, string Hash)> Claimed { get; } = [];
+
+        public Task<int> PurgeOldDiscardsAsync(long nowUnixSeconds, int retentionDays,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
 
         public Task<UpsertOutcome> UpsertAsync(string projectId, IReadOnlyList<QueueCandidate> rows,
             CancellationToken cancellationToken = default) =>
@@ -281,10 +283,9 @@ public sealed class PromotionQueueServicePromoteRaceTests
         public List<string> SharedHashes { get; } = [];
 
         /// <summary>Hash -> exception ShareAsync throws for that hash instead of sharing it.</summary>
-        public Dictionary<string, Exception> FailingHashes { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, Exception> FailingHashes { get; } = [with(StringComparer.Ordinal)];
 
-        public override Task<SharedIndex> GetSharedIndexAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(new SharedIndex([], []));
+        public override Task<SharedIndex> GetSharedIndexAsync(CancellationToken cancellationToken = default) => Task.FromResult(new SharedIndex([], []));
 
         public override Task<MemoryEntryResult> ShareAsync(string projectId, string hash,
             CancellationToken cancellationToken = default)
@@ -298,8 +299,7 @@ public sealed class PromotionQueueServicePromoteRaceTests
             return Task.FromResult(new MemoryEntryResult(new MemoryEntry(hash, $"{hash}.md", "shared", "value", 0), true));
         }
 
-        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
+        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
     }
 
     private sealed class SpyMetrics : IPromotionQueueMetrics

@@ -21,51 +21,36 @@ public sealed class ScopeCheckTests
         "add_memory",
         "amend_decision",
         "close_workspace",
-        "delete_context",
-        "delete_entry",
-        "delete_memory_from_ranking",
-        "discard_workspace",
-        "export_decisions",
+        "delete_memory",
         "find_decision_precedents",
         "get_decision",
-        "get_decision_graph",
-        "get_memories_sharing_ranking",
         "get_workspace_status",
         "initialize_workspace",
         "link_decisions",
-        "preview_decisions",
         "query_decisions",
         "record_decision",
         "register_decision_task",
-        "set_memory_ttl",
         "share_memory",
         "supersede_decision",
         "transition_decision",
-        "trigger_memory_cleanup",
-        "trigger_memory_sharing",
-        "unlink_decisions"
+        "unlink_decisions",
+        "update_memory"
     ];
 
-    /// <summary>Any target: the tools the reserved target accepts — reads, ingestion, watches, telemetry.</summary>
     private static readonly string[] AllScope =
     [
         "add_watch",
-        "embed_deferred_entries",
-        "get_engine_statistics",
         "get_entry",
         "get_index",
         "get_project_id",
-        "get_quality_report",
-        "get_store_statistics",
+        "get_statistics",
         "get_watch_status",
-        "ingest_directory",
-        "ingest_file",
+        "ingest",
         "query",
+        "record_usage",
         "remove_watch",
         "save_project_id_token",
-        "set_memory_usage_record",
-        "set_query_result_grade",
-        "sync_to_cloud",
+        "trigger_maintenance"
     ];
 
     private readonly IToolNameScope _names = new ToolNameScope();
@@ -84,7 +69,7 @@ public sealed class ScopeCheckTests
     [Fact]
     public void TheProjectScopedTools_AreExactlyTheOrdinaryOnlyTools() =>
         string.Join(", ", Declared(ToolScope.Project)).ShouldBe(string.Join(", ", ProjectScope),
-            "the tools that need an ordinary project, delete_entry among them");
+            "the tools that need an ordinary project, delete_memory among them");
 
     [Fact]
     public void TheAllScopedTools_AreExactlyTheSharedAllowedTools() =>
@@ -93,8 +78,8 @@ public sealed class ScopeCheckTests
 
     [Fact]
     public void MemoryDelete_IsRefusedOnTheReservedTarget() =>
-        _scope.Check("shared", "delete_entry").IsAllowed.ShouldBeFalse(
-            "delete_entry is refused on the reserved target: its content is owned by the watch and the file");
+        _scope.Check("shared", "delete_memory").IsAllowed.ShouldBeFalse(
+            "delete_memory is refused on the reserved target: its content is owned by the watch and the file");
 
     [Fact]
     public void AnOrdinaryProject_AllowsEveryTool()

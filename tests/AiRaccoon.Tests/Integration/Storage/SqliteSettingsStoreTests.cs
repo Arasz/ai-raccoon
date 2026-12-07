@@ -5,8 +5,8 @@ using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Sqlite.Encryption.Providers;
 using AiRaccoon.Tests.TestHelpers;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Storage;
 
@@ -26,8 +26,8 @@ public sealed class SqliteSettingsStoreTests : IAsyncLifetime
 {
     private readonly string _dataRoot = TestData.CreateTempRoot("ai-raccoon-settings-store");
     private readonly SqliteConnectionFactory _factory;
-    private readonly LoopbackPort _portLease;
     private readonly int _port;
+    private readonly LoopbackPort _portLease;
 
     /// <summary>
     ///     The one store instance every test in this class reads and writes through — standing in for
@@ -294,7 +294,7 @@ public sealed class SqliteSettingsStoreTests : IAsyncLifetime
     /// </summary>
     private sealed class NaivelyCachingSettingsStore(ISettingsStore inner) : ISettingsStore
     {
-        private readonly Dictionary<string, string?> _cache = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string?> _cache = [with(StringComparer.Ordinal)];
 
         public async Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default)
         {
@@ -308,13 +308,12 @@ public sealed class SqliteSettingsStoreTests : IAsyncLifetime
             return value;
         }
 
-        public Task SetSettingAsync(string key, string value, CancellationToken cancellationToken = default) =>
-            inner.SetSettingAsync(key, value, cancellationToken);
+        public Task SetSettingAsync(string key, string value, CancellationToken cancellationToken = default) => inner.SetSettingAsync(key, value, cancellationToken);
 
         public Task<IReadOnlyDictionary<string, string>> GetSettingsByPrefixAsync(string prefix,
-            CancellationToken cancellationToken = default) => inner.GetSettingsByPrefixAsync(prefix, cancellationToken);
+            CancellationToken cancellationToken = default) =>
+            inner.GetSettingsByPrefixAsync(prefix, cancellationToken);
 
-        public Task DeleteSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            inner.DeleteSettingAsync(key, cancellationToken);
+        public Task DeleteSettingAsync(string key, CancellationToken cancellationToken = default) => inner.DeleteSettingAsync(key, cancellationToken);
     }
 }

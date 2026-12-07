@@ -13,8 +13,6 @@ public sealed class PublicNameAllowlistTests
 {
     private const string Literal = "ai-raccoon";
 
-    private sealed record Allowed(string File, string Pattern, string Reason);
-
     private static readonly Allowed[] Allowlist =
     [
         new("*", "ai-raccoon: ", "internal diagnostic and exception prefix"),
@@ -62,9 +60,9 @@ public sealed class PublicNameAllowlistTests
                 }
 
                 var remainder = line;
-                foreach (var entry in Allowlist.Where(e => e.File == "*" || e.File == relative))
+                foreach (var allowed in Allowlist.Where(e => e.File == "*" || e.File == relative))
                 {
-                    remainder = remainder.Replace(entry.Pattern, string.Empty, StringComparison.Ordinal);
+                    remainder = remainder.Replace(allowed.Pattern, "", StringComparison.Ordinal);
                 }
 
                 if (remainder.Contains(Literal, StringComparison.Ordinal))
@@ -109,4 +107,6 @@ public sealed class PublicNameAllowlistTests
         dir.ShouldNotBeNull("AiRaccoon.slnx not found above the test binary");
         return dir.FullName;
     }
+
+    private sealed record Allowed(string File, string Pattern, string Reason);
 }

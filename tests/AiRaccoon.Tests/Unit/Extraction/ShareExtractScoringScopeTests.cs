@@ -6,10 +6,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
 using Xunit;
+using AiRaccoon.Tests.TestHelpers;
 
 namespace AiRaccoon.Tests.Unit.Extraction;
 
-/// <summary>trigger_memory_sharing must score candidates against every known project — the same
+/// <summary>trigger_maintenance action=memory_sharing must score candidates against every known project — the same
 /// scope the background loop uses — not just the caller's requested subset.</summary>
 [Trait(TestCategories.Category, TestCategories.Unit)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]
@@ -33,7 +34,7 @@ public sealed class ShareExtractScoringScopeTests
         store.Settings[ExtractionConfigKeys.EnabledGlobal] = "true";
 
         var gate = new ToolGate(new MemoryAccessGuard(store), queue, new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck);
-        var shareTools = new ShareTools(store, gate, new ShareExtractService(store, runner, queue));
+        var shareTools = MaintenanceCalls.ForSharing(new ShareExtractService(store, runner, queue), gate);
         var toolResult = await shareTools.ShareExtract(["acme"],
             cancellationToken: TestContext.Current.CancellationToken);
         var scoreViaTool = toolResult.Data!.Candidates.Single(c => c.Hash == "h1").Score;
@@ -60,7 +61,7 @@ public sealed class ShareExtractScoringScopeTests
         store.Candidates["beta"] = [Row("h2", "organic fact about acme")];
 
         var gate = new ToolGate(new MemoryAccessGuard(store), queue, new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck);
-        var shareTools = new ShareTools(store, gate, new ShareExtractService(store, runner, queue));
+        var shareTools = MaintenanceCalls.ForSharing(new ShareExtractService(store, runner, queue), gate);
         var toolResult = await shareTools.ShareExtract(["acme"],
             cancellationToken: TestContext.Current.CancellationToken);
 

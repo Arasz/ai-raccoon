@@ -767,7 +767,7 @@ public sealed class LogCommandsTests : IDisposable
             [new ProjectIdAliasEntry("end-to-end-alias", "end-to-end-winner")], [], []));
         try
         {
-            await ToolTelemetry.RecordAsync(metrics, "trigger_memory_sharing", multi, _ =>
+            await ToolTelemetry.RecordAsync(metrics, "trigger_maintenance", multi, _ =>
             {
                 logger.LogWarning("multi-entry");
                 return ValueTask.FromResult(new CallToolResult());

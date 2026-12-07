@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace AiRaccoon.Core.Memory;
 
 /// <summary>
@@ -30,4 +32,7 @@ public static class PromotionCapacityPolicy
 }
 
 /// <summary>One project's position against its reservation: borrowing = used exceeds reserved.</summary>
-public sealed record PromotionCapacityInfo(int Reserved, int Used, bool Borrowing);
+public sealed record PromotionCapacityInfo(
+    [property: Description("The number of shared-tier slots reserved for this project.")] int Reserved,
+    [property: Description("The number of shared-tier slots used by this project.")] int Used,
+    [property: Description("True when this project uses slots beyond its reservation.")] bool Borrowing);

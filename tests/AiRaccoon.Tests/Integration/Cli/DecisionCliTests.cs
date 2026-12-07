@@ -221,14 +221,14 @@ public sealed class DecisionCliTests : IAsyncLifetime
     {
         await RegisterTaskAsync("t1", "First");
         var reasoning = $"{string.Concat(Enumerable.Repeat("long rationale ", 40))}END";
-        await RecordAsync("t1", "Hostile \u001b[31m<script>alert(1)</script> ‮title", reasoning);
+        await RecordAsync("t1", "Hostile \e[31m<script>alert(1)</script> ‮title", reasoning);
 
         var (exit, stdout, stderr) = await Cli(["export", "--project-id", _project, "--format", "markdown"]);
 
         exit.ShouldBe(0, stderr);
         stdout.ShouldStartWith("# ");
         stdout.ShouldContain(reasoning);
-        stdout.ShouldNotContain("\u001b");
+        stdout.ShouldNotContain("\e");
         stdout.ShouldNotContain("‮");
         stdout.ShouldNotContain("<script>");
         stdout.ShouldContain("\\u001B");
@@ -238,7 +238,7 @@ public sealed class DecisionCliTests : IAsyncLifetime
     public async Task DecisionCli_PreviewTextSanitizesTerminalControls()
     {
         await RegisterTaskAsync("t1", "First");
-        await RecordAsync("t1", "Bidi ‮evil⁦ title \u001b]0;pwned\u0007", "Why \u009b31m it matters");
+        await RecordAsync("t1", "Bidi ‮evil⁦ title \e]0;pwned\a", "Why \u009b31m it matters");
 
         var (exit, stdout, stderr) = await Cli(["preview", "--project-id", _project]);
 
@@ -362,14 +362,13 @@ public sealed class DecisionCliTests : IAsyncLifetime
     }
 
     public static TheoryData<string> UnusableInputs() =>
-        new()
-        {
-            """{"taskId":"t2","title":"T","category":"c","scenario":"s","outcome":"o","reasoning":"r"}""",
-            """{"requestId":"r","title":"T","category":"c","scenario":"s","outcome":"o","reasoning":"r"}""",
-            """["not an object"]""",
-            """{"title":"T",""",
-            """{"title":"T","title":"U","category":"c","scenario":"s","outcome":"o","reasoning":"r"}"""
-        };
+    [
+        """{"taskId":"t2","title":"T","category":"c","scenario":"s","outcome":"o","reasoning":"r"}""",
+        """{"requestId":"r","title":"T","category":"c","scenario":"s","outcome":"o","reasoning":"r"}""",
+        """["not an object"]""",
+        """{"title":"T",""",
+        """{"title":"T","title":"U","category":"c","scenario":"s","outcome":"o","reasoning":"r"}"""
+    ];
 
     [RetryTheory]
     [MemberData(nameof(UnusableInputs))]
@@ -401,7 +400,7 @@ public sealed class DecisionCliTests : IAsyncLifetime
     public async Task DecisionCli_Get_HistoryMatchesBackend_AndMarkdownEscapesDecisionText()
     {
         await RegisterTaskAsync("t1", "First");
-        var id = await RecordAsync("t1", "Hostile \u001b[31m<script>x</script> ‮title", "Why it matters");
+        var id = await RecordAsync("t1", "Hostile \e[31m<script>x</script> ‮title", "Why it matters");
         await AmendAsync("t1", id, "Amended title");
 
         var (exit, stdout, stderr) = await Cli(["get", id, "--project-id", _project, "--history"]);
@@ -419,7 +418,7 @@ public sealed class DecisionCliTests : IAsyncLifetime
         markdown.ShouldContain("Version 2");
         markdown.ShouldContain("Amended title");
         markdown.ShouldContain("Why it matters");
-        markdown.ShouldNotContain("\u001b");
+        markdown.ShouldNotContain("\e");
         markdown.ShouldNotContain("‮");
         markdown.ShouldNotContain("<script>");
     }

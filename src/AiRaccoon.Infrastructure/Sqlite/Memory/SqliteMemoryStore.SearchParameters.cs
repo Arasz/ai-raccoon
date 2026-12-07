@@ -25,17 +25,8 @@ public sealed partial class SqliteMemoryStore
     }
 
     /// <summary>A sparse settings snapshot: null per option when the key is absent or malformed.</summary>
-    private sealed class SettingsBackedSearchParameters : ISearchParametersSource
+    private sealed class SettingsBackedSearchParameters(IReadOnlyDictionary<string, string> retrieval, string? fusionFlag) : ISearchParametersSource
     {
-        private readonly string? _fusionFlag;
-        private readonly IReadOnlyDictionary<string, string> _retrieval;
-
-        public SettingsBackedSearchParameters(IReadOnlyDictionary<string, string> retrieval, string? fusionFlag)
-        {
-            _retrieval = retrieval;
-            _fusionFlag = fusionFlag;
-        }
-
         public int? RrfK => SearchParameterSettingsKeys.ParseNullableInt(Get(SearchParameterSettingsKeys.RrfK), 1);
         public int? FtsWeight => SearchParameterSettingsKeys.ParseNullableInt(Get(SearchParameterSettingsKeys.FtsWeight), 0);
         public int? VectorWeight => SearchParameterSettingsKeys.ParseNullableInt(Get(SearchParameterSettingsKeys.VectorWeight), 0);
@@ -50,9 +41,9 @@ public sealed partial class SqliteMemoryStore
             SearchParameterSettingsKeys.ParseCandidateWindow(
                 Get(SearchParameterSettingsKeys.CandidateWindow));
         public double? StructureAlpha => SearchParameterSettingsKeys.ParseNullableDouble(Get(SearchParameterSettingsKeys.StructureAlpha), 0.0, 1.0);
-        public bool? FusionNoRegressionEnabled => SearchParameterSettingsKeys.ParseNullableBool(_fusionFlag);
+        public bool? FusionNoRegressionEnabled => SearchParameterSettingsKeys.ParseNullableBool(fusionFlag);
 
-        private string? Get(string key) => _retrieval.GetValueOrDefault(key);
+        private string? Get(string key) => retrieval.GetValueOrDefault(key);
     }
 
     private sealed record SettingRow(string Key, string Value);

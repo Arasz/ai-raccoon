@@ -1,6 +1,6 @@
-using AiRaccoon.Core.Setup;
 using System.CommandLine;
 using AiRaccoon.Core.Memory;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Hosting.Node;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Options;
@@ -82,6 +82,7 @@ internal static class CliCommandTree
         root.Add(DoctorCommand());
         root.Add(LogsCommand());
         root.Add(DecisionsCommand());
+        root.Add(ShareCommand());
         return root;
     }
 
@@ -312,7 +313,7 @@ internal static class CliCommandTree
     private static Command SweepCommand()
     {
         var sweep = new Command("sweep",
-            "Background reaper configuration: the kill switch, the cadence and the rating threshold it deletes below. The reaper is ON by default — 'sweep disable' is how you disarm it. Per-entry TTLs are data, set by the set_memory_ttl tool, not configured here.")
+            "Background reaper configuration: the kill switch, the cadence and the rating threshold it deletes below. The reaper is ON by default — 'sweep disable' is how you disarm it. Per-entry TTLs are data, set by the update_memory tool, not configured here.")
         {
             new Command("enable", "Arms the background reaper (the default: it deletes expired entries on its cadence)"),
             new Command("disable", "Disarms the background reaper — nothing is deleted until it is enabled again"),
@@ -524,7 +525,7 @@ internal static class CliCommandTree
 
     private static Command IngestCommand() =>
         new("ingest",
-            "Ingestion configuration. The scope allowlist bounds every path the server reads from disk — ingest_file, ingest_directory, add_watch and the file watcher. It is empty by default, so a project ingests nothing until a scope is added.")
+            "Ingestion configuration. The scope allowlist bounds every path the server reads from disk — ingest, add_watch and the file watcher. It is empty by default, so a project ingests nothing until a scope is added.")
         {
             ScopeCommand("Scope allowlist (absolute paths, covers dir + subdirs) — the paths this server may read")
         };
@@ -650,7 +651,7 @@ internal static class CliCommandTree
         var taskIds = new Option<string[]>("--task-id") { Description = "A named task; repeat for several (up to 100)", HelpName = "task" };
         tasks.Validators.Add(result =>
         {
-            if (result.GetValueOrDefault<int?>() is { } count && count is < 1 or > 1000)
+            if (result.GetValueOrDefault<int?>() is { } count and (< 1 or > 1000))
             {
                 result.AddError($"--tasks must be between 1 and 1000, got {count}.");
             }
@@ -705,6 +706,29 @@ internal static class CliCommandTree
         list.Aliases.Add("show");
         watch.Add(list);
         return watch;
+    }
+
+    /// <summary>`share candidates list|reject`: the operator's review of the propose tier, served by the running server.</summary>
+    private static Command ShareCommand()
+    {
+        var list = new Command("list",
+            "Lists the propose tier: sharing candidates waiting for review, ranked by score. Values are previews unless --full is given.")
+        {
+            new Option<string?>("--project-id") { Description = "The project whose queue to list; omit with --all-projects", HelpName = "id" },
+            new Option<int>("--limit") { Description = "Maximum rows (default 50)", HelpName = "n", DefaultValueFactory = _ => 50 },
+            new Option<bool>("--full") { Description = "Prints each candidate's full value instead of a preview" },
+            new Option<bool>("--all-projects") { Description = "Lists every project's queue; required when --project-id is omitted" }
+        };
+        var reject = new Command("reject",
+            "Removes candidates from the propose tier without sharing them. Without --hash it clears the project's whole queue. An unknown hash rejects nothing.")
+        {
+            new Option<string>("--project-id") { Description = "The project whose queue to change", HelpName = "id", Required = true },
+            new Option<string?>("--hash") { Description = "The candidate to reject; omit to clear the whole queue", HelpName = "hash" }
+        };
+        return new Command("share", "Shared-tier operations, through the running server")
+        {
+            new Command("candidates", "The propose tier: candidates that the extraction pass or share_memory queued for review") { list, reject }
+        };
     }
 
     /// <summary>`extract prune` deletes promotion_queue rows (ADR-0023), so it is an operation.</summary>

@@ -4,7 +4,7 @@ namespace AiRaccoon.Core.Memory;
 
 /// <summary>
 ///     The share-extract pipeline (docs/adr/0065). Lived as 51 body lines inside
-///     `ShareTools.ShareExtract`, in a class whose own doc comment says "no business logic here" —
+///     `MaintenanceTools.TriggerMaintenance`, in a class whose own doc comment says "no business logic here" —
 ///     so the CLI and the background extraction loop could not reach it and none of it could be
 ///     unit-tested without standing up an MCP server.
 /// </summary>

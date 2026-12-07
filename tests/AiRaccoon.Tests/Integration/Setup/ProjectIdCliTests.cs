@@ -12,8 +12,8 @@ using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup;
 
@@ -45,37 +45,6 @@ public sealed class ProjectIdCliTests : IAsyncLifetime
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    /// <summary>Every contract row: argv after `project id`, the exit, the exact stdout (empty for none), and a stderr fragment (null: stderr must be empty).</summary>
-    public static TheoryData<string, string[], int, string, string?> ContractRows() => new()
-    {
-        { "register unknown guid", ["register", Fresh], 0, $"registered {Fresh}", null },
-        { "register registered guid", ["register", Registered], 0, $"already registered {Registered}", null },
-        { "register registered raw text", ["register", RawRegistered], 0, $"already registered {RawRegistered}", null },
-        { "register alias", ["register", Alias], 0, $"already registered {Registered}", null },
-        { "register row-holding guid", ["register", HeldGuid], 0, $"registered {HeldGuid}", null },
-        { "register row-holding raw text", ["register", HeldRaw], 0, $"registered {HeldRaw}", null },
-        { "register unknown raw text", ["register", UnknownRaw], ErrorCode.Usage.InvalidValue, "", "not a guid" },
-        { "register retired", ["register", Dropped], ErrorCode.Usage.ProjectUnknown, "", "is retired" },
-        { "get one", ["get", "--name", "repo-one"], 0, Registered, null },
-        { "get raw text", ["get", "--name", RawRegistered], 0, RawRegistered, null },
-        { "get none", ["get", "--name", "no-such-repo"], ErrorCode.Usage.ProjectUnknown, "", "no-such-repo" },
-        { "get several", ["get", "--name", "repo-twin"], ErrorCode.Usage.ProjectAmbiguous, "", Twin2 },
-        { "check registered guid", ["check", Registered], 0, $"known {Registered}", null },
-        { "check registered raw text", ["check", RawRegistered], 0, $"known {RawRegistered}", null },
-        { "check alias", ["check", Alias], 0, $"known {Registered}", null },
-        { "check row-holding guid", ["check", HeldGuid], 0, $"known {HeldGuid}", null },
-        { "check unknown guid", ["check", Fresh], ErrorCode.Usage.ProjectUnknown, $"unknown {Fresh}", null },
-        { "check unknown raw text", ["check", UnknownRaw], ErrorCode.Usage.ProjectUnknown, $"unknown {UnknownRaw}", null },
-        { "check retired", ["check", Dropped], ErrorCode.Usage.ProjectUnknown, $"retired {Dropped}", null }
-    };
-
-    public static TheoryData<string[]> BlankRows() => new()
-    {
-        new[] { "register", "" },
-        new[] { "get", "--name", "" },
-        new[] { "check", "" }
-    };
-
     public async ValueTask InitializeAsync()
     {
         _env = await EnvScope.AcquireAsync(Ct, (EnvEncryptionKeyProvider.EnvVarName, null));
@@ -94,6 +63,38 @@ public sealed class ProjectIdCliTests : IAsyncLifetime
             await _env.DisposeAsync();
         }
     }
+
+    /// <summary>Every contract row: argv after `project id`, the exit, the exact stdout (empty for none), and a stderr fragment (null: stderr must be empty).</summary>
+    public static TheoryData<string, string[], int, string, string?> ContractRows() =>
+        new()
+        {
+            { "register unknown guid", ["register", Fresh], 0, $"registered {Fresh}", null },
+            { "register registered guid", ["register", Registered], 0, $"already registered {Registered}", null },
+            { "register registered raw text", ["register", RawRegistered], 0, $"already registered {RawRegistered}", null },
+            { "register alias", ["register", Alias], 0, $"already registered {Registered}", null },
+            { "register row-holding guid", ["register", HeldGuid], 0, $"registered {HeldGuid}", null },
+            { "register row-holding raw text", ["register", HeldRaw], 0, $"registered {HeldRaw}", null },
+            { "register unknown raw text", ["register", UnknownRaw], ErrorCode.Usage.InvalidValue, "", "not a guid" },
+            { "register retired", ["register", Dropped], ErrorCode.Usage.ProjectUnknown, "", "is retired" },
+            { "get one", ["get", "--name", "repo-one"], 0, Registered, null },
+            { "get raw text", ["get", "--name", RawRegistered], 0, RawRegistered, null },
+            { "get none", ["get", "--name", "no-such-repo"], ErrorCode.Usage.ProjectUnknown, "", "no-such-repo" },
+            { "get several", ["get", "--name", "repo-twin"], ErrorCode.Usage.ProjectAmbiguous, "", Twin2 },
+            { "check registered guid", ["check", Registered], 0, $"known {Registered}", null },
+            { "check registered raw text", ["check", RawRegistered], 0, $"known {RawRegistered}", null },
+            { "check alias", ["check", Alias], 0, $"known {Registered}", null },
+            { "check row-holding guid", ["check", HeldGuid], 0, $"known {HeldGuid}", null },
+            { "check unknown guid", ["check", Fresh], ErrorCode.Usage.ProjectUnknown, $"unknown {Fresh}", null },
+            { "check unknown raw text", ["check", UnknownRaw], ErrorCode.Usage.ProjectUnknown, $"unknown {UnknownRaw}", null },
+            { "check retired", ["check", Dropped], ErrorCode.Usage.ProjectUnknown, $"retired {Dropped}", null }
+        };
+
+    public static TheoryData<string[]> BlankRows() =>
+    [
+        new[] { "register", "" },
+        new[] { "get", "--name", "" },
+        new[] { "check", "" }
+    ];
 
     [RetryTheory]
     [MemberData(nameof(ContractRows))]
@@ -252,8 +253,7 @@ public sealed class ProjectIdCliTests : IAsyncLifetime
             new Dictionary<string, object?> { ["projectId"] = projectId, ["query"] = "anything", ["sessionId"] = "project-id-cli" },
             null, null, Ct);
 
-    private static string TextOf(CallToolResult result) =>
-        string.Concat(result.Content.OfType<TextContentBlock>().Select(b => b.Text));
+    private static string TextOf(CallToolResult result) => string.Concat(result.Content.OfType<TextContentBlock>().Select(b => b.Text));
 
     private static bool IsListening(int port)
     {

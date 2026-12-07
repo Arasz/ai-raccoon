@@ -266,23 +266,23 @@ If the server cannot be reached, a settings command **fails loudly rather than f
 writing directly**, with a distinct exit code per failure shape. A write that could not be
 delivered never reports success:
 
-| Exit code | Meaning |
-|---|---|
-| `13` | `Usage.UndialablePort` — `--port` is 0 or outside 1-65535 on a path that must dial a fixed port |
-| `17` | `Usage.RequestRejected` — the server rejected the request as malformed (HTTP 400) for a reason the CLI pre-flight did not catch |
-| `31` | `Bank.NoBank` — no bank file exists at the resolved path; a client auto-launch refuses rather than minting one at a non-default root (F39) |
-| `50` | `Server.Unproven` — the configured listener could not prove this data root's identity; no additional backend was started |
-| `51` | `Server.NoToken` — this data root holds no token, so the server on the port cannot be asked anything |
-| `53` | `Server.RequestTokenRefused` — the server refused the loopback token — it may serve another data root |
-| `57` | `Server.EndpointMissing` — the server predates this verb (404 on its endpoint) |
-| `59` | `Server.MigrationRefused` — the settings server refused a model verb (`settings model reset`, `model embedding set`) because a model migration outbox row is open (ADR-0076); every MCP tool call is refused until it finishes, and nothing changed |
-| `60` | `Reach.Unavailable` — no settings server answered at the port within the acquire budget, and none could be started there |
-| `62` | `Reach.StoppedAnswering` — a settings server was acquired but a request failed at the transport; the write certainly did not land |
-| `65` | `Reach.StartFailed` — the backend executable could not be started as a process |
-| `66` | `Reach.AutoStartUnsupported` — this process cannot auto-start a backend (launched through the dotnet host, or its executable path is unknown) |
-| `91` | `Internal.ServerError` — the server answered but failed with a 5xx — a server-side fault, distinct from `10` (`Usage.InvalidValue`, "you mistyped") |
-| `92` | `Internal.UnusableResponse` — the server answered with a status or body the CLI cannot use |
-| `130` | `Ok.SIGC` — the command was cancelled before it finished (Ctrl-C / SIGTERM); the command changed nothing |
+| Exit code | Meaning                                                                                                                                                                                                                                             |
+|-----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `13`      | `Usage.UndialablePort` — `--port` is 0 or outside 1-65535 on a path that must dial a fixed port                                                                                                                                                     |
+| `17`      | `Usage.RequestRejected` — the server rejected the request as malformed (HTTP 400) for a reason the CLI pre-flight did not catch                                                                                                                     |
+| `31`      | `Bank.NoBank` — no bank file exists at the resolved path; a client auto-launch refuses rather than minting one at a non-default root (F39)                                                                                                          |
+| `50`      | `Server.Unproven` — the configured listener could not prove this data root's identity; no additional backend was started                                                                                                                            |
+| `51`      | `Server.NoToken` — this data root holds no token, so the server on the port cannot be asked anything                                                                                                                                                |
+| `53`      | `Server.RequestTokenRefused` — the server refused the loopback token — it may serve another data root                                                                                                                                               |
+| `57`      | `Server.EndpointMissing` — the server predates this verb (404 on its endpoint)                                                                                                                                                                      |
+| `59`      | `Server.MigrationRefused` — the settings server refused a model verb (`settings model reset`, `model embedding set`) because a model migration outbox row is open (ADR-0076); every MCP tool call is refused until it finishes, and nothing changed |
+| `60`      | `Reach.Unavailable` — no settings server answered at the port within the acquire budget, and none could be started there                                                                                                                            |
+| `62`      | `Reach.StoppedAnswering` — a settings server was acquired but a request failed at the transport; the write certainly did not land                                                                                                                   |
+| `65`      | `Reach.StartFailed` — the backend executable could not be started as a process                                                                                                                                                                      |
+| `66`      | `Reach.AutoStartUnsupported` — this process cannot auto-start a backend (launched through the dotnet host, or its executable path is unknown)                                                                                                       |
+| `91`      | `Internal.ServerError` — the server answered but failed with a 5xx — a server-side fault, distinct from `10` (`Usage.InvalidValue`, "you mistyped")                                                                                                 |
+| `92`      | `Internal.UnusableResponse` — the server answered with a status or body the CLI cannot use                                                                                                                                                          |
+| `130`     | `Ok.Sigc` — the command was cancelled before it finished (Ctrl-C / SIGTERM); the command changed nothing                                                                                                                                            |
 
 Exit `64` remains reserved for the removed private-fallback failure.
 

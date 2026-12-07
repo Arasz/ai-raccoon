@@ -1,10 +1,16 @@
+using System.ComponentModel;
 using System.Text.Json.Serialization;
 
 namespace AiRaccoon.Core.Decisions;
 
 public sealed record DecisionSearchHit(string DecisionId, double Rank);
 
-public sealed record DecisionNode(string DecisionId, string Title, DecisionStatus Status, int CurrentVersion, bool Boundary = false);
+public sealed record DecisionNode(
+    [property: Description("Unique id of the decision.")] string DecisionId,
+    [property: Description("Human-readable title of the decision.")] string Title,
+    [property: Description("Current lifecycle status of the decision.")] DecisionStatus Status,
+    [property: Description("Newest version number of the decision.")] int CurrentVersion,
+    [property: Description("True when this node is included only as a boundary reference.")] bool Boundary = false);
 
 public sealed record DecisionTouch(string TaskId, string Reason, int? Version = null, string? EdgeId = null);
 
@@ -26,18 +32,29 @@ public sealed record DecisionExport(
     DecisionExportCounts Counts);
 
 public sealed record DecisionMatch(
+    [property: Description("Decision and its current status.")]
     DecisionNode Decision,
+    [property: Description("Category of the decision.")]
     string Category,
+    [property: Description("Outcome recorded for the decision.")]
     string Outcome,
+    [property: Description("Reasoning recorded for the decision.")]
     string Reasoning,
+    [property: Description("Evidence sources attached to the decision.")]
     IReadOnlyList<DecisionSource> Sources,
+    [property: Description("Search rank of this decision, when available.")]
     double? Rank = null);
 
 public sealed record DecisionQueryResult(
+    [property: Description("Decisions that match the query and filters.")]
     IReadOnlyList<DecisionMatch> Decisions,
+    [property: Description("Total number of matching decisions.")]
     int TotalMatched,
+    [property: Description("True when more matching decisions remain.")]
     bool HasMore,
+    [property: Description("Decision id to use as the next page cursor, when more results remain.")]
     string? NextAfterId,
+    [property: Description("Search method used to find the decisions.")]
     string Method);
 
 public sealed record DecisionQuery(
@@ -64,12 +81,21 @@ public sealed record DecisionGraphRequest(
     bool IncludeContext = false);
 
 public sealed record DecisionGraph(
+    [property: Description("Decision nodes in the graph.")]
     IReadOnlyList<DecisionNode> Nodes,
+    [property: Description("Relationships between graph nodes.")]
     IReadOnlyList<DecisionEdge> Edges,
+    [property: Description("True when the graph was cut at a node or edge limit.")]
     bool Truncated,
+    [property: Description("Reasons the graph was truncated, when applicable.")]
     IReadOnlyList<string> Reasons,
+    [property: Description("Number of omitted nodes, when known.")]
     int? OmittedNodes,
+    [property: Description("Number of omitted edges, when known.")]
     int? OmittedEdges);
+
+/// <summary>One decision and the edges around it, read in one snapshot.</summary>
+public sealed record DecisionDetailsWithGraph(DecisionDetails Details, DecisionGraph Graph);
 
 public sealed record DecisionPreviewOptions(
     DecisionTaskSelector? Selector = null,

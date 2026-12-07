@@ -200,21 +200,20 @@ internal sealed class FakeSweepStore : FakeMemoryStore
 {
     public List<string> Projects { get; } = ["acme"];
 
-    public Dictionary<string, string> Settings { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, string> Settings { get; } = [with(StringComparer.Ordinal)];
 
-    public Dictionary<string, Exception> SettingErrors { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, Exception> SettingErrors { get; } = [with(StringComparer.Ordinal)];
 
-    public Dictionary<string, List<MemoryEntry>> Entries { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, List<MemoryEntry>> Entries { get; } = [with(StringComparer.Ordinal)];
 
-    public Dictionary<string, EntryMetadata> MetadataByHash { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, EntryMetadata> MetadataByHash { get; } = [with(StringComparer.Ordinal)];
 
     public HashSet<(string ProjectId, string Hash)> Deleted { get; } = [];
 
     /// <summary>Project ids whose sweep must throw (per-project fault injection).</summary>
-    public HashSet<string> FailingProjects { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> FailingProjects { get; } = [with(StringComparer.Ordinal)];
 
-    public override Task<IReadOnlyList<string>> GetProjectIdsAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<string>>(Projects);
+    public override Task<IReadOnlyList<string>> GetProjectIdsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<string>>(Projects);
 
     public override Task<IReadOnlyList<MemoryEntry>> ListContextAsync(string projectId, string context,
         CancellationToken cancellationToken = default)

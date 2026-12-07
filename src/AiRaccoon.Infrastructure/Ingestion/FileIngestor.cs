@@ -46,8 +46,6 @@ public sealed class FileIngestor(
                                                          AND ({MemorySql.ContextKeyExpression("")}) = ({MemorySql.ContextKeyExpression("@")})
                                                        """;
 
-    private readonly ISharedProjectScope _scope = scope;
-
     /// <summary>
     ///     Ignore rules apply ahead of routing, for both the memory and code pipelines —
     ///     <see cref="ResolveIgnoreRootAsync" /> finds the right root. Rows are left <c>pending</c>;
@@ -96,8 +94,8 @@ public sealed class FileIngestor(
         string path, string? context, CancellationToken cancellationToken)
     {
         context = await ResolveContextAsync(connection, projectId, context, cancellationToken);
-        var scope = await ReadScopeAsync(connection, projectId, cancellationToken);
-        RequireInScope(scope, path);
+        var scope1 = await ReadScopeAsync(connection, projectId, cancellationToken);
+        RequireInScope(scope1, path);
 
         // B1 (PR #532 review): RequireInScope above already guarantees a scope entry admits path,
         // so ResolveIgnoreRootAsync's admittingScopeEntry branch is never null here — an ancestor
@@ -108,7 +106,7 @@ public sealed class FileIngestor(
             : await ResolveIgnoreRootAsync(connection, projectId, path, cancellationToken);
         var ignoreRules = await ignoreRulesProvider.LoadAsync(ignoreRoot, cancellationToken);
         var files = walk.Under(path)
-            .Where(file => !IsHidden(path, file) && !IsIgnored(ignoreRules, ignoreRoot, file) && IsInScope(scope, file))
+            .Where(file => !IsHidden(path, file) && !IsIgnored(ignoreRules, ignoreRoot, file) && IsInScope(scope1, file))
             .OrderBy(file => file, StringComparer.Ordinal);
 
         var indexed = 0;
@@ -120,12 +118,12 @@ public sealed class FileIngestor(
             cancellationToken.ThrowIfCancellationRequested();
             if (!fileTypeMatcher.TryGetHandler(file, out var handler))
             {
-                if (!_scope.IsReserved(projectId) && codeFileTypeMatcher.IsCodeFile(file))
+                if (!scope.IsReserved(projectId) && codeFileTypeMatcher.IsCodeFile(file))
                 {
                     CodeIngestResult codeResult;
                     try
                     {
-                        codeResult = await codeIngestor.IngestFileAsync(connection, projectId, file, cancellationToken, scope);
+                        codeResult = await codeIngestor.IngestFileAsync(connection, projectId, file, cancellationToken, scope1);
                     }
                     catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException && !File.Exists(file))
                     {
@@ -198,7 +196,7 @@ public sealed class FileIngestor(
     private async Task<FileIngestResult> IngestAsCodeAsync(SqliteConnection connection, string projectId, string path,
         CancellationToken cancellationToken)
     {
-        if (_scope.IsReserved(projectId))
+        if (scope.IsReserved(projectId))
         {
             return new FileIngestResult(0, false, Skipped: SkipReason.UnsupportedType);
         }
@@ -293,7 +291,7 @@ public sealed class FileIngestor(
     private Task<InsertedChunks> InsertChunksAsync(SqliteConnection connection,
         string projectId, string path, string content, IFileTypeHandler handler, string? context,
         CancellationToken cancellationToken) =>
-        _scope.IsReserved(projectId)
+        scope.IsReserved(projectId)
             ? connection.InWriteTransactionAsync(() => InsertChunksCoreAsync(connection, projectId, path, content,
                 handler, context, cancellationToken), cancellationToken)
             : InsertChunksCoreAsync(connection, projectId, path, content, handler, context, cancellationToken);
@@ -335,13 +333,13 @@ public sealed class FileIngestor(
             workspace_id = bucket.WorkspaceId
         };
         var previous = await connection.QueryFirstOrDefaultAsync<MirrorMetadata>(Def(
-                """
-                SELECT entry_type AS EntryType, ttl_days AS TtlDays
-                FROM entries WHERE path = @path AND source_file = @path
-                  AND scope IS @scope AND project_id IS @project_id
-                  AND context_label IS @context_label AND workspace_id IS @workspace_id
-                ORDER BY id LIMIT 1
-                """, bucketParams, cancellationToken));
+            """
+            SELECT entry_type AS EntryType, ttl_days AS TtlDays
+            FROM entries WHERE path = @path AND source_file = @path
+              AND scope IS @scope AND project_id IS @project_id
+              AND context_label IS @context_label AND workspace_id IS @workspace_id
+            ORDER BY id LIMIT 1
+            """, bucketParams, cancellationToken));
         var entryType = entryTypeClassifier.ResolveStoredValue(previous?.EntryType, path, path);
         var ttlDays = previous?.TtlDays;
         var citing = (await connection.QueryAsync<(long Id, long ChunkIndex)>(Def(SelectCitingRows, bucketParams, cancellationToken)))
@@ -402,7 +400,7 @@ public sealed class FileIngestor(
                     inserted++;
                 }
 
-                if (_scope.IsReserved(projectId) && affected == 0)
+                if (scope.IsReserved(projectId) && affected == 0)
                 {
                     var owner = await connection.ExecuteScalarAsync<string?>(Def(
                         "SELECT project_id FROM entries WHERE scope = 'shared' AND path = @path AND hash = @hash",
@@ -433,18 +431,18 @@ public sealed class FileIngestor(
     private async Task<string?> ResolveContextAsync(SqliteConnection connection, string projectId,
         string? context, CancellationToken cancellationToken)
     {
-        if (!_scope.IsReserved(projectId))
+        if (!scope.IsReserved(projectId))
         {
             return context;
         }
 
-        await connection.RequireSharedAvailableAsync(projectId, _scope, cancellationToken);
+        await connection.RequireSharedAvailableAsync(projectId, scope, cancellationToken);
         if (context is not null && context != ContextNaming.SharedContext)
         {
             throw new ArgumentException("shared-project-unsupported: document ingestion into shared accepts only the default or shared context.");
         }
 
-        return _scope.ContextFor(projectId);
+        return scope.ContextFor(projectId);
     }
 
     private static async Task RequireInScopeAsync(SqliteConnection connection, string projectId, string path,

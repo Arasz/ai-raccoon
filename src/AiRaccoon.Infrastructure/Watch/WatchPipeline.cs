@@ -65,10 +65,10 @@ public sealed partial class WatchPipeline(
     private readonly Channel<WatchEvent> _events = Channel.CreateUnbounded<WatchEvent>();
     private readonly WatchFileFailures _fileFailures = new();
     private readonly Lock _gate = new();
-    private readonly Dictionary<WatchKey, WatchEvent> _pending = new();
-    private readonly Dictionary<WatchKey, WatchRuntimeState> _runtime = new();
-    private readonly Dictionary<WatchKey, SortedDictionary<string, SkipReason>> _skipped = new();
-    private readonly Dictionary<string, List<string>> _watchPathsByProject = new(StringComparer.Ordinal);
+    private readonly Dictionary<WatchKey, WatchEvent> _pending = [];
+    private readonly Dictionary<WatchKey, WatchRuntimeState> _runtime = [];
+    private readonly Dictionary<WatchKey, SortedDictionary<string, SkipReason>> _skipped = [];
+    private readonly Dictionary<string, List<string>> _watchPathsByProject = [with(StringComparer.Ordinal)];
     public static TimeSpan TickInterval { get; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
@@ -156,19 +156,6 @@ public sealed partial class WatchPipeline(
         }
     }
 
-    /// <summary>Moves a Scanning watch to Healthy with LastSync now, after a scan that queued no digest; any other state stays.</summary>
-    public void MarkSynced(string projectId, string path)
-    {
-        var key = new WatchKey(projectId, IngestPath.Normalize(path));
-        lock (_gate)
-        {
-            if (_runtime.TryGetValue(key, out var current) && current.State == WatchState.Scanning)
-            {
-                _runtime[key] = new WatchRuntimeState(WatchState.Healthy, null, timeProvider.GetUtcNow());
-            }
-        }
-    }
-
     public IReadOnlyList<WatchStatus> GetStatuses(string projectId)
     {
         lock (_gate)
@@ -199,6 +186,19 @@ public sealed partial class WatchPipeline(
             catch (Exception ex)
             {
                 Log.PipelineLoopError(logger, ex);
+            }
+        }
+    }
+
+    /// <summary>Moves a Scanning watch to Healthy with LastSync now, after a scan that queued no digest; any other state stays.</summary>
+    public void MarkSynced(string projectId, string path)
+    {
+        var key = new WatchKey(projectId, IngestPath.Normalize(path));
+        lock (_gate)
+        {
+            if (_runtime.TryGetValue(key, out var current) && current.State == WatchState.Scanning)
+            {
+                _runtime[key] = new WatchRuntimeState(WatchState.Healthy, null, timeProvider.GetUtcNow());
             }
         }
     }
@@ -427,7 +427,7 @@ public sealed partial class WatchPipeline(
                 return;
             }
 
-            files = new SortedDictionary<string, SkipReason>(StringComparer.Ordinal);
+            files = [with(StringComparer.Ordinal)];
             _skipped[key] = files;
         }
 

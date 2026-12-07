@@ -28,7 +28,7 @@ racmem watch add shared /absolute/documents
 racmem watch status shared
 ```
 
-`add_watch` and `ingest_file`/`ingest_directory` accept the same explicit
+`add_watch` and `ingest` accept the same explicit
 ID. Default searches from every project in this bank include those documents. Search directly
 with `projectId="shared"` and `scope="all"` (default) or `scope="shared"`; get/list/stats also
 accept the reserved ID. Ordinary `scope="project"` searches omit shared content. Reserved-target
@@ -41,7 +41,7 @@ Which tools the reserved target accepts is declared on the tools themselves: eve
 carries `[McpToolScope(ToolScope.All)]`, `[McpToolScope(ToolScope.Shared)]` or
 `[McpToolScope(ToolScope.Project)]` — the scope names the targets a tool may run against — and
 the build fails if a tool declares no scope, so a new tool cannot reach the reserved target by
-omission. The target's content is owned by its watch and its file — `delete_entry` is refused
+omission. The target's content is owned by its watch and its file — `delete_memory` is refused
 there, because a delete would remove one chunk of a document, advance no watch fingerprint, and
 leave the watch claiming a file that the bank no longer holds. Delete the file, or remove the
 watch.
@@ -53,88 +53,58 @@ path and chunk hash also causes a refusal; use a different source path or resolv
 row's owner. The prior document/fingerprint survives and normal watch retries apply. See
 [ADR-0137](../adr/0137-shared-target-for-document-watches.md) for ownership and migration details.
 
-## Tools (43)
+## Tools (29)
 
-Every tool takes `projectId` (camelCase — all parameters are camelCase), and it is
-**optional on every tool**: an omitted or blank id defaults to the registered project
-whose ingest-scope or watch surface contains the server process's working directory —
-one distinct project resolves (guid spellings canonicalize at the gate), several refuse
-as ambiguous with the sorted candidate list, none refuses with `projectId is required`
-naming the probed directory. An explicit id always wins and never consults the resolver.
-The exceptions: `get_memories_sharing_ranking`, whose omitted id means all-projects (its
-cross-project feature) and never cwd-defaults, `get_project_id`, which looks an id up by
-name and so takes none, and `save_project_id_token`, which mints one and so takes none.
-Writes land in `project:<id>` by default; naming a `workspaceId` routes them into that
-workspace's isolated context, and it wins over `context` when both
-are supplied (the sandbox has priority, so a workspace write never lands project-wide).
+Every tool uses camelCase parameters and declares an `inputSchema` and an `outputSchema`. The
+structured response uses the common `{data, meta}` envelope. A tool-specific result is in `data`;
+queue and query metadata is in `meta`. `projectId` is optional where a tool can resolve a registered
+project from the working directory, and required for decision tools. `get_project_id` looks up a
+project by its exact `name`; `save_project_id_token` creates and registers a new project id.
+Writes land in `project:<id>` by default. A `workspaceId` routes supported writes to its isolated
+outbox and takes precedence over `context`.
 
-10 memory and query tools (including `get_entry`, ADR-0035), 4 workspace tools, 3 watch tools,
-2 promotion tools, 2 share tools, 2 sweep tools (`trigger_memory_cleanup`, `set_memory_ttl`),
-2 search-feedback tools (`set_memory_usage_record`, `set_query_result_grade`) and 1 quality
-read tool (`get_quality_report`), 1 sync tool, 1 performance tool (`get_engine_statistics`),
-and `get_entry` reads the code corpus too, 2 project tools (`get_project_id`, which returns
-the id registered under an exact name, and `save_project_id_token`, ADR-0089, which mints and
-registers a new project id; call `get_project_id` first), and 13 decision tools (ADR-0142):
-`register_decision_task`, `record_decision`, `amend_decision`, `transition_decision`,
-`supersede_decision`, `link_decisions`, `unlink_decisions`, `get_decision`, `query_decisions`,
-`find_decision_precedents`, `get_decision_graph`, `export_decisions` and `preview_decisions`.
-The decision tools are the exception to the optional `projectId`: they require it (`projectId!`)
-and never resolve one from the working directory. Each maps 1:1 onto a `/decisions/projects/{projectId}`
-HTTP route, answers with `structuredContent` plus the same JSON as text (null fields are written, as the
-tools' `outputSchema` requires them), and refuses with the same kind as that route. A refusal is an error
-result whose text is `<kind>: <message>` and whose `structuredContent` is `{"error": {"kind", "message"}}`.
-Range refusals name the inclusive bounds (for example depth 0 to 10). Two further HTTP routes have no tool: `POST /decisions/projects/{projectId}/imports/semantica/preview`
-(read access) and `.../apply` (write access) serve `racmem decisions import-semantica`; their bodies carry the
-two files as base64.
-`memory_configure` and `memory_set_structure_alpha` were removed by the CLI-config
-refactor: configuration is no longer an MCP tool — the CLI verbs are the single
-config channel (see [Command-line options](#command-line-options)).
+`query` and `get_entry` are read-only with respect to memory content. They may record search or
+usage telemetry. Use `record_usage` to record items used from a prior search or a usefulness grade.
+Use `trigger_maintenance` for memory cleanup, memory sharing, or cloud sync. There is no manual
+pending-embed tool; the background job drains pending rows.
 
-| Tool                           | Parameters                                                                                                                                                  | Returns                                                                                            |
-|--------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
-| `add_memory`                 | `projectId`, `content`, `workspaceId?`, `agentId?`, `context?`, `sourceFile?`, `section?`                                                                   | `{hash, path, context, createdAt, stored=true, reason?}`                                           |
-| `get_entry`                   | `projectId`, `hash`, `entryType!` (`memory` or `code` or `file`) | `{hash, value, path, context?, createdAt?, lineStart?, lineEnd?, entryType, entryKind}`                         |
-| `query`                | `projectId`, `query`, `sessionId!`, `scope=all\|project\|shared`, `workspaceId?`, `limit=8`, `minRelativeScore=0.6`, `rrfK?` (else 60), `ftsWeight?` (else 1), `vectorWeight?` (else 1), `sourceLambda?` (else 0.1), `consolidationThreshold?` (else 0.1), `docScoreFormula?` ("max"\|"sum", else "max"), `candidateWindow?` ("max3x100"\|"max5x50", else "max3x100"), `contextLabel?`, `entryType=memory,code,file` (default all; any nonempty comma-separated subset), `codeLimit?`, `codeMinRelativeScore?` | `{results:[{hash, ranking, path, snippet, sourceFile?, chunkIndex, totalChunks}], code?:[{hash, ranking, path, snippet, lineStart, lineEnd}], evidenceByHash?:{<hash>:{hash, fusionStrength, legs:[{legName, rank}], cosine?}}, fusionStats?:{topMargin?, topVsMedian?, maxPossible, participatingLegs}, unranked?:true, truncation?:[{floor, threshold, dropped}], warning?}` |
-| `set_memory_usage_record`  | `projectId`, `correlationId`, `filePath`, `servedRank?`                                                                                                                    | `{recorded: bool}`                                                                                 |
-| `set_query_result_grade`          | `projectId`, `correlationId`, `grade`, `note?`                                                                                                              | `{recorded: bool}`                                                                                 |
-| `get_index`                  | `projectId`                                                                                                                                                 | `{files: <json tree>}`                                                                             |
-| `get_store_statistics`                 | `projectId`                                                                                                                                                 | `{entries, pending, contexts}`                                                                     |
-| `share_memory`                 | `projectId`, `hash`                                                                                                                                         | `{shared: true, context: "shared"}`                                                                |
-| `trigger_memory_sharing`         | `projectIds[]`, `mode=propose\|promote`, `limit=20`, `includeTtlRows=false`, `autoPromote=false`, `confirm=false`                                            | `{candidates: [...], promotedHashes: [...], absorbed, skippedDuplicates, failures: [...]}`         |
-| `delete_entry`                | `projectId`, `hash`                                                                                                                                         | `{deleted: n}`                                                                                     |
-| `delete_context`        | `projectId`, `context`                                                                                                                                      | `{deleted: n}`                                                                                     |
-| `ingest_file`           | `projectId`, `path`, `context?`                                                                                                                             | `{indexed: 0\|1}`                                                                                  |
-| `ingest_directory`      | `projectId`, `path`, `context?`                                                                                                                             | `{scanned: n}`                                                                                     |
-| `embed_deferred_entries`         | `projectId`, `limit?`                                                                                                                                       | `{processed, pending}`                                                                             |
-| `add_watch`             | `projectId`, `path`                                                                                                                                         | `{projectId, path, pruned: [], absorbedBy?}`                                                       |
-| `get_watch_status`          | `projectId`                                                                                                                                                 | `{watches: [{projectId, path, state, lastError?, lastSync?, skippedCount, skipped: [{path, reason}]}]}` |
-| `remove_watch`          | `projectId`, `path`                                                                                                                                         | `{projectId, path}`                                                                                |
-| `initialize_workspace`       | `projectId`, `agentId?`, `name?`                                                                                                                            | `{workspaceId, context}`                                                                           |
-| `get_workspace_status`      | `projectId`, `workspaceId`                                                                                                                                  | `{entries, count, agentId, name}`                                                                  |
-| `close_workspace` | `projectId`, `workspaceId`, `keep`                                                                                                                          | `{promoted, discarded}`                                                                            |
-| `discard_workspace`     | `projectId`, `workspaceId`                                                                                                                                  | `{discarded}`                                                                                      |
-| `trigger_memory_cleanup`                 | `projectId`, `dryRun=true`                                                                                                                                  | `{candidates, deleted}`                                                                            |
-| `set_memory_ttl`               | `projectId`, `hash`, `ttlDays?`                                                                                                                             | `{hash, ttlDays, rating, threshold, canEverExpire}`                                                |
-| `sync_to_cloud`                  | `projectId`                                                                                                                                                 | `{sent, received, reindexed}`                                                                      |
-| `get_memories_sharing_ranking`        | `projectId?`, `limit=50`, `includeFullValue=false`, `allProjects=false`                                                                                                             | `{rows: [PromotionQueueRow]}`                                                                       |
-| `delete_memory_from_ranking`     | `projectId`, `hash?`                                                                                                                                        | `{discarded: n}`                                                                                   |
-| `get_quality_report`             | `projectId`, `from?`                                                                                                                                        | `{totalSearches, followThroughSearches, gradedSearches, averageGrade, followThroughRate, coverage, searchesPerDay}`                                    |
-| `get_engine_statistics`           | `projectId`, `windowMinutes?=180`, `bucketMinutes?=1`                                                                                                       | `{generatedAt, window, bucket, bucketCount, series: [{tool, count, p50, p95, p99, min, max, buckets: [{start, count, average}]}]}` |
-| `get_project_id`               | `name`                                                                                                                                                      | `{projectId}`                                                                                      |
-| `save_project_id_token`         | `name?`                                                                                                                                                     | `{projectId, instructions}`                                                                        |
-| `register_decision_task`       | `projectId!`, `taskId`, `sessionId`, `requestId`, `title`, `sourceRef?`, `actor?` | `{projectId, projectRevision, value: {taskId, title, registeredOrder, registeredAt, sourceRef}, replayed}` |
-| `record_decision`              | `projectId!`, `taskId`, `sessionId`, `requestId`, `title`, `category`, `scenario`, `outcome`, `reasoning`, `status=proposed`, `confidence?`, `maker?`, `alternatives?`, `consequences?`, `sources?`, `validFrom?`, `validUntil?`, `actor?` | the new decision version (version 1) |
-| `amend_decision`               | `projectId!`, `decisionId`, `taskId`, `sessionId`, `requestId`, `expectedVersion`, `changeReason`, `content`, `actor?` | the new decision version |
-| `transition_decision`          | `projectId!`, `decisionId`, `taskId`, `sessionId`, `requestId`, `expectedVersion`, `targetStatus` (`accepted`, `rejected`, `deprecated`), `changeReason`, `actor?` | the new decision version |
-| `supersede_decision`           | `projectId!`, `taskId`, `sessionId`, `requestId`, `replacementId`, `replacedId`, `expectedReplacementVersion`, `expectedReplacedVersion`, `reason`, `actor?` | `{replacement, replaced, edge}` |
-| `link_decisions`               | `projectId!`, `taskId`, `sessionId`, `requestId`, `sourceId`, `targetId`, `kind` (`depends_on`, `supports`, `contradicts`), `reason`, `expectedProjectRevision`, `actor?` | the new edge |
-| `unlink_decisions`             | `projectId!`, `edgeId`, `taskId`, `sessionId`, `requestId`, `reason`, `expectedProjectRevision`, `actor?` | the removed edge, kept in history |
-| `get_decision`                 | `projectId!`, `decisionId`, `version?`, `includeHistory=false` | `{record, versions, selectedVersion}` |
-| `query_decisions`              | `projectId!`, `query?`, `category?`, `statuses?`, `selector?`, `limit=20`, `afterId?` | `{decisions, totalMatched, hasMore, nextAfterId, method}` |
-| `find_decision_precedents`     | `projectId!`, `scenario`, `category?`, `limit=5`, `includeInactive=false` | `{decisions, totalMatched, hasMore, method}` |
-| `get_decision_graph`           | `projectId!`, `decisionId`, `direction=upstream`, `depth=2`, `maxNodes=100`, `includeContext=false` | `{nodes, edges, truncated, reasons, omittedNodes, omittedEdges}` |
-| `export_decisions`             | `projectId!`, `selector?` (`last`, `all` or `taskIds`; newest task when omitted) | the complete snapshot; over 1 MiB refused with `decision-export-too-large` |
-| `preview_decisions`            | `projectId!`, `selector?`, `maxDecisions=20`, `maxEdges=30`, `maxChars=12000` | `{text, total, shown, omitted, abbreviatedFields}` |
+The 29 tools are grouped as retrieval (4), memory (4), ingest (1), usage (1), maintenance (1),
+watches (3), workspaces (3), projects (2), and decisions (10). Decision tools require
+`projectId` and map to the decision HTTP routes. Tool errors return `isError` with
+`<kind>: <message>` and structured error data. The separate decision import routes serve the
+`racmem decisions import-semantica` CLI command.
+
+| Tool | Parameters | `data` result |
+|---|---|---|
+| `add_memory` | `projectId?`, `content!`, `workspaceId?`, `agentId?`, `context?`, `sourceFile?`, `section?` | `{hash, path, context, createdAt, stored, reason?}` |
+| `add_watch` | `projectId?`, `path!` | `{projectId, path, pruned, absorbedBy?}` |
+| `amend_decision` | `projectId!`, `decisionId!`, `taskId!`, `sessionId!`, `requestId!`, `expectedVersion!`, `changeReason!`, `content!`, `actor?` | `DecisionResult<DecisionVersion>` |
+| `close_workspace` | `projectId?`, `workspaceId!`, `keep!` | `{promoted, discarded}`; empty `keep` discards |
+| `delete_memory` | `projectId?`, exactly one of `hash?` or `context?` | `{deleted}` |
+| `find_decision_precedents` | `projectId!`, `scenario!`, `category?`, `limit=5`, `includeInactive=false` | `DecisionResult<DecisionQueryResult>` |
+| `get_decision` | `projectId!`, `decisionId!`, `version?`, `includeHistory=false`, `includeGraph=false`, `direction=upstream`, `depth=2`, `maxNodes=100`, `includeContext=false` | `DecisionResult<DecisionReading>`; `graph` is null unless requested |
+| `get_entry` | `projectId?`, `hash!`, `entryType!` (`memory`, `file`, or `code`), `correlationId?` | `{hash, value, path, context?, createdAt?, lineStart?, lineEnd?, corpus, entryKind}` |
+| `get_index` | `projectId?` | `{files}` with path segments as nested objects and empty objects for files |
+| `get_project_id` | `name!` | `{projectId}` |
+| `get_statistics` | `projectId?`, `section=store`, `windowMinutes?`, `bucketMinutes?`, `from?` | One of `{store}`, `{engine}`, or `{quality}` |
+| `get_watch_status` | `projectId?` | `{watches}` |
+| `get_workspace_status` | `projectId?`, `workspaceId!` | `{entries, count, agentId, name}` |
+| `ingest` | `projectId?`, `path!`, `context?` | `{target, count}`; directory count includes files actually indexed |
+| `initialize_workspace` | `projectId?`, `agentId?`, `name?` | `{workspaceId, context}` |
+| `link_decisions` | `projectId!`, `taskId!`, `sessionId!`, `requestId!`, `sourceId!`, `targetId!`, `kind!`, `reason!`, `expectedProjectRevision!`, `actor?` | `DecisionResult<DecisionEdge>` |
+| `query` | `projectId?`, `query!`, `sessionId!`, `scope=all`, `workspaceId?`, `limit=8`, `minRelativeScore=0.6`, retrieval options, `contextLabel?`, `entryType=memory,code,file`, code result options | `{results, code?, evidenceByHash?, fusionStats?, unranked?, truncation?, warning?}` |
+| `query_decisions` | `projectId!`, `query?`, `category?`, `statuses?`, `selector?`, `limit=20`, `afterId?` | `DecisionResult<DecisionQueryResult>` |
+| `record_decision` | `projectId!`, `taskId!`, `sessionId!`, `requestId!`, `title!`, `category!`, `scenario!`, `outcome!`, `reasoning!`, decision content options | `DecisionResult<DecisionVersion>` |
+| `record_usage` | `projectId?`, `correlationId!`, `used?`, `grade?`, `note?` | `{recorded}` |
+| `register_decision_task` | `projectId!`, `taskId!`, `sessionId!`, `requestId!`, `title!`, `sourceRef?`, `actor?` | `DecisionResult<DecisionTask>` |
+| `remove_watch` | `projectId?`, `path!` | `{projectId, path, removed}` |
+| `save_project_id_token` | `name?` | `{projectId, instructions}` |
+| `share_memory` | `projectId?`, `hash!` | `{shared, context}` |
+| `supersede_decision` | `projectId!`, `taskId!`, `sessionId!`, `requestId!`, `replacementId!`, `replacedId!`, version guards, `reason!`, `actor?` | `DecisionResult<DecisionSupersession>` |
+| `transition_decision` | `projectId!`, `decisionId!`, `taskId!`, `sessionId!`, `requestId!`, `expectedVersion!`, `targetStatus!`, `changeReason!`, `actor?` | `DecisionResult<DecisionVersion>` |
+| `trigger_maintenance` | `action!`, `projectId?`, `projectIds?`, action-specific parameters | `{result}` for the selected maintenance action |
+| `unlink_decisions` | `projectId!`, `edgeId!`, `taskId!`, `sessionId!`, `requestId!`, `reason!`, `expectedProjectRevision!`, `actor?` | `DecisionResult<DecisionEdge>` |
+| `update_memory` | `projectId?`, `hash!`, `ttlDays?` (`null` clears the TTL) | `{hash, ttlDays, rating, threshold, canEverExpire}` |
 
 ### Notes on the less obvious tools
 
@@ -199,9 +169,8 @@ config channel (see [Command-line options](#command-line-options)).
   file list. Code paths never enter the table — neither the code corpus nor the telemetry
   tables ever leave the machine (code per ADR-0085, telemetry stripped from every pushed
   snapshot per ADR-0098). The exact requested type mask is recorded beside the historical corpus kind. `meta.correlationId` is present on every selection
-  (the id `set_query_result_grade`/`set_memory_usage_record` key off), since every search now
-  has a row behind it. `sessionId` is required on every search. Pass your session id. Blank fails fast. The server stores the value verbatim on the row. When you open a file the search returned, call `set_memory_usage_record` with that id, the file path, and `servedRank` when you saw one. Rank is 1-based. When both corpora are selected a bare rank cannot name its section, and that ambiguity is intentional. Grade with `set_query_result_grade` (1-5, 5 is best, plus an optional note) on the same id when you have a judgment. Both calls touch only a search record that belongs to the caller's `projectId`. `recorded` is true only when that record was updated; an unknown correlationId, or one from another project, changes nothing and returns `recorded: false`.
-- **`ingest_file`/`ingest_directory` feed the code corpus too:** a file is routed
+  (the id `record_usage` uses), since every search now has a row behind it. `sessionId` is required on every search. Pass your session id. Blank fails fast. The server stores the value verbatim on the row. When you open a file the search returned, call `record_usage` with that id, the file path, and its 1-based rank when known. Passing the id to `get_entry` records the selected hash as used. When both corpora are selected a bare rank cannot name its section, and that ambiguity is intentional. Use `record_usage` with a grade from 1 to 5 (5 is best) and an optional note when you have a judgment. These calls update only a search record that belongs to the caller's `projectId`. `recorded` is true only when that record was updated; an unknown correlationId, or one from another project, changes nothing and returns `recorded: false`.
+- **`ingest` feeds the code corpus too:** a file is routed
   by extension — the memory-owned extensions (`.md`/`.markdown`/`.txt`/`.json`/`.ipynb`) always win on
   overlap; a recognized code extension (`.cs`, `.py`, `.ts`, `.go`, `.rs`, … — the v1 list is
   owner-adjustable) goes to the code corpus instead; anything else is skipped in both. A `.md`
@@ -212,62 +181,25 @@ config channel (see [Command-line options](#command-line-options)).
   configuration; each row lands `embed_state = 'pending'` until a code embedding engine is
   configured (`model code set local`, below) — until then the rows are FTS5-searchable only
   (see `entryType=code` above). Memory ingest is unaffected.
-- **`share_memory`:** promotes the entry whose `hash` you pass (from a `add_memory`
-  or `query` result) into `shared`. It is additive — the source project row
-  stays. There is no un-share; `delete_entry` on the shared row's hash removes it from
-  `shared`.
-- **`get_memories_sharing_ranking` / `delete_memory_from_ranking`:** the propose tier
-  (ADR-0007) — `trigger_memory_sharing` in `mode=propose` fills a persisted
-  per-project queue (`promotion_queue`) ranked by score; `get_memories_sharing_ranking`
-  reads it (omitting `projectId` requires `allProjects=true` — explicit consent
-  to see every project's queue); `delete_memory_from_ranking`
-  drops one row (`hash`) or, with `hash` omitted, the whole project's queue.
-  **A discard is permanent** (ADR-0026): the rejected hash is recorded in
-  `promotion_discards`, and propose will never re-queue it — not on the next pass, not
-  after a watch re-ingest, not after a mode flip to promote (a discarded row is pruned
-  before it could be promoted). Only the tool path writes discards: promote claims,
-  capacity evictions and scorer-version clears are never recorded as rejections. There
-  is no un-discard; changed content produces a new hash and is re-eligible. The propose
-  upsert also refuses rows whose exact value is already in the shared tier, so the
-  queue never holds shared content.
-  `trigger_memory_sharing` in `mode=promote` drains the top queued candidates into
-  `shared`. Operators who never review the queue can set `settings extract
-  auto-promote-threshold` to a score (0..4, e.g. 3.5; `off` by default). On a background
-  pass in `promote` mode, the loop ranks fresh candidates, queues only rows at or above
-  the threshold, and shares them in the same pass. Rows below it never enter the queue,
-  so no backlog piles up waiting for a review that never happens. Propose mode ignores
-  the threshold and keeps queuing the full ranked set, and the manual MCP promote path
-  stays unfiltered: an explicit promote call shares what it names. Rows queued before
-  the threshold was set stay queued; clear them once with `delete_memory_from_ranking`
-  after enabling. Every response carries `waitingPromotionsCount`/`promotionsWaitTimeSeconds`
-  in `meta`, scoped to the project the call named; once that project holds queued rows,
-  `meta.capacity` also carries its `reserved`/`used`/`borrowing` share of the cap
-  (ADR-0007's fair-share promise, made observable) — see [`capacity`
-  semantics](#capacity-semantics) below for what `reserved` and `borrowing`
-  actually mean. The two tools that do not name a single project — `get_memories_sharing_ranking`
-  with `projectId` omitted, and `trigger_memory_sharing` over several ids — report a
-  bank-wide count with `capacity` absent. No response names another project.
-- **`trigger_memory_sharing(mode=promote)` result shape:** `candidates` is always `[]` in promote
-  mode (it is only populated by `propose`). `promotedHashes` are the hashes whose share actually
-  CREATED a shared row — never a claim for a row that already existed. Every promoted chunk gets
-  its own shared row under a value-addressed path (`shared/<sha256(value)>.md`): one file may
-  hold many shared rows. Identical chunk content from different sources (e.g. the same section
-  mirrored in two repos) dedupes to one row by construction — the shared bucket key is
-  (path, hash), and the value hash makes the path identical for identical values. `absorbed`
-  counts queued chunks that were claimed but whose identical value was already shared (idempotent
-  re-share, or an insert race lost to a concurrent caller) — they are dropped from the queue, not
-  reported promoted. `skippedDuplicates` counts queued candidates whose value
-  (whitespace-normalized) already exists in `shared` — one copy per value, even across different
-  paths — dropped without an error. Invariant per call:
-  claimed = `promotedHashes.length + absorbed + skippedDuplicates + failures.length`; `absorbed`
-  is `0` in propose mode (same result record). `failures` is a list of `{projectId, hash, reason}`
-  for candidates claimed off the queue but never shared, where `reason` is a bounded token —
-  `stale-hash` (the queued hash no longer resolves in the entries table) or `share-failed` (any
-  other per-candidate error) — see `PromoteFailure`/`ShareExtractResult`
-  (`src/AiRaccoon.Core/Memory/PromotionQueue.cs`, `SharedExtraction.cs`). This exists so a caller
-  can tell "everything queued was already shared" (`skippedDuplicates` > 0, `failures` empty) apart
-  from "everything failed" (`failures` covers the whole batch), and can see partial success instead
-  of a single pass/fail verdict for the batch.
+- **`share_memory`:** promotes the entry whose `hash` you pass (from an `add_memory`
+  or `query` result) into `shared`. It is additive, so the source project row stays.
+  There is no un-share; `delete_memory` with the shared row's hash removes it from `shared`.
+- **Sharing candidate queue (CLI only):** `racmem share candidates list` reads the persisted
+  queue. Use `--project-id` to select one project, or `--all-projects` to review every queue. Do not combine them.
+  `racmem share candidates reject --project-id <id> [--hash <hash>]` rejects one hash or clears
+  that project's queue. A discard is permanent (ADR-0026): the hash is recorded in
+  `promotion_discards`, and the same content is never proposed again. Changed content has a new
+  hash and is eligible. Candidate listing and rejection are not MCP tools.
+- **`trigger_maintenance(action=memory_sharing)`:** `projectIds` names 1 to 8 projects.
+  `mode=propose` (default) ranks candidates and stores them in the queue. `mode=promote` shares
+  queued candidates. `autoPromote=true` also shares candidates in the same call and requires
+  `confirm=true`. `includeTtlRows=true` includes entries with a TTL; promoted entries are exempt
+  from the sweep. The result is `data.memorySharing` and includes candidates, promoted hashes,
+  skipped duplicates, absorbed rows and per-candidate failures.
+- **Sharing queue metadata:** response `meta` reports the number waiting and the estimated wait
+  time for the response's project. When that project has queued rows, `meta.capacity` reports its
+  reserved and used slots and whether it is borrowing another project's space (ADR-0007).
+  Calls with `projectIds` report a bank-wide count and do not include one project's capacity.
 - **Embedding engine (CLI, not a tool):** `racmem model embedding set local [path]` selects
   the bundled granite-embedding-small-english-r2, fp16 export (in-process, ~97 MB,
   Apache-2.0, SHA-256 pinned, GPU-first where the platform has one — ADR-0108);
@@ -351,7 +283,7 @@ config channel (see [Command-line options](#command-line-options)).
   and `name` it was given as provenance; consolidate marks it `Closed` and discard marks
   it `Discarded`, both with `closed_at`, so the record says which trigger ended it. A
   workspace begun but never finished stays traceable after a crash.
-- **`trigger_memory_cleanup`:** `dryRun=true` (default) only lists candidates; pass `dryRun=false`
+- **`trigger_maintenance(action=memory_cleanup)`:** `dryRun=true` (default) only lists candidates; pass `dryRun=false`
   to delete. An entry is a candidate only when it carries a per-entry TTL, its rating is
   below the sweep threshold (default 0.3) *and* its age exceeds that TTL. `shared` entries
   are never swept, and the delete stays inside the `project` scope it enumerated — a
@@ -368,12 +300,12 @@ config channel (see [Command-line options](#command-line-options)).
   retunes the cadence live, no server restart needed. The kill switch fails safe: any
   casing of `false` in `sweep.enabled.global` disarms it, and only an explicit `false`
   does — an absent or unreadable row leaves the reaper armed. Nothing without a per-entry
-  TTL is ever a candidate, so a bank that has never called `set_memory_ttl` has nothing
-  to lose. It honours the same per-project access mode `trigger_memory_cleanup` enforces at the
+  TTL is ever a candidate, so a bank that has never called `update_memory` has nothing
+  to lose. It honours the same per-project access mode `trigger_maintenance(action=memory_cleanup)` enforces at the
   tool boundary: a project not in `full` mode is skipped, not reaped, even while the
   reaper is armed and the pass is running against every other project (see
   [ADR-0025](../adr/0025-the-sweep-reaper.md)).
-- **`set_memory_ttl`:** sets or clears a TTL only for Memory entries, including transcripts.
+- **`update_memory`:** sets or clears a TTL only for Memory entries, including transcripts.
   Setting or clearing a TTL on a File or unclassified entry is refused as `not-a-memory-entry`;
   since schema v24 no such row can carry a TTL
   ([ADR-0148](../adr/0148-bank-guards-memory-only-ttl-and-the-kind-domain.md),
@@ -384,7 +316,7 @@ config channel (see [Command-line options](#command-line-options)).
   `ttlDays=7` does not expire an entry at age 30. The returned `canEverExpire` reports
   whether the rating gate is already met. An unknown hash — or one owned by another
   project — is refused as `unknown-hash`. Side effect: an entry carrying a TTL leaves
-  `trigger_memory_sharing`'s candidate set unless that call passes `includeTtlRows`.
+  `trigger_maintenance(action=memory_sharing)` excludes it unless that call passes `includeTtlRows`.
 - **File watching:** watching is enabled per project (or `*`) with
   `racmem settings watch enable|disable {project-id|*} {true|false}`, restricted to a scope
   allowlist (`settings ingest scope add|remove|list`) and a concurrency cap (`settings watch
@@ -436,10 +368,10 @@ config channel (see [Command-line options](#command-line-options)).
   `settings watch` command writes it; it goes through the settings endpoint
   ([ADR-0143](../adr/0143-watcher-overflow-is-one-debounced-rescan.md)).
 - **`ai-raccoon.ignore`:** an optional gitignore-subset exclude file at the root of a watched
-  directory (or a `ingest_directory` call's root) — `<root>/ai-raccoon.ignore`, one file
-  per root, never discovered in subdirectories; a `ingest_directory` root without its own
+  directory (or an `ingest` call's directory root) — `<root>/ai-raccoon.ignore`, one file
+  per root, never discovered in subdirectories; an `ingest` directory root without its own
   file falls back to the same ancestor resolution as a single-file ingest. An explicit
-  `ingest_file` call has no walk root of its own, so it resolves one: the containing registered watch if the path falls under
+  `ingest` call for one file has no walk root of its own, so it resolves one: the containing registered watch if the path falls under
   one, else the ingest-scope allowlist entry that admits it, else the file's own parent directory
   as a last resort — and the same rule applies whether the file routes to memory or to the code
   corpus. Syntax: `*` (one path segment), `**` (zero or
@@ -456,14 +388,14 @@ config channel (see [Command-line options](#command-line-options)).
   copy it to a new watched root and delete what does not apply, rather than extending
   the built-in deny set, which would silently change ingest for every project.
 - **Deferred writes:** until an engine is configured, writes are stored deferred
-  (`get_store_statistics.pending > 0`) and only become searchable after `embed_deferred_entries`.
+  (`get_statistics(section=store).pending > 0`) and become searchable after the background job embeds them.
 - **A row that cannot embed** is retried on its own, not with its batch, and after three failed
-  attempts it is abandoned: no drain, `embed_deferred_entries` call or migration selects it again,
-  and event 444 names it. It still counts in `get_store_statistics.pending`, because it is not embedded.
+  attempts it is abandoned: no background drain or migration selects it again,
+  and event 444 names it. It still counts in `get_statistics(section=store).pending`, because it is not embedded.
   Rewriting or re-ingesting it gives it a fresh row; switching the embedding model resets every
   row's attempts. An engine that cannot answer at all fails the pass instead and charges no row
   ([ADR-0119](../adr/0119-poison-memory-rows-are-isolated-and-abandoned.md)).
-- **`get_engine_statistics`:** project-scoped, except the reserved `__self_metrics__` project id (an
+- **`get_statistics(section=engine)`:** project-scoped, except the reserved `__self_metrics__` project id (an
   exact, case-sensitive match), which returns the bank-wide series instead and needs no
   registration; any other unregistered id, `__SELF_METRICS__` included, is refused with
   `project-not-registered` (a per-tenant whole-bank scope is still deferred). The
@@ -503,12 +435,11 @@ An id that a tool cannot act on is handled one of two ways, and which way depend
 tool it is (see [ADR-0024](../adr/0024-unknown-id-contract.md)):
 
 - **A removal verb is idempotent and reports a count.** An unknown id is a no-op, not an error —
-  `delete_entry`, `delete_context`, and `delete_memory_from_ranking` return `0` for the
-  count they would otherwise report; `remove_watch` treats a non-existent watch the same
+  `delete_memory` returns `0` for the count it would otherwise report; `remove_watch` treats a non-existent watch the same
   way. Calling a removal verb twice on the same id is safe by construction.
 - **A state transition refuses an id it cannot act on.** `share_memory` and the workspace family
-  (`add_memory` with `workspaceId`, `get_workspace_status`, `close_workspace`,
-  `discard_workspace`) return a typed refusal (`unknown-hash` / `unknown-workspace`, see
+  (`add_memory` with `workspaceId`, `get_workspace_status`, `close_workspace`)
+  return a typed refusal (`unknown-hash` / `unknown-workspace`, see
   [Error shapes](#error-shapes)) instead of silently doing nothing — there is no well-defined
   "already done" state for promoting a hash that was never written or writing into a workspace
   that was never begun.
@@ -518,7 +449,7 @@ tool it is (see [ADR-0024](../adr/0024-unknown-id-contract.md)):
   for it (a legacy id, which keeps working with a one-time warning, EventId 433). Reads never
   register an id; until a project-ids repair finishes, a write under an unregistered raw-text id
   still registers it. The only calls that pass without a registered id are `save_project_id_token`,
-  `get_project_id`, `get_memories_sharing_ranking` with `allProjects=true`, and `get_engine_statistics` under
+  `get_project_id`, and `get_statistics(section=engine)` under
   `__self_metrics__`.
 
 ### `capacity` semantics
@@ -1235,7 +1166,7 @@ source of truth; a test cross-checks this table against it.
 | `path-not-found` | Ingest/watch path does not exist | `path-not-found: Path '<path>' does not exist.` |
 | `unknown-workspace` | `workspaceId` does not exist, or is not active, for the project | `unknown-workspace: Workspace '<id>' does not exist for project '<project>'.` |
 | `unknown-hash` | `hash` (e.g. passed to `share_memory`) does not exist in the project's scope | `unknown-hash: No entry with hash '<hash>' in project '<project>'.` |
-| `not-a-memory-entry` | `set_memory_ttl` was asked to set or clear (`ttlDays: null`) a TTL on an entry of the caller's project that is not a Memory entry (a File entry, or one with no kind); a hash another project owns stays `unknown-hash` | `not-a-memory-entry: Entry '<hash>' in project '<project>' is not a memory entry; only memory entries take a TTL.` |
+| `not-a-memory-entry` | `update_memory` was asked to set or clear (`ttlDays: null`) a TTL on an entry of the caller's project that is not a Memory entry (a File entry, or one with no kind); a hash another project owns stays `unknown-hash` | `not-a-memory-entry: Entry '<hash>' in project '<project>' is not a memory entry; only memory entries take a TTL.` |
 | `schema-version-unsupported` | The bank's stored schema version is newer than this binary supports (issue #200) | `schema-version-unsupported: bank schema v<n> is newer than this binary supports (v<m>); update racmem` |
 | `watching-disabled` | Watching is disabled for the project | `watching-disabled: Watching is disabled for project '<project>'. Run 'racmem settings watch enable <projectId|*> true' to enable it.` |
 | `watch-overlap` | `add_watch`'s path is already covered by an existing watch (no overlapping watches — the broader watch wins; adding a broader watch instead prunes the narrower ones rather than refusing) | `watch-overlap: Path '<path>' is already covered by watch '<covering-path>'.` |
@@ -1253,9 +1184,9 @@ source of truth; a test cross-checks this table against it.
 | `project-name-ambiguous` | `get_project_id` found several projects registered under that exact name; the message lists every id so a human can pick one | `project-name-ambiguous: 2 projects are registered under the name '<name>': <id1>, <id2>. Ask the user which one to use and pass that id as projectId.` |
 | `reserved-name` | A registration or rename named a project `shared`, the name of the reserved shared target; the registry refuses it, whether it came from `save_project_id_token`, the HTTP endpoint or the CLI, and registers nothing | `reserved-name: 'shared' is the reserved shared target; it needs no minted id and cannot be registered under another id. Nothing was registered.` |
 | `context-outside-project` | A write's `context` names a project other than the request's `project_id` | `context-outside-project: Context '<context>' writes into a project other than '<project_id>'. A write may only target its own project.` |
-| `invalid-params` | FluentValidation rejected the request (invalid `scope`, out-of-range `limit`, etc.), or the call named no `projectId` and cwd-default resolution found no candidate — the refusal names the probed working directory. When resolution finds two or more candidates the message is `invalid-params: projectId is ambiguous from cwd <cwd>: candidates <ids>`. The one exception is `get_memories_sharing_ranking`, whose omitted projectId means all-projects (that tool's cross-project feature) and never cwd-defaults. | `invalid-params: projectId is required (no registered project's scope contains cwd <cwd>; pass projectId explicitly, or register this directory with add_watch / settings ingest scope add)` |
+| `invalid-params` | FluentValidation rejected the request (invalid `scope`, out-of-range `limit`, etc.), or the call named no `projectId` and cwd-default resolution found no candidate — the refusal names the probed working directory. When resolution finds two or more candidates the message is `invalid-params: projectId is ambiguous from cwd <cwd>: candidates <ids>`. No MCP tool uses an omitted `projectId` to request every project's sharing queue; candidate review is CLI-only. | `invalid-params: projectId is required (no registered project's scope contains cwd <cwd>; pass projectId explicitly, or register this directory with add_watch / settings ingest scope add)` |
 | `invalid-argument` | A call's JSON argument shape doesn't match the tool's declared parameter type (e.g. a scalar where an array is declared), a required parameter is missing, or a present-but-blank value fails a guard clause — caught at argument-binding time or by a guard clause at the top of the tool method, before its logic runs. A decision tool or decision HTTP route also refuses an argument or body field it does not declare, naming it, instead of dropping it. Mapped from `JsonException`, `ArgumentException` and `ArgumentNullException`. `ArgumentOutOfRangeException` is deliberately **not** mapped: it is how .NET reports the server's own index arithmetic going wrong, so refusing it would mute Error-level alerting and tell the caller to retry an argument that was never at fault | `invalid-argument: The JSON value could not be converted to System.String[]. Path: $ \| LineNumber: 0 \| BytePositionInLine: 5.` |
-| `confirm-required` | `trigger_memory_sharing` called with `autoPromote=true` but `confirm` not set to `true` — an explicit enable gate for a promotion that shares data across all listed projects | `confirm-required: autoPromote shares candidates with ALL projects — pass confirm=true to enable` |
+| `confirm-required` | `trigger_maintenance` with `action=memory_sharing` used `autoPromote=true` but did not set `confirm=true` — an explicit gate for promotion across the listed projects | `confirm-required: autoPromote shares candidates with ALL projects — pass confirm=true to enable` |
 | `cancelled` | The tool's work was cancelled while the request connection was still live (a client abort racing completion, or a downstream timeout) — answered as a normal tool error instead of escaping to the SDK's warn-level "request handler failed" | `cancelled: tool 'query' request was cancelled` |
 | `bank-busy` | A transient write-lock loss: SQLITE_BUSY (5) / SQLITE_LOCKED (6) anywhere in the exception chain (WP12's write-lock convoy — another writer holds the bank's write lock past the busy timeout). Special-cased in `ToolRefusals.Filter` rather than tabled by exception type, because the same `SqliteException` also carries non-transient faults (26, `file is not a database`) that stay unmapped. The call did not happen; retry it. The search's access-rating bump is best-effort on top of this: `query` returns its results and logs one Warning instead (EventId 897) when only that bookkeeping write loses the race | `bank-busy: the bank is busy (another writer holds the lock); retry the call` |
 | `model-migration-in-progress` | Every bank operation is refused for the duration of an embedding-model migration (`model embedding set`, ADR-0076) — a bank whose rows are half old-model and half new-model vectors is not detectably broken, it just retrieves worse, so the migration locks the bank rather than serving through it | `model-migration-in-progress: ai-raccoon: a model migration is in progress; try again once it finishes (add_memory)` |
@@ -1267,7 +1198,7 @@ source of truth; a test cross-checks this table against it.
 | `decision-request-conflict` | A decision write reused a `requestId` for a different command. HTTP 409 | `decision-request-conflict: This requestId already identifies a different command. Use a new requestId.` |
 | `decision-invalid-transition` | The decision status change, amend or supersession is not allowed from the current state. HTTP 409 | `decision-invalid-transition: Cannot transition from Proposed to Deprecated.` |
 | `decision-invalid-link` | The edge would link a decision to itself or close a `depends_on` or `supersedes` cycle. HTTP 409 | `decision-invalid-link: <detail>` |
-| `decision-export-too-large` | `export_decisions` over MCP would return more than 1 MiB; nothing is returned. HTTP export is not capped | `decision-export-too-large: The export is <n> bytes, over the 1048576-byte MCP limit, so nothing was returned. Run 'racmem decisions export --project-id <id>' with the same selector to stream it in full.` |
+| `decision-export-too-large` | A decision export request exceeds a configured size limit; use the CLI export command for a complete file | `decision-export-too-large: <detail>` |
 | `decision-import-too-large` | A Semantica import file is over 10 MiB, or the request body hit the server limit. HTTP 413. Not an MCP tool refusal | `decision-import-too-large: <detail>` |
 | `decision-import-blocked` | Import apply refused because the preview reports blockers. Run the preview and fix the mapping. HTTP 409. Not an MCP tool refusal | `decision-import-blocked: <n> blockers; run the preview.` |
 
@@ -1281,7 +1212,7 @@ embeddings service's plain `InvalidOperationException`
 (`src/AiRaccoon.Infrastructure/Embedding/EmbeddingService.cs` —
 `"OpenAI-compatible embeddings require an API key: run 'racmem model embedding set openai <model>
 --api-key <key>'."`, thrown from whichever tool needed the embedding engine — `add_memory`,
-`query`, `ingest_file/directory`, `embed_deferred_entries`) does not get that text on
+`query`, `ingest`, or `trigger_maintenance`) does not get that text on
 the wire at all: the caller sees only `"An error occurred invoking '<tool>'."`, logged at `Error`,
 with no indication of what to fix. This is precisely why the `ArgumentException` family is mapped
 to `invalid-argument` above instead of being left unmapped — an unmapped exception type's message
@@ -1303,25 +1234,25 @@ the passphrase the bank is plaintext (backward compatible).
 ## Deletion and sync semantics
 
 - Deletes are permanent — there is no trash or recovery.
-- `delete_entry` targets the whole write behind one hash, wherever it lives, including a
+- `delete_memory` targets the whole write behind one hash, wherever it lives, including a
   `shared` row: a multi-chunk `add_memory` produces N rows under one content-addressed path,
   and any of their hashes deletes all of them, not just the chunk it names. The response's
   `deleted` count is the true number of rows removed (N7). An ingested/watched file keeps its
   own narrower reach — deleting one of its chunks by hash removes only that chunk (its siblings
   share the real file path with `source_file`, which excludes them from the whole-write match);
-  `delete_context` deletes every entry under a context label. Nothing forbids
+  passing a `context` deletes every entry under that context label. Nothing forbids
   targeting `shared` — use it deliberately.
 - Deleting a synced context (`shared`, `project:<id>`, custom) removes rows locally;
-  the deletion is pushed as a tombstone on the next `sync_to_cloud`, so the removal
+  the deletion is pushed as a tombstone on the next `trigger_maintenance(action=cloud_sync)`, so the removal
   propagates to the cloud copy.
 - Tombstones are label-aware: each deletion carries its context label, so a
-  label-scoped delete (`delete_context` on one label, or `delete_entry` of
+  label-scoped delete (`delete_memory` with a context, or `delete_memory` of
   a row that lived under a label) removes only that label's rows on other replicas —
   a peer's same-hash row under a different label survives and keeps syncing.
   Label-less tombstones (a whole `shared` or `project:<id>` context delete, or a
   tombstone written before labels were tracked) keep their reach over every label.
-- Workspace contexts are never synced, so `discard_workspace` and consolidation's
-  discard have no cloud counterpart.
+- Workspace contexts are never synced, so `close_workspace` with an empty `keep` array and
+  consolidation discards have no cloud counterpart.
 
 ## Known limitations
 

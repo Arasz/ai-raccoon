@@ -18,7 +18,7 @@ using SqliteMemoryStore = AiRaccoon.Infrastructure.Sqlite.Memory.SqliteMemorySto
 
 namespace AiRaccoon.Tests.Integration;
 
-/// <summary>set_memory_ttl over a real bank: the TTL an entry carries, and what a sweep then does with it.</summary>
+/// <summary>update_memory over a real bank: the TTL an entry carries, and what a sweep then does with it.</summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Slow)]
 public sealed class SetTtlToolTests : IDisposable
@@ -28,7 +28,8 @@ public sealed class SetTtlToolTests : IDisposable
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero));
     private readonly string _dataRoot = TestData.CreateTempRoot("set-ttl-tool-tests");
     private readonly SqliteMemoryStore _store;
-    private readonly SweepTools _tools;
+    private readonly UpdateMemoryTools _tools;
+    private readonly MaintenanceTools _maintenance;
 
     public SetTtlToolTests()
     {
@@ -37,10 +38,10 @@ public sealed class SetTtlToolTests : IDisposable
         _store = TestData.CreateMemoryStore(factory,
             NullLogger<SqliteMemoryStore>.Instance, new SqliteMemorySourceStore(factory), TestData.RealMarkdownChunker(), _clock, new CountingEmbeddingService(), null, null, null, null, null, null, null);
         var guard = new MemoryAccessGuard(_store);
-        _tools = new SweepTools(
-            new SweepService(_store, _clock),
-            new ForgettingPolicyService(_store, guard),
-            new ToolGate(guard, new FakePromotionQueue(), new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck));
+        var gate = new ToolGate(guard, new FakePromotionQueue(), new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck);
+        var knobs = new ForgettingPolicyService(_store, guard);
+        _tools = new UpdateMemoryTools(knobs, gate);
+        _maintenance = MaintenanceCalls.ForCleanup(new SweepService(_store, _clock), knobs, gate);
     }
 
     public void Dispose() => TestData.DeleteTempRoot(_dataRoot);
@@ -51,7 +52,7 @@ public sealed class SetTtlToolTests : IDisposable
         await FullAccessAsync();
 
         await Should.ThrowAsync<UnknownHashException>(() =>
-            _tools.SetTtl(ProjectId, "deadbeef", 7, TestContext.Current.CancellationToken));
+            _tools.UpdateMemory(ProjectId, "deadbeef", 7, TestContext.Current.CancellationToken));
     }
 
     [RetryFact]
@@ -61,20 +62,20 @@ public sealed class SetTtlToolTests : IDisposable
         var entry = await _store.WriteAsync(new MemoryWriteRequest(ProjectId, "forgettable note"),
             TestContext.Current.CancellationToken);
 
-        var ttl = await _tools.SetTtl(ProjectId, entry.Hash, 7, TestContext.Current.CancellationToken);
+        var ttl = await _tools.UpdateMemory(ProjectId, entry.Hash, 7, TestContext.Current.CancellationToken);
         ttl.Data!.TtlDays.ShouldBe(7);
         ttl.Data.CanEverExpire.ShouldBeFalse(
             "a TTL is not sufficient: rating 0.5 is not below the 0.3 default threshold, so no age expires this entry");
 
         _clock.Advance(TimeSpan.FromDays(30));
-        (await _tools.Sweep(ProjectId, dryRun: false, TestContext.Current.CancellationToken))
+        (await _maintenance.Sweep(ProjectId, dryRun: false, TestContext.Current.CancellationToken))
             .Data!.Deleted.ShouldBeEmpty("past its TTL, but the rating gate still holds it");
 
         await _store.SetSettingAsync(SweepThreshold.SettingKey, "0.9", TestContext.Current.CancellationToken);
-        (await _tools.SetTtl(ProjectId, entry.Hash, 7, TestContext.Current.CancellationToken))
+        (await _tools.UpdateMemory(ProjectId, entry.Hash, 7, TestContext.Current.CancellationToken))
             .Data!.CanEverExpire.ShouldBeTrue("both gates are now met");
 
-        var sweep = await _tools.Sweep(ProjectId, dryRun: false, TestContext.Current.CancellationToken);
+        var sweep = await _maintenance.Sweep(ProjectId, dryRun: false, TestContext.Current.CancellationToken);
 
         sweep.Data!.Deleted.ShouldBe([entry.Hash]);
     }
@@ -85,14 +86,14 @@ public sealed class SetTtlToolTests : IDisposable
         await FullAccessAsync();
         var entry = await _store.WriteAsync(new MemoryWriteRequest(ProjectId, "keep me"),
             TestContext.Current.CancellationToken);
-        await _tools.SetTtl(ProjectId, entry.Hash, 7, TestContext.Current.CancellationToken);
+        await _tools.UpdateMemory(ProjectId, entry.Hash, 7, TestContext.Current.CancellationToken);
 
-        var cleared = await _tools.SetTtl(ProjectId, entry.Hash, null, TestContext.Current.CancellationToken);
+        var cleared = await _tools.UpdateMemory(ProjectId, entry.Hash, null, TestContext.Current.CancellationToken);
 
         cleared.Data!.TtlDays.ShouldBeNull();
         cleared.Data.CanEverExpire.ShouldBeFalse("no TTL means never expires");
         await Should.ThrowAsync<ValidationException>(() =>
-            _tools.SetTtl(ProjectId, entry.Hash, 0, TestContext.Current.CancellationToken));
+            _tools.UpdateMemory(ProjectId, entry.Hash, 0, TestContext.Current.CancellationToken));
     }
 
     [RetryTheory]
@@ -104,7 +105,7 @@ public sealed class SetTtlToolTests : IDisposable
         var entry = await SeedHistoricalTtlAsync("historical file", entryType, ttlDays: 19);
 
         var refusal = await Should.ThrowAsync<NotAMemoryEntryException>(() =>
-            _tools.SetTtl(ProjectId, entry.Hash, 7, TestContext.Current.CancellationToken));
+            _tools.UpdateMemory(ProjectId, entry.Hash, 7, TestContext.Current.CancellationToken));
 
         ToolRefusals.PrefixFor(refusal).ShouldBe("not-a-memory-entry");
 
@@ -121,7 +122,7 @@ public sealed class SetTtlToolTests : IDisposable
         var entry = await SeedHistoricalTtlAsync("historical file", entryType, ttlDays: 19);
 
         var refusal = await Should.ThrowAsync<NotAMemoryEntryException>(() =>
-            _tools.SetTtl(ProjectId, entry.Hash, null, TestContext.Current.CancellationToken));
+            _tools.UpdateMemory(ProjectId, entry.Hash, null, TestContext.Current.CancellationToken));
 
         ToolRefusals.PrefixFor(refusal).ShouldBe("not-a-memory-entry");
         (await _store.GetMetadataAsync(ProjectId, entry.Hash, TestContext.Current.CancellationToken))!
@@ -141,8 +142,8 @@ public sealed class SetTtlToolTests : IDisposable
             "UPDATE entries SET total_chunks = 5 WHERE hash = @hash", new { hash = entry.Hash },
             cancellationToken: TestContext.Current.CancellationToken));
 
-        (await _tools.SetTtl(ProjectId, entry.Hash, 7, TestContext.Current.CancellationToken)).Data!.TtlDays.ShouldBe(7);
-        (await _tools.SetTtl(ProjectId, entry.Hash, null, TestContext.Current.CancellationToken)).Data!.TtlDays.ShouldBeNull();
+        (await _tools.UpdateMemory(ProjectId, entry.Hash, 7, TestContext.Current.CancellationToken)).Data!.TtlDays.ShouldBe(7);
+        (await _tools.UpdateMemory(ProjectId, entry.Hash, null, TestContext.Current.CancellationToken)).Data!.TtlDays.ShouldBeNull();
         (await _store.GetMetadataAsync(ProjectId, entry.Hash, TestContext.Current.CancellationToken))!.TtlDays.ShouldBeNull();
     }
 
@@ -153,7 +154,7 @@ public sealed class SetTtlToolTests : IDisposable
         var entry = await _store.WriteAsync(new MemoryWriteRequest("other", "private memory"),
             TestContext.Current.CancellationToken);
         await Should.ThrowAsync<UnknownHashException>(() =>
-            _tools.SetTtl(ProjectId, entry.Hash, 7, TestContext.Current.CancellationToken));
+            _tools.UpdateMemory(ProjectId, entry.Hash, 7, TestContext.Current.CancellationToken));
         (await _store.GetMetadataAsync("other", entry.Hash, TestContext.Current.CancellationToken))!.TtlDays.ShouldBeNull();
     }
 
@@ -174,7 +175,7 @@ public sealed class SetTtlToolTests : IDisposable
             new { hash = entry.Hash }, cancellationToken: TestContext.Current.CancellationToken));
 
         await Should.ThrowAsync<UnknownHashException>(() =>
-            _tools.SetTtl(ProjectId, entry.Hash, ttlDays, TestContext.Current.CancellationToken));
+            _tools.UpdateMemory(ProjectId, entry.Hash, ttlDays, TestContext.Current.CancellationToken));
 
         (await _store.GetMetadataAsync("other", entry.Hash, TestContext.Current.CancellationToken))!.TtlDays.ShouldBe(19);
     }
@@ -188,10 +189,10 @@ public sealed class SetTtlToolTests : IDisposable
         await FullAccessAsync();
         var entry = await _store.WriteAsync(new MemoryWriteRequest(ProjectId, "bounded expiry"),
             TestContext.Current.CancellationToken);
-        await _tools.SetTtl(ProjectId, entry.Hash, 9, TestContext.Current.CancellationToken);
+        await _tools.UpdateMemory(ProjectId, entry.Hash, 9, TestContext.Current.CancellationToken);
 
         await Should.ThrowAsync<ValidationException>(() =>
-            _tools.SetTtl(ProjectId, entry.Hash, ttlDays, TestContext.Current.CancellationToken));
+            _tools.UpdateMemory(ProjectId, entry.Hash, ttlDays, TestContext.Current.CancellationToken));
 
         (await _store.GetMetadataAsync(ProjectId, entry.Hash, TestContext.Current.CancellationToken))!.TtlDays.ShouldBe(9);
     }
@@ -213,7 +214,7 @@ public sealed class SetTtlToolTests : IDisposable
             new { hash = historical.Hash }, cancellationToken: TestContext.Current.CancellationToken));
         _clock.Advance(TimeSpan.FromDays(8));
 
-        var result = await _tools.Sweep(ProjectId, dryRun: false, TestContext.Current.CancellationToken);
+        var result = await _maintenance.Sweep(ProjectId, dryRun: false, TestContext.Current.CancellationToken);
 
         result.Data!.Deleted.ShouldBe([historical.Hash]);
         (await _store.GetMetadataAsync(ProjectId, historical.Hash, TestContext.Current.CancellationToken)).ShouldBeNull();

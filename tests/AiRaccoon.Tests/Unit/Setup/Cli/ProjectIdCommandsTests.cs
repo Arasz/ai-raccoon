@@ -21,21 +21,21 @@ public sealed class ProjectIdCommandsTests
 
     private readonly IProjectDirectory _directory = Substitute.For<IProjectDirectory>();
 
-    public static TheoryData<string[]> BlankArguments() => new()
-    {
+    public static TheoryData<string[]> BlankArguments() =>
+    [
         new[] { "project", "id", "register", "" },
         new[] { "project", "id", "register", "   " },
         new[] { "project", "id", "register", Guid1, "--name", "" },
         new[] { "project", "id", "get", "--name", "" },
         new[] { "project", "id", "check", "" }
-    };
+    ];
 
-    public static TheoryData<string[]> EveryVerb() => new()
-    {
+    public static TheoryData<string[]> EveryVerb() =>
+    [
         new[] { "project", "id", "register", Guid1 },
         new[] { "project", "id", "get", "--name", "acme" },
         new[] { "project", "id", "check", Guid1 }
-    };
+    ];
 
     [Theory]
     [MemberData(nameof(BlankArguments))]
@@ -107,14 +107,14 @@ public sealed class ProjectIdCommandsTests
     [Fact]
     public async Task Register_HostileNotAGuid_IsEscapedOnStderr()
     {
-        _directory.RegisterAsync("ghost\u001b", null, Arg.Any<CancellationToken>())
-            .Returns(new ProjectRegistration("ghost\u001b", ProjectRegistrationOutcome.NotAGuid));
+        _directory.RegisterAsync("ghost\e", null, Arg.Any<CancellationToken>())
+            .Returns(new ProjectRegistration("ghost\e", ProjectRegistrationOutcome.NotAGuid));
 
-        var (exit, _, stderr) = await Run(["project", "id", "register", "ghost\u001b"]);
+        var (exit, _, stderr) = await Run(["project", "id", "register", "ghost\e"]);
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         stderr.ShouldContain("\\u001B");
-        stderr.ShouldNotContain("\u001b");
+        stderr.ShouldNotContain("\e");
     }
 
     [Fact]
@@ -130,12 +130,12 @@ public sealed class ProjectIdCommandsTests
         stderr.ShouldContain("is retired");
     }
 
-    public static TheoryData<string> InvalidNames() => new()
-    {
+    public static TheoryData<string> InvalidNames() =>
+    [
         new string('a', 201),
-        "acme\u001b",
+        "acme\e",
         "ac\rme"
-    };
+    ];
 
     /// <summary>The name rule is enforced before the directory is reached, so a bad argument never becomes a server call.</summary>
     [Theory]
@@ -193,7 +193,7 @@ public sealed class ProjectIdCommandsTests
     [Fact]
     public async Task Get_HostileNameAndIds_AreEscaped()
     {
-        _directory.FindByNameAsync("ac\rme", Arg.Any<CancellationToken>()).Returns(["bad\u001bID", "good"]);
+        _directory.FindByNameAsync("ac\rme", Arg.Any<CancellationToken>()).Returns(["bad\eID", "good"]);
 
         var (exit, stdout, stderr) = await Run(["project", "id", "get", "--name", "ac\rme"]);
 
@@ -202,20 +202,20 @@ public sealed class ProjectIdCommandsTests
         stderr.ShouldContain("\\u000D");
         stderr.ShouldContain("\\u001B");
         stderr.ShouldNotContain("\r");
-        stderr.ShouldNotContain("\u001b");
+        stderr.ShouldNotContain("\e");
     }
 
     [Fact]
     public async Task Get_HostileMissingName_IsEscaped()
     {
-        _directory.FindByNameAsync("ac\u001bme", Arg.Any<CancellationToken>()).Returns([]);
+        _directory.FindByNameAsync("ac\eme", Arg.Any<CancellationToken>()).Returns([]);
 
-        var (exit, stdout, stderr) = await Run(["project", "id", "get", "--name", "ac\u001bme"]);
+        var (exit, stdout, stderr) = await Run(["project", "id", "get", "--name", "ac\eme"]);
 
         exit.ShouldBe(ErrorCode.Usage.ProjectUnknown);
         stdout.ShouldBeEmpty();
         stderr.ShouldContain("\\u001B");
-        stderr.ShouldNotContain("\u001b");
+        stderr.ShouldNotContain("\e");
     }
 
     [Fact]
@@ -262,14 +262,14 @@ public sealed class ProjectIdCommandsTests
     [Fact]
     public async Task Check_HostileUnknownId_IsEscapedOnStdout()
     {
-        _directory.CheckAsync("bad\u001b", Arg.Any<CancellationToken>())
-            .Returns(new ProjectIdCheck("bad\u001b", ProjectIdStatus.Unknown));
+        _directory.CheckAsync("bad\e", Arg.Any<CancellationToken>())
+            .Returns(new ProjectIdCheck("bad\e", ProjectIdStatus.Unknown));
 
-        var (exit, stdout, _) = await Run(["project", "id", "check", "bad\u001b"]);
+        var (exit, stdout, _) = await Run(["project", "id", "check", "bad\e"]);
 
         exit.ShouldBe(ErrorCode.Usage.ProjectUnknown);
         stdout.ShouldContain("\\u001B");
-        stdout.ShouldNotContain("\u001b");
+        stdout.ShouldNotContain("\e");
     }
 
     [Fact]
@@ -326,8 +326,7 @@ public sealed class ProjectIdCommandsTests
 
         public override Task<string?> ReadLineAsync() => throw new InvalidOperationException("a project id verb read stdin");
 
-        public override ValueTask<string?> ReadLineAsync(CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("a project id verb read stdin");
+        public override ValueTask<string?> ReadLineAsync(CancellationToken cancellationToken) => throw new InvalidOperationException("a project id verb read stdin");
 
         public override string ReadToEnd() => throw new InvalidOperationException("a project id verb read stdin");
 

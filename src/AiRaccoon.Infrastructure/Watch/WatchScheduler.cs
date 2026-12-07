@@ -11,7 +11,7 @@ public sealed class WatchScheduler : IWatchScheduler
     private const int MaxConcurrency = 16;
     private readonly Lock _gate = new();
 
-    private readonly Dictionary<string, ProjectGate> _projectGates = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ProjectGate> _projectGates = [with(StringComparer.Ordinal)];
 
     public async Task RunBatchAsync(
         IReadOnlyList<WatchJob> jobs,
@@ -72,7 +72,7 @@ public sealed class WatchScheduler : IWatchScheduler
         return result;
     }
 
-    private static string WatchKey(WatchJob job) => $"{job.Event.ProjectId}\u0000{job.WatchPath}";
+    private static string WatchKey(WatchJob job) => $"{job.Event.ProjectId}\0{job.WatchPath}";
 
     private static async Task RunGuardedAsync(WatchJob job, SemaphoreSlim gate,
         Func<WatchJob, CancellationToken, Task> runJob, CancellationToken cancellationToken)

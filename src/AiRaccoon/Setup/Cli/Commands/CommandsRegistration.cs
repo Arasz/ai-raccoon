@@ -7,6 +7,7 @@ using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Sqlite.Encryption;
 using AiRaccoon.Infrastructure.Sqlite.Encryption.Providers;
 using AiRaccoon.Settings;
+using AiRaccoon.Sharing;
 
 namespace AiRaccoon.Setup.Cli.Commands;
 
@@ -24,7 +25,9 @@ public static class CommandsRegistration
             // The `encryption` graph never binds the server store (CliWriteOptOuts); BindCliToServer overrides this everywhere else.
             serviceCollection.AddSingleton<IWatchControl, DirectGraphWatchControl>();
             serviceCollection.AddSingleton<IDecisionClient, DirectGraphDecisionClient>();
+            serviceCollection.AddSingleton<IPromotionCandidates, DirectGraphPromotionCandidates>();
             serviceCollection.AddSingleton<DecisionCommands>();
+            serviceCollection.AddSingleton<ShareCommands>();
             serviceCollection.AddSingleton<EncryptionCommands>();
             serviceCollection.AddSingleton<ExtractCommands>();
             serviceCollection.AddSingleton<MaintenanceCommands>();

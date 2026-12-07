@@ -14,8 +14,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 using SqliteMemoryStore = AiRaccoon.Infrastructure.Sqlite.Memory.SqliteMemoryStore;
 
 namespace AiRaccoon.Tests.Integration;
@@ -27,7 +27,7 @@ namespace AiRaccoon.Tests.Integration;
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Retrieval)]
 [Trait(TestCategories.Speed, TestCategories.Slow)]
-public sealed class PlatformNumericsProbe : IDisposable
+public sealed class PlatformNumericsProbe(ITestOutputHelper output) : IDisposable
 {
     private const string RunEnvVar = "AIRACCOON_PLATFORM_PROBE";
     private const string ProjectId = "ai-raccoon";
@@ -41,11 +41,8 @@ public sealed class PlatformNumericsProbe : IDisposable
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
-    private readonly ITestOutputHelper _output;
     private string? _dataRoot;
     private Dictionary<string, HashSet<string>> _fileHashes = [];
-
-    public PlatformNumericsProbe(ITestOutputHelper output) => _output = output;
 
     public void Dispose()
     {
@@ -76,22 +73,22 @@ public sealed class PlatformNumericsProbe : IDisposable
         }
 
         Setup();
-        _output.WriteLine("=== HOST ===");
-        _output.WriteLine($"OS={RuntimeInformation.OSDescription}");
-        _output.WriteLine($"Arch={RuntimeInformation.ProcessArchitecture} ProcessorCount={Environment.ProcessorCount}");
-        _output.WriteLine(
+        output.WriteLine("=== HOST ===");
+        output.WriteLine($"OS={RuntimeInformation.OSDescription}");
+        output.WriteLine($"Arch={RuntimeInformation.ProcessArchitecture} ProcessorCount={Environment.ProcessorCount}");
+        output.WriteLine(
             $"Avx2={Avx2.IsSupported} Avx512F={Avx512F.IsSupported} Avx512BW={Avx512BW.IsSupported} AvxVnni={AvxVnni.IsSupported} Sse41={Sse41.IsSupported} AdvSimd={AdvSimd.IsSupported} Dp={Dp.IsSupported}");
-        _output.WriteLine($"VectorFloatCount={Vector<float>.Count}");
+        output.WriteLine($"VectorFloatCount={Vector<float>.Count}");
         if (File.Exists("/proc/cpuinfo"))
         {
             var model = File.ReadLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("model name", StringComparison.Ordinal));
             var flags = File.ReadLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("flags", StringComparison.Ordinal)) ?? "";
-            _output.WriteLine($"cpuinfo {model}");
-            _output.WriteLine($"vnni-ish flags: {string.Join(" ", flags.Split(' ')
+            output.WriteLine($"cpuinfo {model}");
+            output.WriteLine($"vnni-ish flags: {string.Join(" ", flags.Split(' ')
                 .Where(f => f.Contains("vnni", StringComparison.Ordinal) || f.Contains("avx", StringComparison.Ordinal)))}");
         }
 
-        _output.WriteLine("=== EMBEDDING FINGERPRINT ===");
+        output.WriteLine("=== EMBEDDING FINGERPRINT ===");
         var modelPath = TestData.MiniLmModelPath();
         var tokenizer = OnnxEmbeddingGenerator.CreateTokenizer(BundledModel.ResolveVocabPath());
         foreach (var query in LoadQueries().Where(q => GateQueryIds.Contains(q.Id)))
@@ -100,11 +97,11 @@ public sealed class PlatformNumericsProbe : IDisposable
             var vector = Embed(modelPath, ids);
             var bytes = new byte[vector.Length * 4];
             Buffer.BlockCopy(vector, 0, bytes, 0, bytes.Length);
-            _output.WriteLine(
+            output.WriteLine(
                 $"{query.Id}: sha256={Convert.ToHexString(SHA256.HashData(bytes))[..16]} v[0..3]=[{string.Join(",", vector.Take(3).Select(v => v.ToString("R")))}]");
         }
 
-        _output.WriteLine("=== RETRIEVAL ===");
+        output.WriteLine("=== RETRIEVAL ===");
         var options = new InfrastructureOptions { DataRoot = _dataRoot!, Rid = "osx-arm64", Scope = InstallScope.User };
         var factory = new SqliteConnectionFactory(options, NullKeyProvider.Resolver(options));
         var store = TestData.CreateMemoryStore(factory, NullLogger<SqliteMemoryStore>.Instance,
@@ -125,10 +122,10 @@ public sealed class PlatformNumericsProbe : IDisposable
             scores.Add(ndcg);
             var hits = string.Join(",", hashes.Select((h, i) => relevant.Contains(h) ? (i + 1).ToString() : null)
                 .Where(x => x is not null));
-            _output.WriteLine($"{query.Id}: ndcg@5={ndcg:F4} relevantRanks=[{hits}] top3Scores=[{string.Join(",", results.Take(3).Select(r => r.Ranking.ToString("F6")))}]");
+            output.WriteLine($"{query.Id}: ndcg@5={ndcg:F4} relevantRanks=[{hits}] top3Scores=[{string.Join(",", results.Take(3).Select(r => r.Ranking.ToString("F6")))}]");
         }
 
-        _output.WriteLine($"=== AdrNdcg5 = {scores.Average():R} ===");
+        output.WriteLine($"=== AdrNdcg5 = {scores.Average():R} ===");
     }
 
     private static float[] Embed(string modelPath, int[] ids)

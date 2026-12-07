@@ -4,12 +4,12 @@ using AiRaccoon.Observability;
 using AiRaccoon.Setup;
 using AiRaccoon.Setup.Extensions;
 using AiRaccoon.Tests.TestHelpers;
+using AiRaccoon.Tests.Unit.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shouldly;
-using AiRaccoon.Tests.Unit.Observability;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Observability;
 
@@ -54,7 +54,7 @@ public sealed class OtlpFlushOnExitTests : IDisposable
         // The exact production shape (Program.cs:53): IHost.RunAsync starts the host, waits for
         // the token, and returns — whatever it does or doesn't dispose on the way out.
         lease.ReleaseForBind();
-        var runTask = host.RunAsync(config, shutdown.Token);
+        var runTask = HostExtensions.RunAsync(host, shutdown.Token);
 
         var metrics = await AttachedToolCallMetricsAsync(host);
         using (var activity = new ToolExecutionActivity(metrics, "probe_tool", "probe-project"))

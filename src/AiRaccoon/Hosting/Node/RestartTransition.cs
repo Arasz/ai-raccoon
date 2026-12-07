@@ -35,7 +35,7 @@ internal static class RestartTransition
     public static bool IsNewer(string? running, string own) =>
         TryParse(running, out var runningCore, out var runningPre)
         && TryParse(own, out var ownCore, out var ownPre)
-        && (runningCore.CompareTo(ownCore) is var order && (order > 0 || order == 0 && !runningPre && ownPre));
+        && runningCore.CompareTo(ownCore) is var order && (order > 0 || order == 0 && !runningPre && ownPre);
 
     private static bool TryParse(string? text, out Version core, out bool prerelease)
     {

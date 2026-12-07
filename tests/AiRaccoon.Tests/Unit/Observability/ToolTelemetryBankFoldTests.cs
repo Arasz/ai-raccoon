@@ -65,10 +65,11 @@ public sealed class ToolTelemetryBankFoldTests : IDisposable
         const string xGuid = "{0x0199a1b2,0x0000,0x7000,{0x80,0x00,0x00,0x00,0x00,0x00,0x00,0xc1}}";
         var arguments = new Dictionary<string, JsonElement>
         {
-            ["projectIds"] = JsonSerializer.SerializeToElement(new object?[] { xGuid, Loser, "unmapped,raw,id", 42 })
+            ["action"] = JsonSerializer.SerializeToElement("memory_sharing"),
+["projectIds"] = JsonSerializer.SerializeToElement(new object?[] { xGuid, Loser, "unmapped,raw,id", 42 })
         };
 
-        await ToolTelemetry.RecordAsync(new ToolCallMetrics(SharedTraceContext.Current), "trigger_memory_sharing",
+        await ToolTelemetry.RecordAsync(new ToolCallMetrics(SharedTraceContext.Current), "trigger_maintenance",
             arguments, _ => ValueTask.FromResult(new CallToolResult()), CancellationToken.None, recorder);
 
         recorder.Recorded.ShouldHaveSingleItem().ProjectId.ShouldBe($"0199a1b2-0000-7000-8000-0000000000c1,{Winner},unmapped,raw,id");

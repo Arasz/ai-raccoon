@@ -66,8 +66,6 @@ public sealed record WatchFileStamp(long UpdatedAt, long? Size, bool Skipped = f
 public sealed class WatchStore(ISqliteConnectionFactory factory, ISharedProjectScope scope)
     : IWatchStore, IWatchRegisteredStore
 {
-    private readonly ISharedProjectScope _scope = scope;
-
     public async Task AddWatchAsync(string projectId, string path, long createdAt, long lastChangeTs,
         CancellationToken cancellationToken = default)
     {
@@ -103,7 +101,7 @@ public sealed class WatchStore(ISqliteConnectionFactory factory, ISharedProjectS
 
         return await connection.InWriteTransactionAsync(async () =>
         {
-            await connection.RequireSharedAvailableAsync(projectId, _scope, cancellationToken);
+            await connection.RequireSharedAvailableAsync(projectId, scope, cancellationToken);
 
             // S4 TOCTOU close: read the project's CURRENT watches and resolve the candidate against
             // them from INSIDE the same write-locked transaction that then commits the outcome — a
@@ -142,7 +140,7 @@ public sealed class WatchStore(ISqliteConnectionFactory factory, ISharedProjectS
                         }, cancellationToken: cancellationToken));
             }
 
-            if (_scope.IsReserved(projectId) && decision.Outcome == WatchOverlapOutcome.Accepted)
+            if (scope.IsReserved(projectId) && decision.Outcome == WatchOverlapOutcome.Accepted)
             {
                 await connection.MarkSharedActiveAsync(cancellationToken);
             }

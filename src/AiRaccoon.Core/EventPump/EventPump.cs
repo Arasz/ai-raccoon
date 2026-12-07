@@ -10,28 +10,21 @@ namespace AiRaccoon.Core.EventPump;
 ///     rebuilding the channel — full drops and counts (mirrors <c>MeasurementBuffer</c>'s
 ///     contract), never blocks, never grows.
 /// </summary>
-public sealed class EventPump<T> : IEventPump<T>
+public sealed class EventPump<T>(PumpTopic topic) : IEventPump<T>
 {
-    private readonly Channel<T> _channel;
-    private readonly bool _coalesce;
+    private readonly Channel<T> _channel = Channel.CreateBounded<T>(new BoundedChannelOptions(topic.Ceiling)
+    {
+        FullMode = BoundedChannelFullMode.Wait
+    });
+
+    private readonly bool _coalesce = topic.Coalesce;
     private readonly Lock _coalesceGate = new();
-    private readonly HashSet<T> _inFlight;
-    private int _capacity;
+    private readonly HashSet<T> _inFlight = topic.Coalesce ? [] : [];
+    private int _capacity = topic.Capacity;
     private long _coalesced;
     private long _dropped;
     private long _enqueuedTotal;
     private long _queued;
-
-    public EventPump(PumpTopic topic)
-    {
-        _channel = Channel.CreateBounded<T>(new BoundedChannelOptions(topic.Ceiling)
-        {
-            FullMode = BoundedChannelFullMode.Wait
-        });
-        _capacity = topic.Capacity;
-        _coalesce = topic.Coalesce;
-        _inFlight = topic.Coalesce ? new HashSet<T>() : [];
-    }
 
     public long EnqueuedCount => Interlocked.Read(ref _enqueuedTotal);
 

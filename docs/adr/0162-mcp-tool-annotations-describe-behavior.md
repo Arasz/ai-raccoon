@@ -38,3 +38,14 @@ Cross-project sharing uses `destructiveHint=true` because disclosure cannot be u
 ## Evidence
 
 The behavior policy follows the [MCP tool annotations specification](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#tool-annotations) and the current handlers in `src/AiRaccoon/Tools/` and `src/AiRaccoon.Infrastructure/`. The focused check is `McpServerToolSurfaceE2ETests.ToolsList_DeclaresBehaviorHintsForEveryTool`.
+
+## Amendment (2026-12-07) — usage data does not count against readOnlyHint
+
+[ADR-0163](0163-a-smaller-tool-surface-with-declared-schemas.md) reduces the surface to 29 tools. This amendment changes the `readOnlyHint` rule. The other three rules do not change.
+
+- `readOnlyHint` is false when a call can change memory content, memory scope, a TTL, or integration state (watches, cloud storage, registered projects). Usage and observability data do not count: access counts, the access time, the rating bump on returned rows, search-quality records and metrics.
+- `query` therefore declares `readOnlyHint=true`. Its behavior does not change.
+- `get_entry` stays `readOnlyHint=true`. Its optional `correlationId` records the use in the search-quality record only. It does not change the rating, the access count or the TTL, and a failed record does not fail the read.
+- `record_usage` writes only the search-quality record, but recording is the purpose of the call, so it stays `readOnlyHint=false`.
+- Known effect: the rating bump that `query` applies is the cleanup sweep's input, so search traffic can keep an expired or low-rated entry from cleanup. SECURITY.md keeps this disclosure.
+- `openWorldHint` and `idempotentHint` are unchanged. `query` keeps `openWorldHint=true` (a configured remote embedding endpoint) and now declares `idempotentHint=true`, because a repeat changes no content.

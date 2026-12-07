@@ -8,8 +8,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 using SqliteMemoryStore = AiRaccoon.Infrastructure.Sqlite.Memory.SqliteMemoryStore;
 
 namespace AiRaccoon.Tests.Integration.Extraction;
@@ -250,9 +250,9 @@ public sealed class PromotionQueueServicePromoteAccountingTests : IDisposable
     /// </summary>
     private sealed class RaceLosingShareStore : FakeMemoryStore
     {
-        private readonly HashSet<string> _createdByHash = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _createdByHash = [with(StringComparer.Ordinal)];
         public List<string> CreatedShares { get; } = [];
-        public Dictionary<string, string> HashPaths { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> HashPaths { get; } = [with(StringComparer.Ordinal)];
 
         public int SharedRows => _createdByHash.Count;
 

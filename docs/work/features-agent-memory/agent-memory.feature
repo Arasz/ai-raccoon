@@ -104,18 +104,18 @@ Feature: Agent memory management (ai-raccoon MCP server)
     Rule: Degradation removes only low-rated, aged memories
         Scenario: A dry run lists candidates without deleting
             Given an entry rated below threshold and older than the TTL exists
-            When I call trigger_memory_cleanup with dry_run=true
+            When I call trigger_maintenance memory_cleanup with dry_run=true
             Then the entry is listed as a candidate
             And get_store_statistics still reports the entry
         Scenario: A real sweep deletes exactly the candidates
             Given an entry rated below threshold and older than the TTL exists
             And an entry rated above threshold exists
-            When I call trigger_memory_cleanup with dry_run=false
+            When I call trigger_maintenance memory_cleanup with dry_run=false
             Then the low-rated aged entry is deleted
             And the highly-rated entry survives
         Scenario: Shared entries are protected from the sweep
             Given a shared entry rated below threshold and older than the TTL exists
-            When I call trigger_memory_cleanup with dry_run=false
+            When I call trigger_maintenance memory_cleanup with dry_run=false
             Then the shared entry is not deleted
 
     @FR-MEM-1.16 @FR-MEM-1.22 @AC-8
@@ -126,7 +126,7 @@ Feature: Agent memory management (ai-raccoon MCP server)
         Scenario: A local-only install syncs its bank to the cloud database
             Given the tool is installed in project scope with no user-scope instance
             And a shared entry exists in the local bank
-            When I call sync_to_cloud for project "acme-web"
+            When I call trigger_maintenance cloud_sync for project "acme-web"
             Then the local bank is synced to the configured cloud database
             And the shared entry is included in the synced payload
             And any user-scope instance correlates with it only through that cloud database

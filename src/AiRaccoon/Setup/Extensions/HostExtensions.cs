@@ -1,5 +1,3 @@
-using AiRaccoon.Hosting.Common;
-
 namespace AiRaccoon.Setup.Extensions;
 
 public static partial class HostExtensions
@@ -11,19 +9,17 @@ public static partial class HostExtensions
         ///     start; 0 = random), then wait for shutdown. The http transport's only
         ///     discoverability channel for a random port.
         /// </summary>
-        public async Task<int> RunAsync(ServerConfig config, CancellationToken cancellationToken = default)
+        public async Task<int> RunAsync(CancellationToken cancellationToken = default)
         {
             await host.StartAsync(cancellationToken);
             if (host is WebApplication web)
             {
-                var urls = string.Join(", ", web.Urls.Select(url => $"{url.TrimEnd('/')}/mcp"));
+                var urls = string.Join(", ", web.Urls.Select(static url => $"{url.TrimEnd('/')}/mcp"));
                 Log.HttpTransportListening(web.Logger, urls);
             }
 
             await host.WaitForShutdownAsync(cancellationToken);
 
-            // Disposal is the OTel SDK's only flush trigger (docs/reviews/2026-08-09-otlp-export-review.md
-            // A3) — TelemetryHostedService.StopAsync is a no-op. Same idiom as ServeRunner.cs:90-93.
             if (host is IAsyncDisposable asyncDisposable)
             {
                 await asyncDisposable.DisposeAsync();

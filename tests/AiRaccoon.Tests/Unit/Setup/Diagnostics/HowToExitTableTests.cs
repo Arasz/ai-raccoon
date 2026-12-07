@@ -35,7 +35,7 @@ public sealed partial class HowToExitTableTests
         ErrorCode.Server.Unproven, ErrorCode.Server.NoToken, ErrorCode.Server.RequestTokenRefused, ErrorCode.Server.EndpointMissing, ErrorCode.Server.MigrationRefused,
         ErrorCode.Reach.Unavailable, ErrorCode.Reach.StoppedAnswering,
         ErrorCode.Reach.StartFailed, ErrorCode.Reach.AutoStartUnsupported,
-        ErrorCode.Internal.ServerError, ErrorCode.Internal.UnusableResponse, ErrorCode.Ok.SIGC
+        ErrorCode.Internal.ServerError, ErrorCode.Internal.UnusableResponse, ErrorCode.Ok.Sigc
     ];
 
     [Theory]

@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Infrastructure.Options;
 using CommunityToolkit.Diagnostics;
+using JetBrains.Annotations;
 
 namespace AiRaccoon.Hosting.Proxy;
 
@@ -154,11 +155,8 @@ public sealed class IdentityProver : IIdentityProver
         bound.CancelAfter(_budget);
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post,
-                new Uri(endpoint, IdentityProof.EndpointPath))
-            {
-                Content = ChallengeContent(nonce, _rootFp, keyId)
-            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint, IdentityProof.EndpointPath));
+            request.Content = ChallengeContent(nonce, _rootFp, keyId);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
                 bound.Token);
 
@@ -258,6 +256,7 @@ public sealed class IdentityProver : IIdentityProver
         return buffer.ToArray();
     }
 
+    [UsedImplicitly]
     private sealed record ChallengeBody(
         [property: JsonPropertyName("v")] int V,
         [property: JsonPropertyName("nonce")] string Nonce,

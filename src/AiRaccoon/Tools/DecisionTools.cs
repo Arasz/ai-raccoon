@@ -1,4 +1,3 @@
-using AiRaccoon.Core.Setup;
 using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
@@ -30,19 +29,17 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     /// <summary>The decision tool names, read from this class's tool attributes.</summary>
     internal static IReadOnlySet<string> Names { get; } = typeof(DecisionTools).GetMethods()
-        .Select(method => method.GetCustomAttributes(typeof(McpServerToolAttribute), false).OfType<McpServerToolAttribute>().SingleOrDefault()?.Name)
+        .Select(static method => method.GetCustomAttributes(typeof(McpServerToolAttribute), false).OfType<McpServerToolAttribute>().SingleOrDefault()?.Name)
         .OfType<string>()
         .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Each decision tool's argument names, read from its method's parameters.</summary>
-    internal static IReadOnlyDictionary<string, IReadOnlySet<string>> Arguments { get; } = typeof(DecisionTools).GetMethods()
-        .Select(method => (Method: method, method.GetCustomAttribute<McpServerToolAttribute>(false)?.Name))
-        .Where(tool => tool.Name is not null)
-        .ToDictionary(
-            tool => tool.Name!,
-            tool => (IReadOnlySet<string>)tool.Method.GetParameters()
-                .Where(parameter => parameter.ParameterType != typeof(CancellationToken))
-                .Select(parameter => parameter.Name!)
+    private static IReadOnlyDictionary<string, IReadOnlySet<string>> Arguments { get; } = typeof(DecisionTools).GetMethods()
+        .Select(static method => (Method: method, method.GetCustomAttribute<McpServerToolAttribute>(false)?.Name))
+        .Where(static tool => tool.Name is not null)
+        .ToDictionary(static tool => tool.Name!, static IReadOnlySet<string> (tool) => tool.Method.GetParameters()
+                .Where(static parameter => parameter.ParameterType != typeof(CancellationToken))
+                .Select(static parameter => parameter.Name!)
                 .ToHashSet(StringComparer.Ordinal),
             StringComparer.Ordinal);
 
@@ -263,19 +260,40 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.GetDecision, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Returns one decision at its current or a requested version, optionally with its version history.")]
-    public async Task<ApiEnvelope<DecisionResult<DecisionDetails>>> Get(
+    [Description(
+        "Returns one decision at its current or a requested version, optionally with its version history and, with includeGraph, the edges around it " +
+        "(nodes, typed edges and what was truncated), read in the same snapshot. An unknown decision is refused with decision-not-found.")]
+    public async Task<ApiEnvelope<DecisionResult<DecisionReading>>> Get(
         [Description(ProjectIdText)] string projectId,
         [Description("The decision to read.")] string decisionId,
         [Description("A specific version; the current one when omitted.")]
         int? version = null,
         [Description("Include every version.")]
         bool includeHistory = false,
+        [Description("Also walk the edges around the decision and return them under graph.")]
+        bool includeGraph = false,
+        [Description("With includeGraph: upstream, downstream or both.")]
+        DecisionDirection direction = DecisionDirection.Upstream,
+        [Description("With includeGraph: how many hops, 0-10.")]
+        int depth = 2,
+        [Description("With includeGraph: most nodes returned, 1-500.")]
+        int maxNodes = 100,
+        [Description("With includeGraph: also follow supports and contradicts edges.")]
+        bool includeContext = false,
         CancellationToken cancellationToken = default)
     {
         var canonical = await gate.RequireAsync(DecisionRequests.Explicit(projectId), AccessRequirement.Read, ToolNames.GetDecision, cancellationToken);
-        var result = await service.GetAsync(canonical, decisionId, version, includeHistory, cancellationToken);
-        return await gate.WrapAsync(canonical, result, cancellationToken);
+        if (!includeGraph)
+        {
+            var details = await service.GetAsync(canonical, decisionId, version, includeHistory, cancellationToken);
+            return await gate.WrapAsync(canonical,
+                new DecisionResult<DecisionReading>(details.ProjectId, details.ProjectRevision, DecisionReading.From(details.Value)), cancellationToken);
+        }
+
+        var read = await service.GetWithGraphAsync(canonical, decisionId, version, includeHistory,
+            new DecisionGraphRequest(decisionId, direction, depth, maxNodes, includeContext), cancellationToken);
+        var reading = DecisionReading.From(read.Value.Details) with { Graph = read.Value.Graph };
+        return await gate.WrapAsync(canonical, new DecisionResult<DecisionReading>(read.ProjectId, read.ProjectRevision, reading), cancellationToken);
     }
 
     [McpServerTool(Name = ToolNames.QueryDecisions, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
@@ -315,63 +333,6 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
     {
         var canonical = await gate.RequireAsync(DecisionRequests.Explicit(projectId), AccessRequirement.Read, ToolNames.FindDecisionPrecedents, cancellationToken);
         var result = await new PrecedentsRequest(scenario, category, limit, includeInactive).SendAsync(service, canonical, cancellationToken);
-        return await gate.WrapAsync(canonical, result, cancellationToken);
-    }
-
-    [McpServerTool(Name = ToolNames.GetDecisionGraph, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [McpToolScope(ToolScope.Project)]
-    [Description("Walks the edges around one decision and returns nodes, typed edges and what was truncated.")]
-    public async Task<ApiEnvelope<DecisionResult<DecisionGraph>>> Graph(
-        [Description(ProjectIdText)] string projectId,
-        [Description("The decision to start from.")]
-        string decisionId,
-        [Description("upstream, downstream or both.")]
-        DecisionDirection direction = DecisionDirection.Upstream,
-        [Description("How many hops, 0-10.")] int depth = 2,
-        [Description("Most nodes returned, 1-500.")]
-        int maxNodes = 100,
-        [Description("Also follow supports and contradicts edges.")]
-        bool includeContext = false,
-        CancellationToken cancellationToken = default)
-    {
-        var canonical = await gate.RequireAsync(DecisionRequests.Explicit(projectId), AccessRequirement.Read, ToolNames.GetDecisionGraph, cancellationToken);
-        var result = await service.GraphAsync(canonical, new DecisionGraphRequest(decisionId, direction, depth, maxNodes, includeContext), cancellationToken);
-        return await gate.WrapAsync(canonical, result, cancellationToken);
-    }
-
-    [McpServerTool(Name = ToolNames.ExportDecisions, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [McpToolScope(ToolScope.Project)]
-    [CommandDescription("Returns the complete selected snapshot as JSON. An export over 1 MiB is refused with decision-export-too-large; use the '{command} decisions export' command for it.")]
-    public async Task<ApiEnvelope<DecisionResult<DecisionExport>>> Export(
-        [Description(ProjectIdText)] string projectId,
-        [Description("Tasks to export: one of last (newest N tasks), all, or taskIds. The newest task when omitted.")]
-        DecisionTaskSelector? selector = null,
-        CancellationToken cancellationToken = default)
-    {
-        var canonical = await gate.RequireAsync(DecisionRequests.Explicit(projectId), AccessRequirement.Read, ToolNames.ExportDecisions, cancellationToken);
-        var result = await new SelectionRequest(selector).SendAsync(service, canonical, cancellationToken);
-        var envelope = await gate.WrapAsync(canonical, result, cancellationToken);
-        DecisionRefusals.EnsureWithinMcpLimit(envelope, canonical, SerializerOptions);
-        return envelope;
-    }
-
-    [McpServerTool(Name = ToolNames.PreviewDecisions, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [McpToolScope(ToolScope.Project)]
-    [Description("Returns a compact text summary of the selected decisions and their direct links, with explicit omission counts.")]
-    public async Task<ApiEnvelope<DecisionResult<DecisionPreview>>> Preview(
-        [Description(ProjectIdText)] string projectId,
-        [Description("Tasks to preview: one of last (newest N tasks), all, or taskIds. The newest task when omitted.")]
-        DecisionTaskSelector? selector = null,
-        [Description("Most decisions shown, 1-100.")]
-        int maxDecisions = 20,
-        [Description("Most edges shown, 0-200.")]
-        int maxEdges = 30,
-        [Description("Text budget in characters, 1000-50000.")]
-        int maxChars = 12000,
-        CancellationToken cancellationToken = default)
-    {
-        var canonical = await gate.RequireAsync(DecisionRequests.Explicit(projectId), AccessRequirement.Read, ToolNames.PreviewDecisions, cancellationToken);
-        var result = await service.PreviewAsync(canonical, new DecisionPreviewOptions(selector, maxDecisions, maxEdges, maxChars), cancellationToken);
         return await gate.WrapAsync(canonical, result, cancellationToken);
     }
 }

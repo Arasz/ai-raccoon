@@ -1,17 +1,17 @@
-using AiRaccoon.Core.Memory.QueryGuard;
 using AiRaccoon.Access;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.Isolation;
 using AiRaccoon.Core.Memory;
+using AiRaccoon.Core.Memory.QueryGuard;
 using AiRaccoon.Infrastructure.Degradation;
 using AiRaccoon.Infrastructure.Sync;
 using AiRaccoon.Infrastructure.Workspace;
+using AiRaccoon.Sharing;
 using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tools;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
-using ModelContextProtocol;
 using Shouldly;
 using Xunit;
 
@@ -26,11 +26,11 @@ namespace AiRaccoon.Tests.Unit.Mcp;
 public sealed class MemoryToolsAccessModeTests
 {
     private static readonly DateTimeOffset FixedNow = new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
-    private readonly PromotionTools _promotion;
-    private readonly ShareTools _share;
+    private readonly PromotionCandidates _promotion;
+    private readonly MaintenanceTools _share;
 
     private readonly FakeStore _store = new();
-    private readonly SweepTools _sweep;
+    private readonly MaintenanceTools _sweep;
     private readonly MemoryTools _tools;
     private readonly WorkspaceTools _workspace;
 
@@ -41,13 +41,14 @@ public sealed class MemoryToolsAccessModeTests
         var sweeper = new SweepService(_store, new FakeTimeProvider(FixedNow));
         var queue = new FakePromotionQueue();
         var gate = new ToolGate(access, queue, new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck);
-        _tools = new MemoryTools(_store, gate, new SearchDispatcher(_store, new NoOpCodeSearchService(), new NoOpSearchQualityService(), TestData.SharedScope), new QueryGuardService(_store), new MemoryWriteService(_store, new FakePromotionQueue(), TestData.SharedScope), new NoOpMeasurementRecorder(), _store, NullLogger<MemoryTools>.Instance, new CountingEmbeddingService());
-        _share = new ShareTools(_store, gate, new ShareExtractService(_store,
+        _tools = new MemoryTools(_store, gate, new SearchDispatcher(_store, new NoOpCodeSearchService(), new NoOpSearchQualityService(), TestData.SharedScope), new QueryGuardService(_store),
+            new MemoryWriteService(_store, new FakePromotionQueue(), TestData.SharedScope), new NoOpMeasurementRecorder(), _store, NullLogger<MemoryTools>.Instance, new CountingEmbeddingService());
+        _share = MaintenanceCalls.ForSharing(new ShareExtractService(_store,
             new SharedExtractionRunner(_store, new SharedExtractionService(), queue,
-                new FakeTimeProvider(FixedNow)), queue));
+                new FakeTimeProvider(FixedNow)), queue), gate);
         _workspace = new WorkspaceTools(workspaces, gate);
-        _sweep = new SweepTools(sweeper, new ForgettingPolicyService(_store, access), gate);
-        _promotion = new PromotionTools(queue, gate);
+        _sweep = MaintenanceCalls.ForCleanup(sweeper, new ForgettingPolicyService(_store, access), gate);
+        _promotion = new PromotionCandidates(queue, gate);
     }
 
     private void SetMode(string? global = null, string? perProject = null)
@@ -73,8 +74,8 @@ public sealed class MemoryToolsAccessModeTests
         written.Data!.Hash.ShouldBe("h1");
 
         var ex = await Should.ThrowAsync<AccessDeniedException>(() =>
-            _tools.Delete("acme-web", "h1", TestContext.Current.CancellationToken));
-        ex.Message.ShouldContain("delete_entry requires mode full (current rw)");
+            _tools.DeleteMemory("acme-web", hash: "h1", cancellationToken: TestContext.Current.CancellationToken));
+        ex.Message.ShouldContain("delete_memory requires mode full (current rw)");
     }
 
     [Fact]
@@ -114,7 +115,7 @@ public sealed class MemoryToolsAccessModeTests
     {
         SetMode(perProject: "full");
 
-        var result = await _tools.Delete("acme-web", "h1", TestContext.Current.CancellationToken);
+        var result = await _tools.DeleteMemory("acme-web", hash: "h1", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Data!.Deleted.ShouldBe(1);
         _store.DeletedHashes.ShouldContain("h1");
@@ -126,7 +127,7 @@ public sealed class MemoryToolsAccessModeTests
         SetMode(perProject: "full");
         _store.EntriesByContext["workspace:ws-1"] = [];
 
-        await _workspace.WorkspaceDiscard("acme-web", "ws-1", TestContext.Current.CancellationToken);
+        await _workspace.WorkspaceClose("acme-web", "ws-1", [], TestContext.Current.CancellationToken);
 
         _store.DeletedContexts.ShouldContain("workspace:ws-1");
     }
@@ -143,7 +144,7 @@ public sealed class MemoryToolsAccessModeTests
         SetMode(global: "rw");
         _store.EntriesByContext["workspace:ws-1"] = [];
 
-        await Should.NotThrowAsync(() => _workspace.WorkspaceConsolidate(
+        await Should.NotThrowAsync(() => _workspace.WorkspaceClose(
             "acme-web", "ws-1", ["all"], TestContext.Current.CancellationToken));
     }
 
@@ -153,7 +154,7 @@ public sealed class MemoryToolsAccessModeTests
         SetMode(global: "rw");
         _store.EntriesByContext["workspace:ws-1"] = [];
 
-        await _workspace.WorkspaceDiscard("acme-web", "ws-1", TestContext.Current.CancellationToken);
+        await _workspace.WorkspaceClose("acme-web", "ws-1", [], TestContext.Current.CancellationToken);
 
         _store.DeletedContexts.ShouldContain("workspace:ws-1");
     }
@@ -165,8 +166,8 @@ public sealed class MemoryToolsAccessModeTests
         SetMode(global: "ro");
         _store.EntriesByContext["workspace:ws-1"] = [];
 
-        await Should.ThrowAsync<AccessDeniedException>(() => _workspace.WorkspaceDiscard(
-            "acme-web", "ws-1", TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<AccessDeniedException>(() => _workspace.WorkspaceClose(
+            "acme-web", "ws-1", [], TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -212,7 +213,7 @@ public sealed class MemoryToolsAccessModeTests
         var ex = await Should.ThrowAsync<AccessDeniedException>(() =>
             _sweep.Sweep("acme-web", false, TestContext.Current.CancellationToken));
 
-        ex.Message.ShouldContain("trigger_memory_cleanup requires mode full (current rw)");
+        ex.Message.ShouldContain("trigger_maintenance action=memory_cleanup requires mode full (current rw)");
     }
 
     [Fact]
@@ -220,12 +221,12 @@ public sealed class MemoryToolsAccessModeTests
     {
         SetMode(perProject: "ro");
 
-        var list = await _promotion.List("acme-web", cancellationToken: TestContext.Current.CancellationToken);
-        list.Data!.Rows.ShouldBeEmpty();
+        var list = await _promotion.ListAsync("acme-web", 50, false, false, TestContext.Current.CancellationToken);
+        list.Rows.ShouldBeEmpty();
 
         var ex = await Should.ThrowAsync<AccessDeniedException>(() =>
-            _promotion.Discard("acme-web", "h1", TestContext.Current.CancellationToken));
-        ex.Message.ShouldContain("delete_memory_from_ranking requires mode rw (current ro)");
+            _promotion.RejectAsync("acme-web", "h1", TestContext.Current.CancellationToken));
+        ex.Message.ShouldContain("share-candidates-reject requires mode rw (current ro)");
     }
 
     [Theory]
@@ -235,15 +236,15 @@ public sealed class MemoryToolsAccessModeTests
     {
         SetMode(perProject: "rw");
 
-        var ex = await Should.ThrowAsync<McpException>(() =>
-            _promotion.List("acme-web", limit, cancellationToken: TestContext.Current.CancellationToken));
-        ex.Message.ShouldContain("invalid-params: limit must be at least 1");
+        var ex = await Should.ThrowAsync<ArgumentException>(() =>
+            _promotion.ListAsync("acme-web", limit, false, false, TestContext.Current.CancellationToken));
+        ex.Message.ShouldContain("limit must be at least 1");
     }
 
     /// <summary>Permits every guarded call, so a denial in a test comes from the access mode and not the store.</summary>
     private sealed class FakeStore : PermissiveFakeMemoryStore
     {
-        public Dictionary<string, string> Settings { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Settings { get; } = [with(StringComparer.Ordinal)];
 
         public MemoryEntry Entry { get; set; } = new("h", "p.md", "project:acme-web", "v", 0);
 
@@ -293,8 +294,7 @@ public sealed class MemoryToolsAccessModeTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<EntryMetadata?>(new EntryMetadata(Rating, 30));
 
-        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Settings.TryGetValue(key, out var value) ? value : null);
+        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult(Settings.TryGetValue(key, out var value) ? value : null);
 
         public override Task SetSettingAsync(string key, string value, CancellationToken cancellationToken = default)
         {

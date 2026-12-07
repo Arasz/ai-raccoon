@@ -25,7 +25,7 @@ public sealed class ConfigCommandsCancellationTests
         var (exit, outp, err) = await CliRun.RunAsync(["settings", "sweep", "show"],
             (parsed, streams, _) => commands.RunAsync(parsed, streams, cts.Token));
 
-        exit.ShouldBe(ErrorCode.Ok.SIGC);
+        exit.ShouldBe(ErrorCode.Ok.Sigc);
         exit.ShouldBe(130);
         outp.ShouldBeEmpty();
         err.ShouldContain("changed nothing");

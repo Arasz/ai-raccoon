@@ -7,6 +7,8 @@ using AiRaccoon.Core.Metrics;
 using AiRaccoon.Core.Projects;
 using AiRaccoon.Projects;
 using AiRaccoon.Tests.TestHelpers;
+using AiRaccoon.Core.SearchQuality;
+using AiRaccoon.Sharing;
 using AiRaccoon.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -46,9 +48,9 @@ public sealed class ReadRegistrationTests
     [Fact]
     public async Task Performance_SelfMetricsSentinel_PassesOnAnEmptyRegistry()
     {
-        var tools = new PerformanceTools(_reports, _gate);
+        var tools = new StatisticsTools(Substitute.For<IMemoryStore>(), _reports, Substitute.For<ISearchQualityService>(), _gate);
 
-        await tools.Performance(MetricsConfigKeys.SelfMetricsProjectId, cancellationToken: Ct);
+        await tools.GetStatistics(MetricsConfigKeys.SelfMetricsProjectId, StatisticsTools.StatisticsSection.Engine, cancellationToken: Ct);
 
         await _reports.Received(1).GetReportAsync(MetricsConfigKeys.SelfMetricsProjectId,
             Arg.Any<IReadOnlyList<string>>(), Arg.Any<TimeSpan?>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
@@ -57,28 +59,28 @@ public sealed class ReadRegistrationTests
     [Fact]
     public async Task Performance_SentinelCaseVariant_IsRefused()
     {
-        var tools = new PerformanceTools(_reports, _gate);
+        var tools = new StatisticsTools(Substitute.For<IMemoryStore>(), _reports, Substitute.For<ISearchQualityService>(), _gate);
 
         await Should.ThrowAsync<UnregisteredProjectException>(() =>
-            tools.Performance("__SELF_METRICS__", cancellationToken: Ct));
+            tools.GetStatistics("__SELF_METRICS__", StatisticsTools.StatisticsSection.Engine, cancellationToken: Ct));
     }
 
     [Fact]
     public async Task Performance_UnregisteredGuid_IsRefused()
     {
-        var tools = new PerformanceTools(_reports, _gate);
+        var tools = new StatisticsTools(Substitute.For<IMemoryStore>(), _reports, Substitute.For<ISearchQualityService>(), _gate);
 
         await Should.ThrowAsync<UnregisteredProjectException>(() =>
-            tools.Performance(Guid.CreateVersion7().ToString("D"), cancellationToken: Ct));
+            tools.GetStatistics(Guid.CreateVersion7().ToString("D"), StatisticsTools.StatisticsSection.Engine, cancellationToken: Ct));
     }
 
     [Fact]
     public async Task Performance_OtherDoubleUnderscoreId_IsRefused()
     {
-        var tools = new PerformanceTools(_reports, _gate);
+        var tools = new StatisticsTools(Substitute.For<IMemoryStore>(), _reports, Substitute.For<ISearchQualityService>(), _gate);
 
         await Should.ThrowAsync<UnregisteredProjectException>(() =>
-            tools.Performance("__other__", cancellationToken: Ct));
+            tools.GetStatistics("__other__", StatisticsTools.StatisticsSection.Engine, cancellationToken: Ct));
     }
 
     [Fact]
@@ -98,9 +100,9 @@ public sealed class ReadRegistrationTests
     [Fact]
     public async Task PromotionList_AllProjects_PassesOnAnEmptyRegistry()
     {
-        var tools = new PromotionTools(_queue, _gate);
+        var tools = new PromotionCandidates(_queue, _gate);
 
-        await tools.List(allProjects: true, cancellationToken: Ct);
+        await tools.ListAsync(null, 50, false, true, Ct);
 
         _queue.LastListProject.ShouldBeNull();
         await _registry.DidNotReceive().IsRegisteredAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
@@ -122,8 +124,7 @@ public sealed class ReadRegistrationTests
     {
         var runner = Substitute.For<ISharedExtractionRunner>();
         var queue = new FakePromotionQueue();
-        var tools = new ShareTools(Substitute.For<IMemoryStore>(), _gate,
-            new ShareExtractService(Substitute.For<IMemoryStore>(), runner, queue));
+        var tools = MaintenanceCalls.ForSharing(new ShareExtractService(Substitute.For<IMemoryStore>(), runner, queue), _gate);
 
         await Should.ThrowAsync<UnregisteredProjectException>(() =>
             tools.ShareExtract([Guid.CreateVersion7().ToString("D")], cancellationToken: Ct));

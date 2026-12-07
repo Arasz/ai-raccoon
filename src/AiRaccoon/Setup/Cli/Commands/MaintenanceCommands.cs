@@ -4,6 +4,7 @@ using System.Text.Json;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
+using JetBrains.Annotations;
 
 namespace AiRaccoon.Setup.Cli.Commands;
 
@@ -136,10 +137,10 @@ public sealed class MaintenanceCommands(IMaintenanceStatsStore maintenanceStats,
         {
             < 1024 => $"{bytes} B",
             < 1024 * 1024 => $"{(bytes / 1024.0).ToString("0.0", CultureInfo.InvariantCulture)} KB",
-            < 1024L * 1024 * 1024 =>
-                $"{(bytes / (1024.0 * 1024)).ToString("0.0", CultureInfo.InvariantCulture)} MB",
+            < 1024L * 1024 * 1024 => $"{(bytes / (1024.0 * 1024)).ToString("0.0", CultureInfo.InvariantCulture)} MB",
             _ => $"{(bytes / (1024.0 * 1024 * 1024)).ToString("0.0", CultureInfo.InvariantCulture)} GB"
         };
 
+    [UsedImplicitly]
     private readonly record struct PreviousStats(long TotalBytes, string Timestamp);
 }

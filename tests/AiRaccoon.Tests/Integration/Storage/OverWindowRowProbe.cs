@@ -2,8 +2,8 @@ using AiRaccoon.Infrastructure.Embedding;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Storage;
 
@@ -19,13 +19,9 @@ namespace AiRaccoon.Tests.Integration.Storage;
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Slow)]
-public sealed class OverWindowRowProbe
+public sealed class OverWindowRowProbe(ITestOutputHelper output)
 {
     internal const string BankEnvVar = "AIRACCOON_OVERWINDOW_PROBE_BANK";
-
-    private readonly ITestOutputHelper _output;
-
-    public OverWindowRowProbe(ITestOutputHelper output) => _output = output;
 
     [RetryFact]
     public async Task Probe_CountsRowsOverTheEmbeddingWindow()
@@ -33,7 +29,7 @@ public sealed class OverWindowRowProbe
         var bank = Environment.GetEnvironmentVariable(BankEnvVar);
         if (bank is null)
         {
-            _output.WriteLine(
+            output.WriteLine(
                 $"{BankEnvVar} not set — this probe counts rows whose WordPiece length exceeds the embedding window (WP3 step 4's baseline and its post-backfill check). Set it to a bank path to run it.");
             return;
         }
@@ -66,14 +62,14 @@ public sealed class OverWindowRowProbe
         var overDocuments = over.Where(r => r.SourceFile is not null)
             .Select(r => r.SourceFile!).Distinct(StringComparer.Ordinal).Count();
 
-        _output.WriteLine($"bank            : {bank}");
-        _output.WriteLine($"provider/model  : {provider} / {model ?? "(unset)"}");
-        _output.WriteLine($"window (tokens) : {budget}");
-        _output.WriteLine($"rows            : {rows.Count}");
-        _output.WriteLine($"over-window rows: {over.Count} ({100.0 * over.Count / Math.Max(1, rows.Count):F1}%)");
-        _output.WriteLine($"  of those, no source_file: {over.Count(r => r.SourceFile is null)}");
-        _output.WriteLine($"documents holding one     : {overDocuments}");
-        _output.WriteLine($"worst row       : {(over.Count == 0 ? 0 : over.Max(r => r.Tokens))} tokens");
-        _output.WriteLine($"tokens unembedded (sum of excess): {over.Sum(r => (long)(r.Tokens - budget))}");
+        output.WriteLine($"bank            : {bank}");
+        output.WriteLine($"provider/model  : {provider} / {model ?? "(unset)"}");
+        output.WriteLine($"window (tokens) : {budget}");
+        output.WriteLine($"rows            : {rows.Count}");
+        output.WriteLine($"over-window rows: {over.Count} ({100.0 * over.Count / Math.Max(1, rows.Count):F1}%)");
+        output.WriteLine($"  of those, no source_file: {over.Count(r => r.SourceFile is null)}");
+        output.WriteLine($"documents holding one     : {overDocuments}");
+        output.WriteLine($"worst row       : {(over.Count == 0 ? 0 : over.Max(r => r.Tokens))} tokens");
+        output.WriteLine($"tokens unembedded (sum of excess): {over.Sum(r => (long)(r.Tokens - budget))}");
     }
 }

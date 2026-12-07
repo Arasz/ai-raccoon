@@ -8,7 +8,9 @@ using AiRaccoon.Hosting.Common;
 using AiRaccoon.Infrastructure.Encryption;
 using AiRaccoon.Infrastructure.Sqlite.Encryption;
 using AiRaccoon.Settings;
+using AiRaccoon.Sharing;
 using Microsoft.Data.Sqlite;
+
 
 namespace AiRaccoon.Setup.Cli.Commands;
 
@@ -27,7 +29,8 @@ internal static class CliFailureErrorCode
         {
             UndialablePortException => ErrorCode.Usage.UndialablePort,
             WatchRefusedException refused => ForWatchRefusal(refused.Kind),
-            DecisionRefusedException refused => ForDecisionRefusal(refused.Kind),
+            DecisionRefusedException refused => ForRefusalKind(refused.Kind),
+            SharingRefusedException refused => ForRefusalKind(refused.Kind),
             ArgumentException or FormatException => ErrorCode.Usage.InvalidValue,
             HttpRequestException { StatusCode: HttpStatusCode.BadRequest } => ErrorCode.Usage.RequestRejected,
             HttpRequestException { StatusCode: HttpStatusCode.NotFound } => ErrorCode.Server.EndpointMissing,
@@ -83,12 +86,12 @@ internal static class CliFailureErrorCode
     ///     A refused decision call: an unusable project id, a value the service rejected, a conflict or missing record, or a
     ///     404 with no kind, which only a server without decision routes answers.
     /// </summary>
-    private static int ForDecisionRefusal(string kind) =>
+    private static int ForRefusalKind(string kind) =>
         kind switch
         {
             "project-not-registered" or "project-retired" or "project-not-found" => ErrorCode.Usage.ProjectUnknown,
             "model-migration-in-progress" => ErrorCode.Server.MigrationRefused,
-            "invalid-argument" => ErrorCode.Usage.InvalidValue,
+            "invalid-argument" or "invalid-params" => ErrorCode.Usage.InvalidValue,
             "http-404" => ErrorCode.Server.EndpointMissing,
             _ => ErrorCode.Usage.RequestRejected
         };

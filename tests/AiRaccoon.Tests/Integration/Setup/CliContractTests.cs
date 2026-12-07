@@ -74,7 +74,7 @@ public sealed class CliContractTests : IAsyncLifetime
         new(["settings", "sweep", "bogus"], 11, "",
             "Required command was not provided.\nUnrecognized command or argument 'bogus'.\n\n" +
             "Description:\n" +
-            "  Background reaper configuration: the kill switch, the cadence and the rating threshold it deletes below. The reaper is ON by default — 'sweep disable' is how you disarm it. Per-entry TTLs are data, set by the set_memory_ttl tool, not configured here.\n\n" +
+            "  Background reaper configuration: the kill switch, the cadence and the rating threshold it deletes below. The reaper is ON by default — 'sweep disable' is how you disarm it. Per-entry TTLs are data, set by the update_memory tool, not configured here.\n\n" +
             "Usage:\n" +
             $"  {ToolName.Command} settings sweep [command] [options]\n\n" +
             "Options:\n" +

@@ -24,16 +24,10 @@ namespace AiRaccoon.Tests.E2E;
 ///     WebApplicationFactory, no TestServer. Access mode defaults to full before the first bank open,
 ///     and the ids in <see cref="Projects" /> are registered then too.
 /// </summary>
-public sealed class McpServerFactory : IDisposable, IAsyncDisposable
+public sealed class McpServerFactory(InstallScope scope = InstallScope.User) : IDisposable, IAsyncDisposable
 {
-    private readonly InstallScope _scope;
     private WebApplication? _app;
     private bool _disposed;
-
-    public McpServerFactory(InstallScope scope = InstallScope.User)
-    {
-        _scope = scope;
-    }
 
     /// <summary>Project ids registered before the first client connects; every tool refuses an unregistered id.</summary>
     public IReadOnlyList<string> Projects { get; init; } = [];
@@ -42,8 +36,39 @@ public sealed class McpServerFactory : IDisposable, IAsyncDisposable
     public string DataRoot { get; } = CreateTempRoot();
 
     /// <summary>The live server's services (ForceFlush probes, log providers).</summary>
-    public IServiceProvider Services => _app?.Services
+    public IServiceProvider Services =>
+        _app?.Services
         ?? throw new InvalidOperationException("CreateClientAsync builds the server; call it first.");
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_app is not null)
+        {
+            await _app.StopAsync();
+            await _app.DisposeAsync();
+            _app = null;
+        }
+
+        if (!_disposed)
+        {
+            _disposed = true;
+            TestData.DeleteTempRoot(DataRoot);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _app?.StopAsync().GetAwaiter().GetResult();
+        _app?.DisposeAsync().GetAwaiter().GetResult();
+        _app = null;
+        TestData.DeleteTempRoot(DataRoot);
+    }
 
     public async Task<McpClient> CreateClientAsync()
     {
@@ -68,7 +93,7 @@ public sealed class McpServerFactory : IDisposable, IAsyncDisposable
 
     private async Task<WebApplication> StartServerAsync(CancellationToken cancellationToken)
     {
-        var options = new InfrastructureOptions { DataRoot = DataRoot, Scope = _scope };
+        var options = new InfrastructureOptions { DataRoot = DataRoot, Scope = scope };
         var app = McpServerSetup.CreateWebHost(new ServerConfig(0, McpTransport.Http, options));
         await app.StartAsync(cancellationToken);
         return app;
@@ -76,7 +101,7 @@ public sealed class McpServerFactory : IDisposable, IAsyncDisposable
 
     private async Task SeedGlobalAccessModeAsync()
     {
-        var options = new InfrastructureOptions { DataRoot = DataRoot, Scope = _scope };
+        var options = new InfrastructureOptions { DataRoot = DataRoot, Scope = scope };
         var factory = new SqliteConnectionFactory(options,
             new EncryptionKeyResolver(new EncryptionSourceSidecar(SqliteConnectionFactory.BankPathFor(options)),
                 [new EnvEncryptionKeyProvider()]));
@@ -92,36 +117,6 @@ public sealed class McpServerFactory : IDisposable, IAsyncDisposable
         foreach (var projectId in Projects)
         {
             await ((IProjectRegistry)store).RegisterAsync(projectId, null);
-        }
-    }
-
-    public void Dispose()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
-        _app?.StopAsync().GetAwaiter().GetResult();
-        _app?.DisposeAsync().GetAwaiter().GetResult();
-        _app = null;
-        TestData.DeleteTempRoot(DataRoot);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_app is not null)
-        {
-            await _app.StopAsync();
-            await _app.DisposeAsync();
-            _app = null;
-        }
-
-        if (!_disposed)
-        {
-            _disposed = true;
-            TestData.DeleteTempRoot(DataRoot);
         }
     }
 

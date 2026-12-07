@@ -24,7 +24,7 @@ public sealed class McpRequestTelemetryMiddleware(RequestDelegate next)
 
         context.Response.OnCompleted(() =>
         {
-            RecordOnce();
+            RecordOnce(ref recorded);
             return Task.CompletedTask;
         });
 
@@ -36,15 +36,15 @@ public sealed class McpRequestTelemetryMiddleware(RequestDelegate next)
         {
             if (context.RequestAborted.IsCancellationRequested)
             {
-                RecordOnce();
+                RecordOnce(ref recorded);
             }
         }
 
         return;
 
-        void RecordOnce()
+        void RecordOnce(ref int counter)
         {
-            if (Interlocked.Exchange(ref recorded, 1) == 0)
+            if (Interlocked.Exchange(ref counter, 1) == 0)
             {
                 RecordDuration(recorder, ownedActivity, timeProvider, metrics, startedAt);
             }

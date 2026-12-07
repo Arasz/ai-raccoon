@@ -54,7 +54,7 @@ public class McpServerE2ETests : IAsyncLifetime
         writeText.ShouldContain("\"context\":\"project:acme\"");
         writeText.ShouldContain("\"hash\"");
 
-        var stats = await CallAsync("get_store_statistics", ("projectId", "acme"));
+        var stats = await CallAsync("get_statistics", ("projectId", "acme"));
         var statsText = Text(stats);
         statsText.ShouldContain("\"entries\":1");
         statsText.ShouldContain("project:acme");
@@ -77,7 +77,7 @@ public class McpServerE2ETests : IAsyncLifetime
 
         // stats counts only committed project entries, so an un-consolidated workspace write
         // must not appear.
-        var stats = await CallAsync("get_store_statistics", ("projectId", "acme"));
+        var stats = await CallAsync("get_statistics", ("projectId", "acme"));
         Text(stats).ShouldContain("\"entries\":0");
     }
 
@@ -102,7 +102,7 @@ public class McpServerE2ETests : IAsyncLifetime
             ("projectId", "acme"), ("workspaceId", workspaceId), ("keep", new[] { "all" }));
         Text(consolidate).ShouldContain("\"promoted\":1");
 
-        var stats = await CallAsync("get_store_statistics", ("projectId", "acme"));
+        var stats = await CallAsync("get_statistics", ("projectId", "acme"));
         Text(stats).ShouldContain("\"entries\":1");
 
         // Consolidating removes the workspace, so status must say so rather than report an empty
@@ -123,8 +123,8 @@ public class McpServerE2ETests : IAsyncLifetime
             ("content", "to be discarded"),
             ("workspaceId", workspaceId));
 
-        var discard = await CallAsync("discard_workspace",
-            ("projectId", "acme"), ("workspaceId", workspaceId));
+        var discard = await CallAsync("close_workspace",
+            ("projectId", "acme"), ("workspaceId", workspaceId), ("keep", Array.Empty<string>()));
         Text(discard).ShouldContain("\"discarded\":1");
 
         // Discarding removes the workspace, so status refuses rather than reporting an empty outbox.
@@ -132,7 +132,7 @@ public class McpServerE2ETests : IAsyncLifetime
             ("projectId", "acme"), ("workspaceId", workspaceId));
         RefusalText(status).ShouldStartWith("unknown-workspace:");
 
-        var stats = await CallAsync("get_store_statistics", ("projectId", "acme"));
+        var stats = await CallAsync("get_statistics", ("projectId", "acme"));
         Text(stats).ShouldContain("\"entries\":0");
     }
 
@@ -146,7 +146,7 @@ public class McpServerE2ETests : IAsyncLifetime
         var share = await CallAsync("share_memory", ("projectId", "acme"), ("hash", hash));
         Text(share).ShouldContain("shared");
 
-        var stats = await CallAsync("get_store_statistics", ("projectId", "acme"));
+        var stats = await CallAsync("get_statistics", ("projectId", "acme"));
         var statsText = Text(stats);
         statsText.ShouldContain("\"entries\":1");
         statsText.ShouldContain("shared");
@@ -158,28 +158,24 @@ public class McpServerE2ETests : IAsyncLifetime
         // No AIRACCOON_SQLITECLOUD_* env in the test process: the sync tool must surface
         // the not-configured error as an MCP error rather than crash the server.
         var result = await _client.CallToolAsync(
-            "sync_to_cloud",
-            new Dictionary<string, object?> { ["projectId"] = "acme" },
+            "trigger_maintenance",
+            new Dictionary<string, object?> { ["action"] = "cloud_sync", ["projectId"] = "acme" },
             null,
             null,
             CancellationToken.None);
         result.IsError.ShouldBe(true);
+        RefusalText(result).ShouldContain("not configured");
     }
 
     [RetryFact]
     public async Task Embeddings_WithoutConfiguration_WritesStayDeferred_AndKeywordSearchStillWorks()
     {
-        // FR-NM-3 s4 (see docs/work/features-native-memory/native-memory.feature): no engine configured → the write lands pending, embed_deferred_entries
-        // reports zero processed, and the interim FTS5 search still finds the row by keyword.
+        // FR-NM-3 s4 (see docs/work/features-native-memory/native-memory.feature): no engine configured → the write lands pending, get_statistics
+        // reports it pending, and the interim FTS5 search still finds the row by keyword.
         await CallAsync("add_memory",
             ("projectId", "acme"), ("content", "semantic e2e fact"));
 
-        var embed = await CallAsync("embed_deferred_entries", ("projectId", "acme"));
-        var embedText = Text(embed);
-        embedText.ShouldContain("\"processed\":0");
-        embedText.ShouldContain("\"pending\":1");
-
-        var stats = await CallAsync("get_store_statistics", ("projectId", "acme"));
+        var stats = await CallAsync("get_statistics", ("projectId", "acme"));
         Text(stats).ShouldContain("\"pending\":1");
 
         var search = await CallAsync("query",
@@ -197,7 +193,7 @@ public class McpServerE2ETests : IAsyncLifetime
         await CallAsync("add_memory",
             ("projectId", "acme"), ("content", "locally embedded e2e fact"));
 
-        var stats = await CallAsync("get_store_statistics", ("projectId", "acme"));
+        var stats = await CallAsync("get_statistics", ("projectId", "acme"));
         Text(stats).ShouldContain("\"pending\":0");
     }
 
@@ -221,25 +217,7 @@ public class McpServerE2ETests : IAsyncLifetime
         request.Model.ShouldBe("nomic-embed-text");
         request.Authorization.ShouldBe("Bearer test-key-123");
 
-        var stats = await CallAsync("get_store_statistics", ("projectId", "acme"));
-        Text(stats).ShouldContain("\"pending\":0");
-    }
-
-    [RetryFact]
-    public async Task Embeddings_EmbedPending_ProcessesTheQueueAfterConfiguration()
-    {
-        // FR-NM-3 s5 (see docs/work/features-native-memory/native-memory.feature): deferred writes embed once an engine exists.
-        await CallAsync("add_memory",
-            ("projectId", "acme"), ("content", "queued e2e fact"));
-
-        await RunConfigCliAsync("model", "embedding", "set", "local");
-
-        var embed = await CallAsync("embed_deferred_entries", ("projectId", "acme"));
-        var embedText = Text(embed);
-        embedText.ShouldContain("\"processed\":1");
-        embedText.ShouldContain("\"pending\":0");
-
-        var stats = await CallAsync("get_store_statistics", ("projectId", "acme"));
+        var stats = await CallAsync("get_statistics", ("projectId", "acme"));
         Text(stats).ShouldContain("\"pending\":0");
     }
 

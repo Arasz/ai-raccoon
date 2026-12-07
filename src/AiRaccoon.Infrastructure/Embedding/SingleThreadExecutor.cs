@@ -10,7 +10,7 @@ namespace AiRaccoon.Infrastructure.Embedding;
 /// </summary>
 internal sealed class SingleThreadExecutor : IDisposable
 {
-    private readonly BlockingCollection<Action> _queue = new();
+    private readonly BlockingCollection<Action> _queue = [];
     private readonly Thread _thread;
 
     public SingleThreadExecutor(string name)

@@ -60,21 +60,44 @@ public sealed partial class DecisionService(IDecisionStore store, TimeProvider t
     public Task<DecisionResult<DecisionDetails>> GetAsync(string projectId, string decisionId, int? version = null,
         bool includeHistory = false, CancellationToken cancellationToken = default)
     {
+        ValidateGet(decisionId, version);
+        return store.ReadAsync(projectId, async (reader, ct) =>
+        {
+            var details = await DetailsAsync(reader, decisionId, version, includeHistory, ct);
+            return new DecisionResult<DecisionDetails>(projectId, await reader.RevisionAsync(ct), details);
+        }, cancellationToken);
+    }
+
+    public Task<DecisionResult<DecisionDetailsWithGraph>> GetWithGraphAsync(string projectId, string decisionId, int? version,
+        bool includeHistory, DecisionGraphRequest graph, CancellationToken cancellationToken = default)
+    {
+        ValidateGet(decisionId, version);
+        ValidateGraph(graph);
+        return store.ReadAsync(projectId, async (reader, ct) =>
+        {
+            var details = await DetailsAsync(reader, decisionId, version, includeHistory, ct);
+            var walked = await WalkAsync(reader, graph, ct);
+            return new DecisionResult<DecisionDetailsWithGraph>(projectId, walked.Revision, new DecisionDetailsWithGraph(details, walked.Graph));
+        }, cancellationToken);
+    }
+
+    private static void ValidateGet(string decisionId, int? version)
+    {
         DecisionText.Identifier(decisionId, nameof(decisionId));
         if (version.HasValue)
         {
             Guard.IsGreaterThan(version.Value, 0, nameof(version));
         }
+    }
 
-        return store.ReadAsync(projectId, async (reader, ct) =>
-        {
-            var record = await reader.RecordAsync(decisionId, ct) ?? throw NotFound("Decision");
-            var history = await reader.VersionsAsync(decisionId, ct);
-            var wanted = version ?? record.CurrentVersion;
-            var selected = history.SingleOrDefault(item => item.Version == wanted) ?? throw NotFound("Decision version");
-            return new DecisionResult<DecisionDetails>(projectId, await reader.RevisionAsync(ct),
-                new DecisionDetails(record, includeHistory ? history : [selected], wanted));
-        }, cancellationToken);
+    private static async Task<DecisionDetails> DetailsAsync(IDecisionReader reader, string decisionId, int? version, bool includeHistory,
+        CancellationToken ct)
+    {
+        var record = await reader.RecordAsync(decisionId, ct) ?? throw NotFound("Decision");
+        var history = await reader.VersionsAsync(decisionId, ct);
+        var wanted = version ?? record.CurrentVersion;
+        var selected = history.SingleOrDefault(item => item.Version == wanted) ?? throw NotFound("Decision version");
+        return new DecisionDetails(record, includeHistory ? history : [selected], wanted);
     }
 
     public Task<DecisionResult<DecisionVersion>> AmendAsync(string projectId, DecisionWrite write, string decisionId,

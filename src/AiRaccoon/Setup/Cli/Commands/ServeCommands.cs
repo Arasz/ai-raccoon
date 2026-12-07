@@ -1,5 +1,4 @@
 using System.CommandLine;
-using System.CommandLine.Parsing;
 using AiRaccoon.Hosting.Node;
 using AiRaccoon.Setup.Cli.Options;
 
@@ -41,17 +40,14 @@ public static class ServeCommandOptionsReader
     /// <summary>Serve's own --port wins; else the root --port; else 7721 (docs/plans/2026-08-06-http-serve-mode-plan.md R7/R12).</summary>
     private static int ResolvePort(ParseResult parseResult, List<string> collectedErrors)
     {
-        if (parseResult.GetResult(CliCommandTree.ServePortOption) is OptionResult { Tokens.Count: > 0 })
+        if (parseResult.GetResult(CliCommandTree.ServePortOption) is { Tokens.Count: > 0 })
         {
             return parseResult.ReadOption(CliCommandTree.ServePortOption, DefaultOptions.Port, collectedErrors);
         }
 
-        if (parseResult.GetResult(CliCommandTree.LaunchPortOption) is OptionResult { Tokens.Count: > 0 })
-        {
-            return parseResult.ReadOption(CliCommandTree.LaunchPortOption, DefaultOptions.Port, collectedErrors);
-        }
-
-        return DefaultOptions.Port;
+        return parseResult.GetResult(CliCommandTree.LaunchPortOption) is { Tokens.Count: > 0 }
+            ? parseResult.ReadOption(CliCommandTree.LaunchPortOption, DefaultOptions.Port, collectedErrors)
+            : DefaultOptions.Port;
     }
 }
 

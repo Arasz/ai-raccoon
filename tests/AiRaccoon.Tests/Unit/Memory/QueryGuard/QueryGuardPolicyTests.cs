@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AiRaccoon.Core.Memory.QueryGuard;
 using Shouldly;
 using Xunit;
@@ -49,28 +50,31 @@ public class QueryGuardPolicyTests
     // Every graded-4-and-5 query in search_quality that is not a process-notification, captured
     // verbatim (2026-08-14). The false-positive rate this policy produces against real high-value
     // traffic — the number the task asks to be measured and reported.
-    public static TheoryData<string> RealGrade4And5Queries { get; } = new(
+    public static TheoryData<string> RealGrade4And5Queries { get; } =
     [
-        "memory source normalization spike results",
-        "- is the hook called?\n- can we check the queue, promote what looks good and clean up rest?",
-        "observe git console for git push results from lefthook",
-        "den-refresh ai-badger scaffold command",
-        "e: lets test the hook by doing at least 20 memory searches, try to do at least 5 about shared facts",
-        "shared tier promotion queue hygiene",
-        "memory source normalization schema v5",
-        "FTS5 external content triggers source_file section",
-        "Prometheus auto-grading rubric calibration",
-        "watch replace by path digest scan lease",
-        "workspace sandbox consolidate discard isolation",
-        "shared tier promotion criteria durable facts sweep exempt",
-        "share_memory idempotent value-addressed per-chunk sharing",
-        "search quality table correlation follow-through grading",
-        "ai-badger scaffold welcome den-refresh plugin",
-        "hermes cron job scheduled watchdog",
-        "debug core reason behaind failing tests, implement high quality fix (you should research best aproach)",
-        "deploy smoke",
-        "lets den-refresh ai-raccoon"
-    ]);
+        with(
+        [
+            "memory source normalization spike results",
+            "- is the hook called?\n- can we check the queue, promote what looks good and clean up rest?",
+            "observe git console for git push results from lefthook",
+            "den-refresh ai-badger scaffold command",
+            "e: lets test the hook by doing at least 20 memory searches, try to do at least 5 about shared facts",
+            "shared tier promotion queue hygiene",
+            "memory source normalization schema v5",
+            "FTS5 external content triggers source_file section",
+            "Prometheus auto-grading rubric calibration",
+            "watch replace by path digest scan lease",
+            "workspace sandbox consolidate discard isolation",
+            "shared tier promotion criteria durable facts sweep exempt",
+            "share_memory idempotent value-addressed per-chunk sharing",
+            "search quality table correlation follow-through grading",
+            "ai-badger scaffold welcome den-refresh plugin",
+            "hermes cron job scheduled watchdog",
+            "debug core reason behaind failing tests, implement high quality fix (you should research best aproach)",
+            "deploy smoke",
+            "lets den-refresh ai-raccoon"
+        ])
+    ];
 
     [Fact]
     public void Evaluate_WithRealHermesProcessNotification_Refuses()
@@ -159,7 +163,7 @@ public class QueryGuardPolicyTests
             QueryGuardPolicy.Evaluate(q);
         }
 
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var stopwatch = Stopwatch.StartNew();
         for (var i = 0; i < iterations; i++)
         {
             QueryGuardPolicy.Evaluate(queries[i % queries.Length]);

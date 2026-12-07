@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using AiRaccoon.Hosting.Common;
+using AiRaccoon.Hosting.Proxy;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Sqlite.Encryption.Providers;
@@ -80,20 +81,6 @@ public sealed partial class BackendLaunchIdentityProofE2ETests : IAsyncLifetime
     private InfrastructureOptions _options = null!;
     private string[] _secrets = [];
 
-    public static TheoryData<Attacker, LaunchPath> Cells()
-    {
-        var cells = new TheoryData<Attacker, LaunchPath>();
-        foreach (var path in Enum.GetValues<LaunchPath>())
-        {
-            foreach (var attacker in Enum.GetValues<Attacker>())
-            {
-                cells.Add(attacker, path);
-            }
-        }
-
-        return cells;
-    }
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private string StateDirectory => BankPaths.DirectoryFor(_options);
@@ -126,6 +113,20 @@ public sealed partial class BackendLaunchIdentityProofE2ETests : IAsyncLifetime
         }
     }
 
+    public static TheoryData<Attacker, LaunchPath> Cells()
+    {
+        var cells = new TheoryData<Attacker, LaunchPath>();
+        foreach (var path in Enum.GetValues<LaunchPath>())
+        {
+            foreach (var attacker in Enum.GetValues<Attacker>())
+            {
+                cells.Add(attacker, path);
+            }
+        }
+
+        return cells;
+    }
+
     [Fact]
     public async Task Proxy_RealRunningServerWithChangedTrustAnchor_RefusesAndLeavesOriginalAlive()
     {
@@ -133,14 +134,14 @@ public sealed partial class BackendLaunchIdentityProofE2ETests : IAsyncLifetime
         await using var server = await RealServe.StartAsync(_options, port, Ct);
         using var client = new HttpClient();
         var endpoint = ServerProbe.EndpointFor(port);
-        (await new AiRaccoon.Hosting.Proxy.IdentityProver(_options, client).ProveAsync(endpoint, Ct)).ShouldBeNull();
+        (await new IdentityProver(_options, client).ProveAsync(endpoint, Ct)).ShouldBeNull();
         var keyPath = new IdentityKeyFile(_options).Path;
         var original = await File.ReadAllTextAsync(keyPath, Ct);
         try
         {
             using var replacement = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             await IdentityTestKey.WriteAsync(keyPath, replacement.ExportPkcs8PrivateKeyPem(), Ct);
-            (await new AiRaccoon.Hosting.Proxy.IdentityProver(_options, client).ProveAsync(endpoint, Ct)).ShouldNotBeNull();
+            (await new IdentityProver(_options, client).ProveAsync(endpoint, Ct)).ShouldNotBeNull();
             await using var proxy = StartProxy(port, ProxyProcess.Stateful);
             await Should.ThrowAsync<IOException>(() => proxy.ListToolsAsync(Ct));
             (await proxy.CloseAsync(HardCap)).ShouldBe(ErrorCode.Server.Unproven, proxy.Stderr);
@@ -155,7 +156,7 @@ public sealed partial class BackendLaunchIdentityProofE2ETests : IAsyncLifetime
         {
             await IdentityTestKey.WriteAsync(keyPath, original, CancellationToken.None);
             using var restored = new HttpClient();
-            (await new AiRaccoon.Hosting.Proxy.IdentityProver(_options, restored).ProveAsync(endpoint, Ct)).ShouldBeNull();
+            (await new IdentityProver(_options, restored).ProveAsync(endpoint, Ct)).ShouldBeNull();
         }
     }
 
@@ -297,18 +298,16 @@ public sealed partial class BackendLaunchIdentityProofE2ETests : IAsyncLifetime
     }
 
 
-
     /// <summary>The failure each defence reports: which check stopped the attack on that path.</summary>
-    private static string ExpectedReason(Attacker attacker, LaunchPath path) => attacker switch
-    {
-        Attacker.Squatter => nameof(IdentityProofFailure.Malformed),
-        Attacker.RelaySameRootOtherPort => nameof(IdentityProofFailure.BadSignature),
-        Attacker.Replay => nameof(IdentityProofFailure.BadSignature),
-        // A shared-readable key is refused before a challenge is sent.
-        Attacker.PlantedKey => nameof(IdentityProofFailure.NoKey),
-        Attacker.CrossRootCopy => nameof(IdentityProofFailure.RootMismatch),
-        _ => throw new ArgumentOutOfRangeException(nameof(attacker), attacker, null)
-    };
+    private static string ExpectedReason(Attacker attacker, LaunchPath path) =>
+        attacker switch
+        {
+            Attacker.Squatter => nameof(IdentityProofFailure.Malformed),
+            Attacker.RelaySameRootOtherPort or Attacker.Replay => nameof(IdentityProofFailure.BadSignature),
+            Attacker.PlantedKey => nameof(IdentityProofFailure.NoKey),
+            Attacker.CrossRootCopy => nameof(IdentityProofFailure.RootMismatch),
+            _ => throw new ArgumentOutOfRangeException(nameof(attacker), attacker, null)
+        };
 
     private void AssertTheAttackGotNothing(Attack attack, Attacker attacker, LaunchPath path)
     {
@@ -363,7 +362,7 @@ public sealed partial class BackendLaunchIdentityProofE2ETests : IAsyncLifetime
                 attack.Server = await RealServe.StartAsync(_options, port, Ct);
                 break;
             case Attacker.Squatter:
-                attack.Listener = new Impostor(port, _ => Task.FromResult(new ImpostorReply(200, "{}")));
+                attack.Listener = new Impostor(port, static _ => Task.FromResult(new ImpostorReply(200, "{}")));
                 break;
             case Attacker.RelaySameRootOtherPort:
                 var target = await RealServe.StartAsync(_options, FreePort(), Ct);

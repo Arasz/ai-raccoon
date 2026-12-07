@@ -1,8 +1,12 @@
+using System.ComponentModel;
 using CommunityToolkit.Diagnostics;
 
 namespace AiRaccoon.Core.Decisions;
 
-public sealed record DecisionSource(string Uri, string Description);
+/// <summary>One evidence source behind a decision.</summary>
+public sealed record DecisionSource(
+    [property: Description("Where the evidence lives: a URL or a repository path.")] string Uri,
+    [property: Description("What the source shows.")] string Description);
 
 /// <summary>The immutable rationale and evidence attached to one decision version.</summary>
 public sealed record DecisionContent
@@ -55,18 +59,18 @@ public sealed record DecisionContent
         ValidUntil = validUntil?.ToUniversalTime();
     }
 
-    public string Title { get; }
-    public string Category { get; }
-    public string Scenario { get; }
-    public string Outcome { get; }
-    public string Reasoning { get; }
-    public double? Confidence { get; }
-    public string? Maker { get; }
-    public IReadOnlyList<string> Alternatives { get; }
-    public IReadOnlyList<string> Consequences { get; }
-    public IReadOnlyList<DecisionSource> Sources { get; }
-    public DateTimeOffset? ValidFrom { get; }
-    public DateTimeOffset? ValidUntil { get; }
+    [Description("Short decision title.")] public string Title { get; }
+    [Description("Decision category, e.g. architecture.")] public string Category { get; }
+    [Description("The situation the decision answers.")] public string Scenario { get; }
+    [Description("What was decided.")] public string Outcome { get; }
+    [Description("Why it was decided.")] public string Reasoning { get; }
+    [Description("Confidence from 0 to 1.")] public double? Confidence { get; }
+    [Description("Who made the decision.")] public string? Maker { get; }
+    [Description("Alternatives considered (up to 20).")] public IReadOnlyList<string> Alternatives { get; }
+    [Description("Expected consequences (up to 20).")] public IReadOnlyList<string> Consequences { get; }
+    [Description("Evidence sources (up to 20), each with uri and description.")] public IReadOnlyList<DecisionSource> Sources { get; }
+    [Description("When the decision starts to apply (ISO 8601).")] public DateTimeOffset? ValidFrom { get; }
+    [Description("When the decision stops applying (ISO 8601).")] public DateTimeOffset? ValidUntil { get; }
 
     private static IReadOnlyList<string> CopyItems(IReadOnlyList<string>? values, string parameter)
     {

@@ -60,13 +60,7 @@ internal sealed class McpTokenGate
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (!IsGuarded(context.Request.Path))
-        {
-            await _next(context);
-            return;
-        }
-
-        if (IsAuthorized(context.Request, out var credentialPresented))
+        if (!IsGuarded(context.Request.Path) || IsAuthorized(context.Request, out var credentialPresented))
         {
             await _next(context);
             return;

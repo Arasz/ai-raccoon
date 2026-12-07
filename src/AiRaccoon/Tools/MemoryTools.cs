@@ -1,5 +1,5 @@
-using AiRaccoon.Core.Setup;
 using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -10,6 +10,7 @@ using AiRaccoon.Core.Memory.Code;
 using AiRaccoon.Core.Memory.Fusion;
 using AiRaccoon.Core.Memory.QueryGuard;
 using AiRaccoon.Core.Metrics;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Infrastructure.Embedding;
 using FluentValidation;
 using JetBrains.Annotations;
@@ -33,11 +34,15 @@ public sealed partial class MemoryTools(
     IEmbeddingService embeddings,
     TimeProvider? timeProvider = null)
 {
+    private const string ScopeAll = "all";
+    private const string ScopeProject = "project";
+    private const string ScopeShared = "shared";
+
     private static readonly SearchQuery.Validator SearchQueryValidator = new();
     private static readonly MemoryWriteRequest.Validator MemoryWriteRequestValidator = new();
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
-    [McpServerTool(Name = ToolNames.AddMemory, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
+    [McpServerTool(Name = ToolNames.AddMemory, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
     [Description(
         "Writes content into memory. Writes land in the project's committed context by default; naming a workspace_id routes them into that isolated workspace, and workspace_id wins over context when both are supplied (the sandbox has priority). A write may be refused (e.g. it matched a noise policy) — check stored: a refused write has stored=false and a reason naming what rejected it, and hash is empty.")]
@@ -70,7 +75,7 @@ public sealed partial class MemoryTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.Query, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
+    [McpServerTool(Name = ToolNames.Query, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [CommandDescription(
         $"Hybrid semantic search over the bank. projectId=shared directly reads shared documents and promoted knowledge (scope all/shared only, without labels/workspaces). scope=all (default) searches shared + project (+ workspace when named); scope=project searches the project only; scope=shared searches shared documents and promoted knowledge. A project scope covers every context in the project unless contextLabel narrows it to one. sessionId is required: every agent has a session, and the id is stored verbatim on the search_quality row. Entry type defaults to memory,code,file, with each section ranked by its own hybrid. Every search records a search_quality row and returns meta.correlationId for grade and follow-through. Selections including Memory or File store the memory leg count and files. Code-only stores the code count with an empty file list. Code paths never enter the table. A result warning of '{SearchWarnings.EngineNotConfiguredPrefix}' means the memory section is keyword-only because the memory embedding engine is not installed: relay '{{command}} model embedding set local' to the user once and treat the memory hits as incomplete; re-running the search changes nothing until that command runs. A result warning of '{CodeSearchWarnings.EngineNotConfiguredPrefix}' means the code section is keyword-only because the code embedding engine is not installed: relay '{{command}} model code set default' to the user once and treat the code hits as incomplete; re-running the search changes nothing until that command runs. The response may carry an evidenceByHash map (hash → retrieval evidence): fusionStrength (0-1, the fraction of the strongest leg agreement this query could have produced — ~0.95 means every firing leg ranked it first, ~0.2 is thin), legs (which legs agreed and at which ranks; a single-leg entry is itself a thin-response tell), and cosine (the vector leg's raw content-embedding similarity to the query, when a vector leg participated and reported one — a hash-comparable magnitude, never the structure-blended score legs/order use). The response may carry fusionStats (topMargin/topVsMedian over pre-normalization raws, plus maxPossible and participatingLegs). A flat margin plus a single-leg top is the measurable 'best of a bad lot' signature — a thin response, not a verdict. These signals claim no relevance (no relevance value is computed); margins are computed over the PRE-floor candidate population, not the served set. A response with unranked: true ranks rows that carry no absolute relevance backing (flat margin, one leg, no row clearing the absolute relevance floor or containing every query term) — candidates to verify, not answers. An absolute relevance floor drops rows whose fused content cosine is below the engine's calibrated floor (0.79 for the bundled model, 0.35 for an engine that declares none) unless the row's text contains every query term (a keyword match on an identifier such as a ticket key is kept whatever its cosine), so a zero-overlap query comes back empty. A response short of its requested limit reports the cuts as truncation:[{{floor, threshold, dropped}}].")]
@@ -92,8 +97,8 @@ public sealed partial class MemoryTools(
             "The calling agent's session id. Required attribution, stored verbatim on the search_quality row; " +
             "blank is rejected fail-fast.")]
         string sessionId,
-        [Description("Search scope: all (default), project, or shared.")]
-        string scope = "all",
+        [Description("Search scope: all (default), project, or shared.")] [AllowedValues(ScopeAll, ScopeProject, ScopeShared)]
+        string scope = ScopeAll,
         [Description("When set, also searches this workspace's isolated context.")]
         string? workspaceId = null,
         [Description(
@@ -120,12 +125,14 @@ public sealed partial class MemoryTools(
             "Consolidation threshold: sibling visibility floor and the merge gap for weak adjacent siblings (bank setting retrieval.consolidationThreshold, else 0.1; must be >= 0).")]
         double? consolidationThreshold = null,
         [Description("Document-score formula used as the secondary sort key: \"max\" or \"sum\" (bank setting retrieval.docScoreFormula, else \"max\").")]
+        [AllowedValues(SearchParameterSettingsKeys.DocScoreMax, SearchParameterSettingsKeys.DocScoreSum, null)]
         string? docScoreFormula = null,
         [Description(
             "Per-modality candidate depth policy before RRF fusion: \"max3x100\" or \"max5x50\" (bank setting retrieval.candidateWindow, else \"max3x100\").")]
+        [AllowedValues(SearchParameterSettingsKeys.WindowMax3X100, SearchParameterSettingsKeys.WindowMax5X50, null)]
         string? candidateWindow = null,
         [Description("Narrows the project scope to one context. Omit it to search every context in " +
-                     "the project (the default); get_store_statistics lists the labels in use.")]
+                     "the project (the default); get_statistics lists the labels in use.")]
         string? contextLabel = null,
         [Description(
             "Comma-separated entry types: memory, code, file. Any set naming both memory and file (the default memory,code,file included) applies no type filter to memory hits, so unclassified rows are included. Narrower sets select declared types only. Code is project-scoped; shared-only queries return no code hits.")]
@@ -141,9 +148,9 @@ public sealed partial class MemoryTools(
 
         var parsedScope = scope.ToLowerInvariant() switch
         {
-            "all" => SearchScope.All,
-            "project" => SearchScope.Project,
-            "shared" => SearchScope.Shared,
+            ScopeAll => SearchScope.All,
+            ScopeProject => SearchScope.Project,
+            ScopeShared => SearchScope.Shared,
             _ => throw new McpException($"invalid-params: Invalid scope '{scope}': expected all, project, or shared.")
         };
 
@@ -373,132 +380,68 @@ public sealed partial class MemoryTools(
         return searchQuery;
     }
 
-    [McpServerTool(Name = ToolNames.GetIndex, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = ToolNames.GetIndex, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
-    [Description("Lists the bank's indexed files as a JSON tree.")]
+    [Description("Lists the bank's indexed files as a tree of path segments: a file is an empty object, a directory holds its children. Returns {files}. get_entry reads one entry; query searches.")]
     public async Task<ApiEnvelope<ListResult>> List(
         [Description("The project id.")] string? projectId = null,
         CancellationToken cancellationToken = default)
     {
         var canonical = await gate.RequireAsync(projectId, AccessRequirement.Read, ToolNames.GetIndex, cancellationToken);
         var files = await store.ListFilesAsync(canonical, cancellationToken);
-        var result = new ListResult(JsonNode.Parse(files) ?? new JsonObject());
+        var result = new ListResult(FileTreeNode.From(JsonNode.Parse(files)));
         var envelope = await gate.WrapAsync(canonical, result, cancellationToken);
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.GetStoreStatistics, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [McpToolScope(ToolScope.All)]
-    [Description("Reports entry count, pending (deferred-embedding) count, and the bank's committed contexts.")]
-    public async Task<ApiEnvelope<StatsResult>> Stats(
-        [Description("The project id.")] string? projectId = null,
-        CancellationToken cancellationToken = default)
-    {
-        var canonical = await gate.RequireAsync(projectId, AccessRequirement.Read, ToolNames.GetStoreStatistics, cancellationToken);
-        var stats = await store.GetStatsAsync(canonical, cancellationToken);
-        var result = new StatsResult(stats.EntryCount, stats.PendingCount, stats.Contexts);
-        var envelope = await gate.WrapAsync(canonical, result, cancellationToken);
-        return envelope;
-    }
-
-    [McpServerTool(Name = ToolNames.DeleteEntry, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = ToolNames.DeleteMemory, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
     [Description(
-        "Deletes the whole memory behind a content hash: a multi-chunk add_memory's chunks share one write, so any of its chunk hashes deletes all of them, not just one. Idempotent: an unknown hash is not an error — it reports the true row count, 0 for an unknown hash.")]
-    public async Task<ApiEnvelope<DeletedResult>> Delete(
-        [Description("The project id.")] [Optional] [DefaultParameterValue("")]
-        string projectId,
-        [Description("The content hash to delete — any chunk of a multi-chunk write reaches the whole write.")]
-        string hash,
-        CancellationToken cancellationToken = default)
-    {
-        var canonical = await gate.RequireAsync(projectId, AccessRequirement.Destructive, ToolNames.DeleteEntry, cancellationToken);
-        ArgumentException.ThrowIfNullOrWhiteSpace(hash);
-
-        var deleted = await store.DeleteAsync(canonical, hash, cancellationToken);
-        var result = new DeletedResult(deleted);
-        var envelope = await gate.WrapAsync(canonical, result, cancellationToken);
-        return envelope;
-    }
-
-    [McpServerTool(Name = ToolNames.DeleteContext, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
-    [McpToolScope(ToolScope.Project)]
-    [Description(
-        "Deletes every entry stored under a context label (e.g. a project or workspace context). Idempotent: an unknown context is not an error — it reports deleted=0.")]
-    public async Task<ApiEnvelope<DeletedContextResult>> DeleteContext(
-        [Description("The project id.")] [Optional] [DefaultParameterValue("")]
-        string projectId,
-        [Description("The context label to delete.")]
-        string context,
-        CancellationToken cancellationToken = default)
-    {
-        var canonical = await gate.RequireAsync(projectId, AccessRequirement.Destructive, ToolNames.DeleteContext, cancellationToken);
-        ArgumentException.ThrowIfNullOrWhiteSpace(context);
-
-        var deleted = await store.DeleteContextAsync(canonical, context, cancellationToken);
-        var result = new DeletedContextResult(deleted);
-        var envelope = await gate.WrapAsync(canonical, result, cancellationToken);
-        return envelope;
-    }
-
-    [McpServerTool(Name = ToolNames.IngestFile, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
-    [McpToolScope(ToolScope.All)]
-    [CommandDescription("Indexes one file from disk into memory. The path must lie inside the project's configured scope ({command} settings ingest scope add); an unscoped project refuses every ingest.")]
-    public async Task<ApiEnvelope<IngestResult>> IngestFile(
-        [Description("The project id.")] [Optional] [DefaultParameterValue("")]
-        string projectId,
-        [Description("Path of the file to index.")]
-        string path,
-        [Description("Optional context label.")]
+        "Deletes committed memory, by exactly one of hash or context. A hash deletes the whole write behind it: the chunks of a multi-chunk add_memory share one write, so any chunk hash deletes all of them. " +
+        "A context deletes every entry stored under that label. Returns {deleted}, the true row count; an unknown hash or context is not an error and reports 0. " +
+        "Passing both or neither is refused with invalid-argument. There is no update: to change a memory, delete it and add_memory the new text.")]
+    public async Task<ApiEnvelope<DeletedResult>> DeleteMemory(
+        [Description(ToolText.ProjectId)] string? projectId = null,
+        [Description("A content hash from query or get_entry. Any chunk of a multi-chunk write reaches the whole write. Omit when context is given.")]
+        string? hash = null,
+        [Description("A context label (get_statistics section=store lists them). Deletes every entry under it. Omit when hash is given.")]
         string? context = null,
         CancellationToken cancellationToken = default)
     {
-        var canonical = await gate.RequireAsync(projectId, AccessRequirement.Write, ToolNames.IngestFile, cancellationToken);
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var canonical = await gate.RequireAsync(projectId, AccessRequirement.Destructive, ToolNames.DeleteMemory, cancellationToken);
+        if (string.IsNullOrWhiteSpace(hash) == string.IsNullOrWhiteSpace(context))
+        {
+            throw new ArgumentException("delete_memory takes exactly one of hash or context.");
+        }
 
-        var indexed = await store.IngestFileAsync(canonical, path, context, cancellationToken);
-        var result = new IngestResult(indexed);
-        var envelope = await gate.WrapAsync(canonical, result, cancellationToken);
-        return envelope;
+        var deleted = !string.IsNullOrWhiteSpace(hash)
+            ? await store.DeleteAsync(canonical, hash, cancellationToken)
+            : await store.DeleteContextAsync(canonical, context!, cancellationToken);
+        return await gate.WrapAsync(canonical, new DeletedResult(deleted), cancellationToken);
     }
 
-    [McpServerTool(Name = ToolNames.IngestDirectory, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
+    [McpServerTool(Name = ToolNames.Ingest, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [CommandDescription(
-        "Recursively indexes a directory tree into memory, skipping unchanged files. The path must lie inside the project's configured scope ({command} settings ingest scope add); an unscoped project refuses every ingest.")]
-    public async Task<ApiEnvelope<ScannedResult>> IngestDirectory(
-        [Description("The project id.")] [Optional] [DefaultParameterValue("")]
+        "Indexes a file, or a directory tree recursively, from disk into memory; unchanged files are skipped. Returns {target, count}: for a file, count is 1 when indexed and 0 when unchanged or skipped; for a directory, the files indexed (unchanged files count 0). " +
+        "The path must lie inside the project's ingest scope ({command} settings ingest scope add); an unscoped project refuses every ingest with path-outside-scope. " +
+        "For a directory that should stay current, use add_watch instead.")]
+    public async Task<ApiEnvelope<IngestOutcome>> Ingest(
+        [Description(ToolText.ProjectId)] [Optional] [DefaultParameterValue("")]
         string projectId,
-        [Description("Path of the directory to index.")]
+        [Description("Absolute path of a file or a directory inside the project's ingest scope.")]
         string path,
-        [Description("Optional context label applied to all files.")]
+        [Description("Context label for every indexed file; the project's default context when omitted.")]
         string? context = null,
         CancellationToken cancellationToken = default)
     {
-        var canonical = await gate.RequireAsync(projectId, AccessRequirement.Write, ToolNames.IngestDirectory, cancellationToken);
+        var canonical = await gate.RequireAsync(projectId, AccessRequirement.Write, ToolNames.Ingest, cancellationToken);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        var scanned = await store.IngestDirectoryAsync(canonical, path, context, cancellationToken);
-        var result = new ScannedResult(scanned);
-        var envelope = await gate.WrapAsync(canonical, result, cancellationToken);
-        return envelope;
-    }
-
-    [McpServerTool(Name = ToolNames.EmbedDeferredEntries, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
-    [McpToolScope(ToolScope.All)]
-    [Description("Embeds deferred entries in batches (used when no model was configured at write time).")]
-    public async Task<ApiEnvelope<EmbedResult>> EmbedPending(
-        [Description("The project id.")] string? projectId = null,
-        [Description("Maximum rows to process in this call; omit for all.")]
-        int? limit = null,
-        CancellationToken cancellationToken = default)
-    {
-        var canonical = await gate.RequireAsync(projectId, AccessRequirement.Write, ToolNames.EmbedDeferredEntries, cancellationToken);
-
-        var result = await store.EmbedPendingAsync(canonical, limit, cancellationToken);
-        var embedResult = new EmbedResult(result.Processed, result.Pending);
-        var envelope = await gate.WrapAsync(canonical, embedResult, cancellationToken);
-        return envelope;
+        var outcome = Directory.Exists(path)
+            ? new IngestOutcome(IngestTarget.Directory, await store.IngestDirectoryAsync(canonical, path, context, cancellationToken))
+            : new IngestOutcome(IngestTarget.File, await store.IngestFileAsync(canonical, path, context, cancellationToken));
+        return await gate.WrapAsync(canonical, outcome, cancellationToken);
     }
 
     /// <summary>
@@ -569,15 +512,17 @@ public sealed partial class MemoryTools(
             yield return new GaugeReading(FusionStats.TopStrengthMetric, strength, "ratio");
         }
 
-        if (results.Stats is { } stats)
+        if (results.Stats is not { } stats)
         {
-            if (stats.TopMargin is { } margin)
-            {
-                yield return new GaugeReading(FusionStats.TopMarginMetric, margin, "ratio");
-            }
-
-            yield return new GaugeReading(FusionStats.LegsFiredMetric, stats.ParticipatingLegs.Count, "legs");
+            yield break;
         }
+
+        if (stats.TopMargin is { } margin)
+        {
+            yield return new GaugeReading(FusionStats.TopMarginMetric, margin, "ratio");
+        }
+
+        yield return new GaugeReading(FusionStats.LegsFiredMetric, stats.ParticipatingLegs.Count, "legs");
     }
 
     [GeneratedRegex(@"\s+")]
@@ -594,10 +539,32 @@ public sealed partial class MemoryTools(
     private static string QueryFingerprint(string query) => $"{query.Length} chars, sha256 {ContentHash.OfValue(query)}";
 
     [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
-    public sealed record WriteResult(string Hash, string Path, string Context, long CreatedAt, bool Stored = true, string? Reason = null);
+    public sealed record WriteResult(
+        [property: Description("Content hash of the stored entry.")]
+        string Hash,
+        [property: Description("Path of the stored entry.")]
+        string Path,
+        [property: Description("Context that contains the entry.")]
+        string Context,
+        [property: Description("Unix timestamp when the entry was created.")]
+        long CreatedAt,
+        [property: Description("True when the entry was stored.")]
+        bool Stored = true,
+        [property: Description("Reason the entry was not stored, when Stored is false.")]
+        string? Reason = null);
 
     [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
-    public sealed record GetResult(string Hash, string Value, string Path, string Context, long CreatedAt);
+    public sealed record GetResult(
+        [property: Description("Content hash of the entry.")]
+        string Hash,
+        [property: Description("Stored entry content.")]
+        string Value,
+        [property: Description("Path of the entry.")]
+        string Path,
+        [property: Description("Context that contains the entry.")]
+        string Context,
+        [property: Description("Unix timestamp when the entry was created.")]
+        long CreatedAt);
 
     /// <summary>
     ///     Warning is set only by the query guard's annotate tier (docs/adr/0040) or a corpus's
@@ -612,43 +579,68 @@ public sealed partial class MemoryTools(
     /// </summary>
     [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
     public sealed record SearchResultList(
+        [property: Description("Memory results ordered by rank.")]
         IReadOnlyList<MemorySearchResult> Results,
+        [property: Description("Warning about degraded search, when present.")]
         string? Warning = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [property: Description("Code search results, when the query included code.")]
         IReadOnlyList<CodeSearchResult>? Code = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [property: Description("Per-hash retrieval evidence, when available.")]
         IReadOnlyDictionary<string, RetrievalEvidence>? EvidenceByHash = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [property: Description("Fusion statistics for this response, when enough results exist.")]
         FusionStats? FusionStats = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        [property: Description("True when the ranking has no absolute relevance backing.")]
         bool Unranked = false,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [property: Description("Score-floor cuts for a response that has fewer results than its limit.")]
         IReadOnlyList<FloorTruncation>? Truncation = null);
 
     /// <summary>One score floor's truncation report: which floor, its threshold, and how many candidates it dropped.</summary>
     [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
-    public sealed record FloorTruncation(string Floor, double Threshold, int Dropped);
+    public sealed record FloorTruncation(
+        [property: Description("Name of the score floor that removed candidates.")]
+        string Floor,
+        [property: Description("Threshold used by the score floor.")]
+        double Threshold,
+        [property: Description("Number of candidates removed by the score floor.")]
+        int Dropped);
 
     [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
-    public sealed record ListResult(JsonNode Files);
+    public sealed record ListResult(
+        [property: Description("The indexed files as a tree: each key is a path segment; a file is an empty object, a directory holds its children.")]
+        FileTreeNode Files);
+
+    /// <summary>One level of the file tree: path segment to its children; a file has none.</summary>
+    public sealed class FileTreeNode() : Dictionary<string, FileTreeNode>(StringComparer.Ordinal)
+    {
+        /// <summary>The tree the store serialized, rebuilt node by node in its order.</summary>
+        internal static FileTreeNode From(JsonNode? json)
+        {
+            var node = new FileTreeNode();
+            if (json is not JsonObject children)
+            {
+                return node;
+            }
+
+            foreach (var (segment, child) in children)
+            {
+                node[segment] = From(child);
+            }
+
+            return node;
+        }
+    }
+
 
     [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
-    public sealed record StatsResult(int Entries, int Pending, IReadOnlyList<string> Contexts);
+    public sealed record DeletedResult(
+        [property: Description("Number of entries deleted by the operation.")]
+        int Deleted);
 
-    [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
-    public sealed record DeletedResult(int Deleted);
-
-    [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
-    public sealed record DeletedContextResult(int Deleted);
-
-    [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
-    public sealed record IngestResult(int Indexed);
-
-    [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
-    public sealed record ScannedResult(int Scanned);
-
-    [UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
-    public sealed record EmbedResult(int Processed, int Pending);
 
     private static partial class Log
     {

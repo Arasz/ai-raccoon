@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.SearchQuality;
@@ -11,76 +12,72 @@ public sealed class QualityTools(
     ISearchQualityService qualityService,
     IToolGate gate)
 {
-    [McpServerTool(Name = ToolNames.SetMemoryUsageRecord, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = ToolNames.RecordUsage, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [Description(
-        "Records that the agent read a file that appeared in a prior query result. " +
-        "Updates the existing quality record keyed by correlationId; the record must belong to this project, " +
-        "and recorded is false when none does. " +
-        "Call this when the agent opens a file that was returned by query. " +
-        "servedRank is the 1-based rank the file was served at, when known; rank-only telemetry " +
-        "is section-ambiguous under kind=both by design.")]
-    public async Task<ApiEnvelope<FollowThroughResult>> RecordFollowThrough(
-        [Description("The project id.")] [Optional] [DefaultParameterValue("")]
+        "Records how the result of a prior query call was used, by its correlationId: the items the agent used, a usefulness grade, or both. " +
+        "Recording an item twice keeps one entry. get_entry with a correlationId records its entry already. A blank item or a rank below 1 refuses the whole call before anything is recorded. " +
+        "Returns {recorded}: false when no query record with that correlationId belongs to this project. " +
+        "A call with neither used nor grade is refused with invalid-argument. get_statistics section=quality reads the aggregate.")]
+    public async Task<ApiEnvelope<UsageResult>> RecordUsage(
+        [Description(ToolText.ProjectId)] [Optional] [DefaultParameterValue("")]
         string projectId,
-        [Description("The correlationId returned by the preceding query call.")]
+        [Description("The correlationId from the meta of the query call this usage is about.")]
         string correlationId,
-        [Description("Absolute path of the file the agent read.")]
-        string filePath,
-        [Description("1-based rank the file was served at, when known.")]
-        int? servedRank = null,
-        CancellationToken cancellationToken = default)
-    {
-        var canonical = await gate.RequireAsync(projectId, AccessRequirement.Write, ToolNames.SetMemoryUsageRecord, cancellationToken);
-
-        var recorded = await qualityService.RecordFollowThroughAsync(canonical, correlationId, filePath, servedRank, cancellationToken);
-        var envelope = await gate.WrapAsync(canonical, new FollowThroughResult(recorded), cancellationToken);
-
-        return envelope;
-    }
-
-    [McpServerTool(Name = ToolNames.SetQueryResultGrade, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [McpToolScope(ToolScope.All)]
-    [Description(
-        "Records a human usefulness grade (1-5) for a prior query call. " +
-        "Updates the existing quality record keyed by correlationId; the record must belong to this project, " +
-        "and recorded is false when none does.")]
-    public async Task<ApiEnvelope<GradeResult>> RecordGrade(
-        [Description("The project id.")] [Optional] [DefaultParameterValue("")]
-        string projectId,
-        [Description("The correlationId returned by the preceding query call.")]
-        string correlationId,
-        [Description("Usefulness grade 1-5 (5=best).")]
-        int grade,
-        [Description("Optional note explaining the grade.")]
+        [Description("The returned items the agent used: each a content hash or an absolute file path, with its 1-based rank when known.")]
+        IReadOnlyList<UsedItem>? used = null,
+        [Description("Usefulness grade of the whole result, from 1 (useless) to 5 (best).")] [Range(1, 5)]
+        int? grade = null,
+        [Description("With grade only: a short note explaining the grade.")]
         string? note = null,
         CancellationToken cancellationToken = default)
     {
-        var canonical = await gate.RequireAsync(projectId, AccessRequirement.Write, ToolNames.SetQueryResultGrade, cancellationToken);
+        var canonical = await gate.RequireAsync(projectId, AccessRequirement.Write, ToolNames.RecordUsage, cancellationToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(correlationId);
+        if (used is not { Count: > 0 } && grade is null)
+        {
+            throw new ArgumentException("record_usage needs used, grade, or both.");
+        }
 
-        var recorded = await qualityService.RecordGradeAsync(canonical, correlationId, grade, note, cancellationToken);
-        var envelope = await gate.WrapAsync(canonical, new GradeResult(recorded), cancellationToken);
+        switch (grade)
+        {
+            case < 1 or > 5:
+                throw new ArgumentException($"grade must be between 1 and 5 (was {grade}).");
+            case null when note is not null:
+                throw new ArgumentException("note goes with grade.");
+        }
 
-        return envelope;
+        foreach (var item in used ?? [])
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(item.Item, nameof(used));
+            if (item.Rank is < 1)
+            {
+                throw new ArgumentException($"rank must be 1 or more (was {item.Rank}).", nameof(used));
+            }
+        }
+
+        var recorded = true;
+        foreach (var item in used ?? [])
+        {
+            recorded &= await qualityService.RecordFollowThroughAsync(canonical, correlationId, item.Item, item.Rank, cancellationToken);
+        }
+
+        if (grade is { } value)
+        {
+            recorded &= await qualityService.RecordGradeAsync(canonical, correlationId, value, note, cancellationToken);
+        }
+
+        return await gate.WrapAsync(canonical, new UsageResult(recorded), cancellationToken);
     }
 
-    [McpServerTool(Name = ToolNames.GetQualityReport, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [McpToolScope(ToolScope.All)]
-    [Description(
-        "Aggregated search-quality metrics: total searches, follow-through searches, graded searches, average grade, coverage rate, searches/day. Window defaults to last 7 days (absolute DateTimeOffset). Project id defaults to working-directory project. Aggregate — no per-row grades included.")]
-    public async Task<ApiEnvelope<SearchQualityMetrics>> GetQualityReport(
-        [Description("The project id.")] [Optional] [DefaultParameterValue("")]
-        string projectId,
-        [Description("Window start as absolute DateTimeOffset; defaults to 7 days before now.")]
-        DateTimeOffset? from = null,
-        CancellationToken cancellationToken = default)
-    {
-        var canonical = await gate.RequireAsync(projectId, AccessRequirement.Read, ToolNames.GetQualityReport, cancellationToken);
-        var metrics = await qualityService.GetMetricsAsync(canonical, from, cancellationToken);
-        return await gate.WrapAsync(canonical, metrics, cancellationToken);
-    }
+    /// <summary>One returned item the agent used.</summary>
+    public sealed record UsedItem(
+        [property: Description("A content hash or an absolute file path from the query result.")]
+        string Item,
+        [property: Description("The 1-based rank the item was served at, when known.")]
+        int? Rank = null);
 
-    public sealed record FollowThroughResult(bool Recorded);
-
-    public sealed record GradeResult(bool Recorded);
+    public sealed record UsageResult(
+        [property: Description("True when a query record with this correlationId belongs to this project and was updated.")]
+        bool Recorded);
 }

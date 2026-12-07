@@ -83,7 +83,7 @@ public sealed record SemanticaImportPlan(
             .Where(import => import.SourceNamespace == mapping.SourceNamespace)
             .ToDictionary(import => import.ExternalId, StringComparer.Ordinal);
 
-        private readonly Dictionary<string, DecisionEdgeKind> _kinds = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, DecisionEdgeKind> _kinds = [with(StringComparer.Ordinal)];
 
         private readonly List<DecisionLink> _links =
         [

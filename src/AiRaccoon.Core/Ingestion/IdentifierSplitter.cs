@@ -47,7 +47,7 @@ public static partial class IdentifierSplitter
             return "";
         }
 
-        HashSet<string> seen = new(StringComparer.Ordinal);
+        HashSet<string> seen = [with(StringComparer.Ordinal)];
         List<string> kept = [];
         foreach (Match match in TokenRegex().Matches(chunkText))
         {

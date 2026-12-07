@@ -24,8 +24,8 @@ namespace AiRaccoon.Tests.Unit.Mcp;
 public sealed class MemorySearchFusionSignalMetricsTests
 {
     private readonly StubCodeSearch _codeSearch = new();
-    private readonly EvidenceStore _store = new();
     private readonly SpyMeasurementRecorder _recorder = new();
+    private readonly EvidenceStore _store = new();
 
     private MemoryTools CreateTools(IMeasurementRecorder? recorder = null) =>
         new(_store,
@@ -46,9 +46,9 @@ public sealed class MemorySearchFusionSignalMetricsTests
         ];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["hash-a"] = new RetrievalEvidence("hash-a", 1.0,
+            ["hash-a"] = new("hash-a", 1.0,
                 [new LegRank("fts", 1), new LegRank("vector", 1)], 0.82),
-            ["hash-b"] = new RetrievalEvidence("hash-b", 0.5, [new LegRank("fts", 2)], null)
+            ["hash-b"] = new("hash-b", 0.5, [new LegRank("fts", 2)], null)
         };
         _store.StubStats = new FusionStats(0.5, null, 0.0328, ["fts", "vector"]);
     }
@@ -88,7 +88,7 @@ public sealed class MemorySearchFusionSignalMetricsTests
         _store.StubResults = [new MemorySearchResult("hash-a", 0.9, "a.md", "only")];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["hash-a"] = new RetrievalEvidence("hash-a", 1.0, [new LegRank("fts", 1)], null)
+            ["hash-a"] = new("hash-a", 1.0, [new LegRank("fts", 1)], null)
         };
         // Single-result stats: margins null (fewer than 2 results), strength domain defined.
         _store.StubStats = new FusionStats(null, null, 0.0164, ["fts"]);
@@ -182,11 +182,9 @@ public sealed class MemorySearchFusionSignalMetricsTests
     {
         public IReadOnlyList<CodeSearchResult> StubResults { get; set; } = [];
 
-        public Task<CodeSearchResults> SearchAsync(CodeSearchQuery query, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new CodeSearchResults(StubResults));
+        public Task<CodeSearchResults> SearchAsync(CodeSearchQuery query, CancellationToken cancellationToken = default) => Task.FromResult(new CodeSearchResults(StubResults));
 
-        public Task<CodeEntry?> GetAsync(string projectId, string hash, CancellationToken cancellationToken = default) =>
-            Task.FromResult<CodeEntry?>(null);
+        public Task<CodeEntry?> GetAsync(string projectId, string hash, CancellationToken cancellationToken = default) => Task.FromResult<CodeEntry?>(null);
     }
 
     private sealed class SpyMeasurementRecorder : IMeasurementRecorder
@@ -198,8 +196,7 @@ public sealed class MemorySearchFusionSignalMetricsTests
 
     private sealed class ThrowingMeasurementRecorder : IMeasurementRecorder
     {
-        public void Record(Measurement measurement) =>
-            throw new InvalidOperationException("telemetry write failure (injected)");
+        public void Record(Measurement measurement) => throw new InvalidOperationException("telemetry write failure (injected)");
     }
 
     /// <summary>Unmigrated gate: these search-behavior tests predate the project-ids repair,

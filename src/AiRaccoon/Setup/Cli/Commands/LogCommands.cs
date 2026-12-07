@@ -1,7 +1,7 @@
-using AiRaccoon.Core.Setup;
 using System.CommandLine;
 using System.Globalization;
 using AiRaccoon.Core.Projects;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Infrastructure.Logging;
 using AiRaccoon.Infrastructure.Observability;
 using AiRaccoon.Infrastructure.Sqlite;
@@ -71,8 +71,9 @@ public sealed partial class LogCommands(
     private const string SelectSnapshotsSql =
         "SELECT id AS Id, captured_at AS CapturedAt, body AS Body FROM log_settings_snapshots WHERE id IN @ids ORDER BY id";
 
-    private static readonly string AppName = ToolName.Command;
     private const string CommandName = "logs dump";
+
+    private static readonly string AppName = ToolName.Command;
 
     public async Task<int> DumpAsync(ParseResult parseResult, StandardStreams streams, CancellationToken cancellationToken)
     {
@@ -271,7 +272,8 @@ public sealed partial class LogCommands(
         IReadOnlyDictionary<string, TraceMetrics> metricsByTrace, IReadOnlyList<string> secrets,
         StandardStreams streams)
     {
-        var headerLine = $"{FormatTimestamp(entry.RecordedAt)} {entry.Level} event={Show(entry.EventId)} {entry.Category} app={entry.AppVersion} snapshot={Show(entry.SnapshotId)} trace={Show(entry.TraceId)} span={Show(entry.SpanId)}";
+        var headerLine =
+            $"{FormatTimestamp(entry.RecordedAt)} {entry.Level} event={Show(entry.EventId)} {entry.Category} app={entry.AppVersion} snapshot={Show(entry.SnapshotId)} trace={Show(entry.TraceId)} span={Show(entry.SpanId)}";
         await streams.WriteOutputLineAsync(headerLine);
         await WriteIndentedFieldAsync("message", entry.Message.RedactSecrets(secrets) ?? "", streams);
         if (!string.IsNullOrEmpty(entry.ExceptionText))
@@ -393,11 +395,11 @@ public sealed partial class LogCommands(
         if (request.ProjectId is { } projectId)
         {
             filters.Add("""
-                EXISTS (
-                    SELECT 1 FROM json_each(project_id) AS project_member
-                    WHERE project_member.type = 'text' AND project_member.value IN @projectIds
-                )
-                """);
+                        EXISTS (
+                            SELECT 1 FROM json_each(project_id) AS project_member
+                            WHERE project_member.type = 'text' AND project_member.value IN @projectIds
+                        )
+                        """);
             parameters.Add("projectIds", request.StoredSpellings.Count == 0 ? [projectId] : request.StoredSpellings);
         }
 
@@ -475,7 +477,8 @@ public sealed partial class LogCommands(
 
         if (since.Instant is { } from && until.Instant is { } to && from > to)
         {
-            streams.WriteErrorLine($"{AppName}:  {CommandName}: --since {FormatTimestamp(from.ToUnixTimeSeconds())} is after --until {FormatTimestamp(to.ToUnixTimeSeconds())} — the window is empty; swap the two bounds");
+            streams.WriteErrorLine(
+                $"{AppName}:  {CommandName}: --since {FormatTimestamp(from.ToUnixTimeSeconds())} is after --until {FormatTimestamp(to.ToUnixTimeSeconds())} — the window is empty; swap the two bounds");
             return new DumpRequestWithCode(null, ErrorCode.Usage.InvalidValue);
         }
 
@@ -495,7 +498,6 @@ public sealed partial class LogCommands(
 
         streams.WriteErrorLine($"{AppName}: {CommandName}: --limit must be between 1 and {MaxLimit}, got {limit}");
         return new DumpRequestWithCode(null, ErrorCode.Usage.InvalidValue);
-
     }
 
     /// <summary>
@@ -537,14 +539,7 @@ public sealed partial class LogCommands(
         return seconds > (now - DateTimeOffset.MinValue).TotalSeconds
             ? new TimedError(null, $"{option} reaches further back than any date, got '{value}'")
             : new TimedError(now - TimeSpan.FromSeconds(seconds), null);
-
     }
-
-    private static async Task<bool> TableExistsAsync(SqliteConnection connection, string table,
-        CancellationToken cancellationToken) =>
-        await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @table",
-            new { table }, cancellationToken: cancellationToken)) > 0;
 
     /// <summary>The resolved key, or null with the exit code once the failure is logged and on stderr.</summary>
     private async Task<ResolvedKeyWithCode> TryResolveKeyAsync(StandardStreams streams,
@@ -655,8 +650,11 @@ public sealed partial class LogCommands(
 
 
     internal readonly record struct DumpStatement(string Sql, DynamicParameters Parameters);
+
     private readonly record struct TimedError(DateTimeOffset? Instant, string? Error);
+
     private readonly record struct ResolvedKeyWithCode(ResolvedKey? Key, int Exit);
+
     private readonly record struct DumpRequestWithCode(DumpRequest? Request, int Exit);
 
     private static partial class Log

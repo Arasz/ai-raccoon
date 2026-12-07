@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AiRaccoon.Core.Decisions;
@@ -10,6 +11,7 @@ using AiRaccoon.Core.Watch;
 using AiRaccoon.Decisions;
 using AiRaccoon.Decisions.Client;
 using AiRaccoon.Hosting.Node;
+using AiRaccoon.Sharing;
 using CommunityToolkit.Diagnostics;
 
 namespace AiRaccoon.Settings;
@@ -47,7 +49,7 @@ internal sealed class SettingsServerErrorException(string message) : Exception(m
 ///     </para>
 /// </summary>
 internal sealed class ServerSettingsStore : ISettingsStore, IModelMigrationStore, ICodeEngineStore, IRepairStore,
-    IPromotionQueuePruneStore, IMaintenanceStatsStore, INoiseSummaryStore, IWatchRegisteredStore, IProjectDirectory, IWatchControl, IDecisionClient
+    IPromotionQueuePruneStore, IMaintenanceStatsStore, INoiseSummaryStore, IWatchRegisteredStore, IProjectDirectory, IWatchControl, IDecisionClient, IPromotionCandidates
 {
     /// <summary>Every 409 body reaches a user's terminal; the read stops at this many characters.</summary>
     private const int RefusalBodyMaxLength = 4096;
@@ -194,6 +196,69 @@ internal sealed class ServerSettingsStore : ISettingsStore, IModelMigrationStore
         var response = await SendAsync(token => _client.GetAsync(PromotionQueuePruneProtocol.Path, token), cancellationToken);
         await EnsureAsync(response, cancellationToken);
         return (await response.Content.ReadFromJsonAsync<PromotionQueueOrphanReport>(cancellationToken))!;
+    }
+
+    /// <inheritdoc />
+    public async Task<PromotionCandidateList> ListAsync(string? projectId, int limit, bool includeFullValue, bool allProjects,
+        CancellationToken ct = default)
+    {
+        var response = await SendAsync(token =>
+            _client.GetAsync(PromotionCandidatesProtocol.ListQuery(projectId, limit, includeFullValue, allProjects), token), ct);
+        await EnsureCandidatesAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<PromotionCandidateList>(ct))!;
+    }
+
+    /// <inheritdoc />
+    public async Task<PromotionRejectResult> RejectAsync(string projectId, string? hash, CancellationToken ct = default)
+    {
+        var response = await SendAsync(token =>
+            _client.PostAsJsonAsync(PromotionCandidatesProtocol.RejectPath, new PromotionRejectRequest(projectId, hash), token), ct);
+        await EnsureCandidatesAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<PromotionRejectResult>(ct))!;
+    }
+
+    /// <summary>Recognized candidate refusals keep their kind; other responses use the common error mapping.</summary>
+    private async Task EnsureCandidatesAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.StatusCode is not (HttpStatusCode.UnprocessableEntity or HttpStatusCode.Forbidden or HttpStatusCode.ServiceUnavailable))
+        {
+            await EnsureAsync(response, cancellationToken);
+            return;
+        }
+
+        var mediaType = response.Content.Headers.ContentType?.MediaType ?? "application/problem+json";
+        var body = await ReadRefusalBodyAsync(response.Content, cancellationToken);
+        string? kind = null;
+        string? detail = null;
+        try
+        {
+            using var problem = JsonDocument.Parse(body);
+            var root = problem.RootElement;
+            kind = Text(root, PromotionCandidatesProtocol.KindField);
+            detail = Text(root, "detail") ?? Text(root, "title");
+        }
+        catch (JsonException)
+        {
+        }
+
+        var knownRefusal = response.StatusCode == HttpStatusCode.UnprocessableEntity
+                           || response.StatusCode == HttpStatusCode.Forbidden && kind == "access-denied"
+                           || response.StatusCode == HttpStatusCode.ServiceUnavailable && kind == "model-migration-in-progress";
+        if (knownRefusal)
+        {
+            throw new SharingRefusedException(
+                kind ?? "invalid-argument",
+                TerminalText.Sanitize(detail ?? "the server refused the request"));
+        }
+
+        response.Content.Dispose();
+        response.Content = new StringContent(body, Encoding.UTF8, mediaType);
+        await EnsureAsync(response, cancellationToken);
+
+        static string? Text(JsonElement root, string name) =>
+            root.ValueKind == JsonValueKind.Object && root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
     }
 
     /// <inheritdoc />

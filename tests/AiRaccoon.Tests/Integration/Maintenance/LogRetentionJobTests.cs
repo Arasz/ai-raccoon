@@ -5,12 +5,11 @@ using AiRaccoon.Infrastructure.Sqlite;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Time.Testing;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Maintenance;
 
@@ -291,8 +290,7 @@ public sealed class LogRetentionJobTests : IDisposable
             .ShouldContain(message => message.StartsWith("log_entries held 11 rows"));
     }
 
-    private async Task<LogRetentionReport> ReapAsync(SqliteConnection connection) =>
-        await new LogRetentionService(_time).PruneAsync(connection, TestContext.Current.CancellationToken);
+    private async Task<LogRetentionReport> ReapAsync(SqliteConnection connection) => await new LogRetentionService(_time).PruneAsync(connection, TestContext.Current.CancellationToken);
 
     private async Task<SqliteConnection> OpenAsync() => await _factory.OpenBankAsync(TestContext.Current.CancellationToken);
 
@@ -314,11 +312,9 @@ public sealed class LogRetentionJobTests : IDisposable
                 traceId
             });
 
-    private static Task<long> LiveCountAsync(SqliteConnection connection) =>
-        connection.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM log_entries");
+    private static Task<long> LiveCountAsync(SqliteConnection connection) => connection.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM log_entries");
 
-    private static Task<long> AggregateSumAsync(SqliteConnection connection) =>
-        connection.ExecuteScalarAsync<long>("SELECT COALESCE(SUM(count), 0) FROM log_aggregates");
+    private static Task<long> AggregateSumAsync(SqliteConnection connection) => connection.ExecuteScalarAsync<long>("SELECT COALESCE(SUM(count), 0) FROM log_aggregates");
 
     /// <summary>One aggregate row read as rows, so a second row for the same bucket fails loudly instead of summing silently.</summary>
     private static Task<AggregateRow> ReadTheOneAggregateAsync(SqliteConnection connection) =>

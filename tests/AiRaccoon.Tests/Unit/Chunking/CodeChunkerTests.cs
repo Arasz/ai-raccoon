@@ -23,8 +23,7 @@ public sealed class CodeChunkerTests
 
     /// <summary>Three self-contained top-level functions, no blank lines: each `{ }` pair returns
     /// to brace-balance 0 at its own close, so zero-crossings recur without any blank-line help.</summary>
-    private static string ThreeFunctionsNoBlankLines() =>
-        string.Concat(Enumerable.Range(1, 3).Select(i => $"void M{i}()\n{{\n    DoWork();\n}}\n"));
+    private static string ThreeFunctionsNoBlankLines() => string.Concat(Enumerable.Range(1, 3).Select(i => $"void M{i}()\n{{\n    DoWork();\n}}\n"));
 
     /// <summary>Mirrors CodeChunker's own SplitLines: each line keeps its trailing '\n' except a
     /// possible final unterminated line; no phantom empty final element for a trailing '\n'.</summary>
@@ -122,7 +121,7 @@ public sealed class CodeChunkerTests
     [Fact]
     public void Chunk_LineRanges_WithAHardSplitLine_StillCoverTheFile_OnlyTheSplitLineRepeats()
     {
-        var lines = new List<string> { "a();", "b();", new string('z', 300), "c();" };
+        var lines = new List<string> { "a();", "b();", new('z', 300), "c();" };
         var text = $"{string.Join('\n', lines)}\n";
 
         // Its own budget, not DefaultBudget: this pins hard-split line accounting, and a budget wide

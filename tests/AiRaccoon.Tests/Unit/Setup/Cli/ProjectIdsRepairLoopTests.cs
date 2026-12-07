@@ -28,6 +28,74 @@ namespace AiRaccoon.Tests.Unit.Setup.Cli;
 [Trait(TestCategories.Speed, TestCategories.Fast)]
 public sealed class ProjectIdsRepairLoopTests
 {
+    /// <summary>The P3 clause those two alias rows produce, spelled out where the verdicts assert it.</summary>
+    private const string P3Armed = "P3 armed (2 alias, 0 dropped)";
+
+    private static readonly Dictionary<string, string> LoopTranscripts = new(StringComparer.Ordinal)
+    {
+        ["converges"] = """
+                        exit 0; requests 2; reports 3
+                        project-ids repair: 3 id(s) censused — 2 fold, 0 drop (test residue), 0 retire (registered, empty), 0 need a human to attribute, 1 need nothing (already correct or empty). Request will be queued for the server.
+                        project-ids repair: 2 id(s) own entries with no projects-table registration.
+                        project-ids repair: 'a' owns 2 entries (0 NULL-context, fold), 0 queued — folds to 'w'
+                        project-ids repair: 'b' owns 2 entries (0 NULL-context, fold), 0 queued — folds to 'w'
+                        project-ids repair: pass 1/3 — derived 2 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
+                        project-ids repair: pass 1/3 — reaped: moved 2 row(s); census totals 4 → 4 entries.
+                        project-ids repair: pass 2/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
+                        project-ids repair: pass 2/3 — reaped: moved 2 row(s); census totals 4 → 4 entries.
+                        project-ids repair: summary — converged: 0 fold, 0 drop, 0 retire, 0 unresolved, 0 pinned, P3 armed (2 alias, 0 dropped).
+                        """,
+        ["writers-active"] = """
+                             exit 38; requests 3; reports 4
+                             project-ids repair: 2 id(s) censused — 1 fold, 0 drop (test residue), 0 retire (registered, empty), 0 need a human to attribute, 1 need nothing (already correct or empty). Request will be queued for the server.
+                             project-ids repair: 1 id(s) own entries with no projects-table registration.
+                             project-ids repair: 'a' owns 2 entries (0 NULL-context, fold), 0 queued — folds to 'w'
+                             project-ids repair: pass 1/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
+                             project-ids repair: pass 1/3 — reaped: moved 0 row(s); census totals 2 → 4 entries.
+                             project-ids repair: pass 1/3 — census totals grew (2 → 4); writers are active under folded ids — quiesce writers, then the loop re-checks.
+                             project-ids repair: pass 2/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
+                             project-ids repair: pass 2/3 — reaped: moved 0 row(s); census totals 4 → 6 entries.
+                             project-ids repair: pass 2/3 — census totals grew (4 → 6); writers are active under folded ids — quiesce writers, then the loop re-checks.
+                             project-ids repair: pass 3/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
+                             project-ids repair: pass 3/3 — reaped: moved 0 row(s); census totals 6 → 8 entries.
+                             project-ids repair: pass 3/3 — census totals grew (6 → 8); writers are active under folded ids — quiesce writers, then the loop re-checks.
+                             project-ids repair: summary — writers-active: 1 fold, 0 drop, 0 retire, 0 unresolved, 0 pinned — census totals grew 2 → 8 entries across 3 pass(es); quiesce writers under folded ids ('a'), then re-run 'repair project-ids'.
+                             """,
+        ["bound-without-growth"] = """
+                                   exit 37; requests 3; reports 4
+                                   project-ids repair: 2 id(s) censused — 1 fold, 0 drop (test residue), 0 retire (registered, empty), 0 need a human to attribute, 1 need nothing (already correct or empty). Request will be queued for the server.
+                                   project-ids repair: 1 id(s) own entries with no projects-table registration.
+                                   project-ids repair: 'a' owns 4 entries (0 NULL-context, fold), 0 queued — folds to 'w'
+                                   project-ids repair: pass 1/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
+                                   project-ids repair: pass 1/3 — reaped: moved 1 row(s); census totals 4 → 4 entries.
+                                   project-ids repair: pass 2/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
+                                   project-ids repair: pass 2/3 — reaped: moved 1 row(s); census totals 4 → 4 entries.
+                                   project-ids repair: pass 3/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
+                                   project-ids repair: pass 3/3 — reaped: moved 1 row(s); census totals 4 → 4 entries.
+                                   project-ids repair: summary — stuck: 1 fold, 0 drop, 0 retire, 0 unresolved, 0 pinned — still actionable after 3 pass(es) with no census growth; quiesce writers under folded ids and check the server log for the job receipt, then re-run.
+                                   """,
+        ["new-loser-appears"] = """
+                                exit 0; requests 2; reports 3
+                                project-ids repair: 2 id(s) censused — 1 fold, 0 drop (test residue), 0 retire (registered, empty), 0 need a human to attribute, 1 need nothing (already correct or empty). Request will be queued for the server.
+                                project-ids repair: 1 id(s) own entries with no projects-table registration.
+                                project-ids repair: 'a' owns 2 entries (0 NULL-context, fold), 0 queued — folds to 'w'
+                                project-ids repair: pass 1/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
+                                project-ids repair: pass 1/3 — reaped: moved 2 row(s); census totals 2 → 4 entries.
+                                project-ids repair: pass 1/3 — census totals grew (2 → 4); writers are active under folded ids — quiesce writers, then the loop re-checks.
+                                project-ids repair: pass 2/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
+                                project-ids repair: pass 2/3 — reaped: moved 2 row(s); census totals 4 → 4 entries.
+                                project-ids repair: summary — converged: 0 fold, 0 drop, 0 retire, 0 unresolved, 0 pinned, P3 armed (2 alias, 0 dropped).
+                                """
+    };
+
+    /// <summary>
+    ///     The durable map an applied bank holds under the test map ('a' and 'b' fold to 'w'):
+    ///     every fake census carries it, so the D6 (iv) clause reads real rows instead of a
+    ///     constant — the same two aliases <see cref="TempScope" /> writes to disk.
+    /// </summary>
+    private static readonly ProjectIdAliasEntry[] DurableAliases =
+        [new("a", "w"), new("b", "w")];
+
     /// <summary>
     ///     F AC(1): one invocation converges a quiesced multi-pass bank — two folds drain over two
     ///     passes (proving the loop re-derives instead of single-shotting), then the D6 converged
@@ -213,9 +281,9 @@ public sealed class ProjectIdsRepairLoopTests
         foreach (var parameter in typeof(ProjectIdsRepairCommands).GetConstructors()[0].GetParameters())
         {
             (parameter.IsOptional
-                || parameter.ParameterType == typeof(IRepairStore)
-                || parameter.ParameterType == typeof(ProjectIdsRepairCommands.RepairLoopOptions)
-                || parameter.ParameterType == typeof(TimeProvider)).ShouldBeTrue(
+             || parameter.ParameterType == typeof(IRepairStore)
+             || parameter.ParameterType == typeof(ProjectIdsRepairCommands.RepairLoopOptions)
+             || parameter.ParameterType == typeof(TimeProvider)).ShouldBeTrue(
                 $"CLI commands stay read-and-request-only: unexpected constructor dependency {parameter.ParameterType.Name}");
         }
     }
@@ -372,92 +440,25 @@ public sealed class ProjectIdsRepairLoopTests
         actual.TrimEnd().ShouldBe(LoopTranscripts[scenario].TrimEnd());
     }
 
-    private static readonly Dictionary<string, string> LoopTranscripts = new(StringComparer.Ordinal)
-    {
-        ["converges"] = """
-            exit 0; requests 2; reports 3
-            project-ids repair: 3 id(s) censused — 2 fold, 0 drop (test residue), 0 retire (registered, empty), 0 need a human to attribute, 1 need nothing (already correct or empty). Request will be queued for the server.
-            project-ids repair: 2 id(s) own entries with no projects-table registration.
-            project-ids repair: 'a' owns 2 entries (0 NULL-context, fold), 0 queued — folds to 'w'
-            project-ids repair: 'b' owns 2 entries (0 NULL-context, fold), 0 queued — folds to 'w'
-            project-ids repair: pass 1/3 — derived 2 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
-            project-ids repair: pass 1/3 — reaped: moved 2 row(s); census totals 4 → 4 entries.
-            project-ids repair: pass 2/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
-            project-ids repair: pass 2/3 — reaped: moved 2 row(s); census totals 4 → 4 entries.
-            project-ids repair: summary — converged: 0 fold, 0 drop, 0 retire, 0 unresolved, 0 pinned, P3 armed (2 alias, 0 dropped).
-            """,
-        ["writers-active"] = """
-            exit 38; requests 3; reports 4
-            project-ids repair: 2 id(s) censused — 1 fold, 0 drop (test residue), 0 retire (registered, empty), 0 need a human to attribute, 1 need nothing (already correct or empty). Request will be queued for the server.
-            project-ids repair: 1 id(s) own entries with no projects-table registration.
-            project-ids repair: 'a' owns 2 entries (0 NULL-context, fold), 0 queued — folds to 'w'
-            project-ids repair: pass 1/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
-            project-ids repair: pass 1/3 — reaped: moved 0 row(s); census totals 2 → 4 entries.
-            project-ids repair: pass 1/3 — census totals grew (2 → 4); writers are active under folded ids — quiesce writers, then the loop re-checks.
-            project-ids repair: pass 2/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
-            project-ids repair: pass 2/3 — reaped: moved 0 row(s); census totals 4 → 6 entries.
-            project-ids repair: pass 2/3 — census totals grew (4 → 6); writers are active under folded ids — quiesce writers, then the loop re-checks.
-            project-ids repair: pass 3/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
-            project-ids repair: pass 3/3 — reaped: moved 0 row(s); census totals 6 → 8 entries.
-            project-ids repair: pass 3/3 — census totals grew (6 → 8); writers are active under folded ids — quiesce writers, then the loop re-checks.
-            project-ids repair: summary — writers-active: 1 fold, 0 drop, 0 retire, 0 unresolved, 0 pinned — census totals grew 2 → 8 entries across 3 pass(es); quiesce writers under folded ids ('a'), then re-run 'repair project-ids'.
-            """,
-        ["bound-without-growth"] = """
-            exit 37; requests 3; reports 4
-            project-ids repair: 2 id(s) censused — 1 fold, 0 drop (test residue), 0 retire (registered, empty), 0 need a human to attribute, 1 need nothing (already correct or empty). Request will be queued for the server.
-            project-ids repair: 1 id(s) own entries with no projects-table registration.
-            project-ids repair: 'a' owns 4 entries (0 NULL-context, fold), 0 queued — folds to 'w'
-            project-ids repair: pass 1/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
-            project-ids repair: pass 1/3 — reaped: moved 1 row(s); census totals 4 → 4 entries.
-            project-ids repair: pass 2/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
-            project-ids repair: pass 2/3 — reaped: moved 1 row(s); census totals 4 → 4 entries.
-            project-ids repair: pass 3/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
-            project-ids repair: pass 3/3 — reaped: moved 1 row(s); census totals 4 → 4 entries.
-            project-ids repair: summary — stuck: 1 fold, 0 drop, 0 retire, 0 unresolved, 0 pinned — still actionable after 3 pass(es) with no census growth; quiesce writers under folded ids and check the server log for the job receipt, then re-run.
-            """,
-        ["new-loser-appears"] = """
-            exit 0; requests 2; reports 3
-            project-ids repair: 2 id(s) censused — 1 fold, 0 drop (test residue), 0 retire (registered, empty), 0 need a human to attribute, 1 need nothing (already correct or empty). Request will be queued for the server.
-            project-ids repair: 1 id(s) own entries with no projects-table registration.
-            project-ids repair: 'a' owns 2 entries (0 NULL-context, fold), 0 queued — folds to 'w'
-            project-ids repair: pass 1/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
-            project-ids repair: pass 1/3 — reaped: moved 2 row(s); census totals 2 → 4 entries.
-            project-ids repair: pass 1/3 — census totals grew (2 → 4); writers are active under folded ids — quiesce writers, then the loop re-checks.
-            project-ids repair: pass 2/3 — derived 1 fold, 0 drop, 0 retire; request committed; the server applies it on its next maintenance poll (~15s).
-            project-ids repair: pass 2/3 — reaped: moved 2 row(s); census totals 4 → 4 entries.
-            project-ids repair: summary — converged: 0 fold, 0 drop, 0 retire, 0 unresolved, 0 pinned, P3 armed (2 alias, 0 dropped).
-            """
-    };
-
-    /// <summary>
-    ///     The durable map an applied bank holds under the test map ('a' and 'b' fold to 'w'):
-    ///     every fake census carries it, so the D6 (iv) clause reads real rows instead of a
-    ///     constant — the same two aliases <see cref="TempScope" /> writes to disk.
-    /// </summary>
-    private static readonly ProjectIdAliasEntry[] DurableAliases =
-        [new ProjectIdAliasEntry("a", "w"), new ProjectIdAliasEntry("b", "w")];
-
-    /// <summary>The P3 clause those two alias rows produce, spelled out where the verdicts assert it.</summary>
-    private const string P3Armed = "P3 armed (2 alias, 0 dropped)";
-
-    private static ProjectIdCensusReport Report(params (string Id, long Entries)[] rows) => new(
-        rows.Select(entry => new ProjectIdCensusRow(
-            entry.Id, false, null, entry.Entries, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, [])).ToList(),
-        0, 0, 0, 0, [], DurableAliases, []);
+    private static ProjectIdCensusReport Report(params (string Id, long Entries)[] rows) =>
+        new(
+            rows.Select(entry => new ProjectIdCensusRow(
+                entry.Id, false, null, entry.Entries, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, [])).ToList(),
+            0, 0, 0, 0, [], DurableAliases, []);
 
     /// <summary>
     ///     Pinned-only under the test map: 'w' canonical, 'a' shared-only, 't' telemetry-only —
     ///     zero actionable, two pins.
     /// </summary>
-    private static ProjectIdCensusReport PinnedOnlyReport() => new(
-    [
-        new ProjectIdCensusRow("w", false, null, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, []),
-        new ProjectIdCensusRow("a", false, null, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, []),
-        new ProjectIdCensusRow("t", false, null, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, [])
-    ], 0, 0, 0, 0, [], DurableAliases, []);
+    private static ProjectIdCensusReport PinnedOnlyReport() =>
+        new(
+        [
+            new ProjectIdCensusRow("w", false, null, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, []),
+            new ProjectIdCensusRow("a", false, null, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, []),
+            new ProjectIdCensusRow("t", false, null, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, [])
+        ], 0, 0, 0, 0, [], DurableAliases, []);
 
-    private static string LastNonEmptyLine(string stdout) =>
-        stdout.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0).Last();
+    private static string LastNonEmptyLine(string stdout) => stdout.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0).Last();
 
     private static async Task<string> RunLoopAsync(string[] argv, IRepairStore store, string dataRoot,
         int expectedExit = ErrorCode.Ok.Success, ProjectIdsRepairCommands.RepairLoopOptions? options = null)
@@ -513,10 +514,6 @@ public sealed class ProjectIdsRepairLoopTests
 
     private sealed class TempScope : IDisposable
     {
-        public string DataRoot { get; } = Path.Combine(Path.GetTempPath(), $"repair-loop-test-{Guid.CreateVersion7():N}");
-
-        public string MapPath { get; }
-
         public TempScope()
         {
             Directory.CreateDirectory(DataRoot);
@@ -529,6 +526,10 @@ public sealed class ProjectIdsRepairLoopTests
             MapPath = Path.Combine(DataRoot, "map.json");
             File.WriteAllText(MapPath, map.ToJson(indented: true));
         }
+
+        public string DataRoot { get; } = Path.Combine(Path.GetTempPath(), $"repair-loop-test-{Guid.CreateVersion7():N}");
+
+        public string MapPath { get; }
 
         public void Dispose()
         {

@@ -114,7 +114,7 @@ internal sealed partial class NodePlacement
     /// </summary>
     private sealed class Provider(string name, int nodes, bool all)
     {
-        private readonly Dictionary<string, (string Name, int Count, int Order)> _ops = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, (string Name, int Count, int Order)> _ops = [with(StringComparer.Ordinal)];
 
         public string Name { get; } = name;
         public int Nodes { get; } = nodes;

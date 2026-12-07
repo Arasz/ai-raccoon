@@ -19,8 +19,9 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
-using Xunit;
+using SQLitePCL;
 using xRetry.v3;
+using Xunit;
 using SqliteMemoryStore = AiRaccoon.Infrastructure.Sqlite.Memory.SqliteMemoryStore;
 
 namespace AiRaccoon.Tests.Integration;
@@ -37,13 +38,12 @@ namespace AiRaccoon.Tests.Integration;
 [Trait(TestCategories.Speed, TestCategories.Slow)]
 public sealed class SearchSignalPreservationStageOneTests : IAsyncLifetime
 {
-    private static readonly DateTimeOffset FixedNow = new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
-
     // The shipped fusion shape (plan §3): k=60, 1:1 weights. Passed explicitly on every
     // evidence-flow search so the hand computation below owns its constants instead of
     // inheriting whatever the defaults drift to.
     private const int RrfK = 60;
     private const int UnitWeight = 1;
+    private static readonly DateTimeOffset FixedNow = new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
 
     private readonly List<string> _roots = [];
     private FakeEmbeddingEndpoint _openAi = null!;
@@ -102,7 +102,7 @@ public sealed class SearchSignalPreservationStageOneTests : IAsyncLifetime
         var expectedRaw = union.ToDictionary(
             hash => hash,
             hash => (ftsRank.TryGetValue(hash, out var fts) ? UnitWeight / (double)(RrfK + fts) : 0.0)
-                + (vectorRank.TryGetValue(hash, out var vec) ? UnitWeight / (double)(RrfK + vec) : 0.0),
+                    + (vectorRank.TryGetValue(hash, out var vec) ? UnitWeight / (double)(RrfK + vec) : 0.0),
             StringComparer.Ordinal);
         // Documented FromRaws order: raw descending, content-hash ordinal on ties.
         var expectedOrder = union
@@ -511,6 +511,7 @@ public sealed class SearchSignalPreservationStageOneTests : IAsyncLifetime
                 }
             });
         }
+
         var clock = new FakeTimeProvider(FixedNow);
         var settings = new SqliteSettingsStore(factory);
         var store = TestData.CreateMemoryStore(factory, NullLogger<SqliteMemoryStore>.Instance,
@@ -595,11 +596,9 @@ public sealed class SearchSignalPreservationStageOneTests : IAsyncLifetime
         return ranks;
     }
 
-    private static List<string> ServedKeys(ApiEnvelope<MemoryTools.SearchResultList> envelope) =>
-        envelope.Data!.Results.Select(r => r.Hash).ToList();
+    private static List<string> ServedKeys(ApiEnvelope<MemoryTools.SearchResultList> envelope) => envelope.Data!.Results.Select(r => r.Hash).ToList();
 
-    private static List<double> ServedRankings(ApiEnvelope<MemoryTools.SearchResultList> envelope) =>
-        envelope.Data!.Results.Select(r => r.Ranking).ToList();
+    private static List<double> ServedRankings(ApiEnvelope<MemoryTools.SearchResultList> envelope) => envelope.Data!.Results.Select(r => r.Ranking).ToList();
 
     private static List<string> FeatureHashes(string resultFeatures)
     {
@@ -620,15 +619,23 @@ public sealed class SearchSignalPreservationStageOneTests : IAsyncLifetime
             new { Id = correlationId }, cancellationToken: cancellationToken));
     }
 
-    private sealed record HarborBank(ISqliteConnectionFactory Factory, SqliteMemoryStore Store,
-        FakeTimeProvider Clock, IReadOnlyList<MemoryEntry> Entries);
+    private sealed record HarborBank(
+        ISqliteConnectionFactory Factory,
+        SqliteMemoryStore Store,
+        FakeTimeProvider Clock,
+        IReadOnlyList<MemoryEntry> Entries);
 
     private sealed record Seed(string Value, string SourceFile);
 
     private sealed record MetricRow(string Name, string? QueryHash, string? CorrelationId, string? Tags);
 
-    private sealed record QualityRow(long ResultCount, string? TopSourceFiles, string? ResultFeatures,
-        long? UsefulnessGrade, long? FollowThroughCount, string? FollowThroughFiles);
+    private sealed record QualityRow(
+        long ResultCount,
+        string? TopSourceFiles,
+        string? ResultFeatures,
+        long? UsefulnessGrade,
+        long? FollowThroughCount,
+        string? FollowThroughFiles);
 
     /// <summary>
     ///     Counts every SQL statement on connections this factory hands out (P4's pin
@@ -639,7 +646,7 @@ public sealed class SearchSignalPreservationStageOneTests : IAsyncLifetime
         : ISqliteConnectionFactory
     {
         private readonly object _gate = new();
-        private readonly Dictionary<SqliteConnection, SQLitePCL.strdelegate_trace> _hooks = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<SqliteConnection, strdelegate_trace> _hooks = [with(ReferenceEqualityComparer.Instance)];
 
         public string BankPath => inner.BankPath;
 
@@ -650,24 +657,19 @@ public sealed class SearchSignalPreservationStageOneTests : IAsyncLifetime
             return connection;
         }
 
-        public Task<bool> MigrateLegacyKeyAsync(CancellationToken cancellationToken = default) =>
-            inner.MigrateLegacyKeyAsync(cancellationToken);
+        public Task<bool> MigrateLegacyKeyAsync(CancellationToken cancellationToken = default) => inner.MigrateLegacyKeyAsync(cancellationToken);
 
         public Task<SqliteConnection> OpenBankWithResolvedKeyAsync(ResolvedKey resolvedKey,
             CancellationToken cancellationToken = default) =>
             inner.OpenBankWithResolvedKeyAsync(resolvedKey, cancellationToken);
 
-        public Task RekeyBankAsync(string newKey, CancellationToken cancellationToken = default) =>
-            inner.RekeyBankAsync(newKey, cancellationToken);
+        public Task RekeyBankAsync(string newKey, CancellationToken cancellationToken = default) => inner.RekeyBankAsync(newKey, cancellationToken);
 
-        public Task RekeyBankAsync(string newKey, string? currentKey, CancellationToken cancellationToken = default) =>
-            inner.RekeyBankAsync(newKey, currentKey, cancellationToken);
+        public Task RekeyBankAsync(string newKey, string? currentKey, CancellationToken cancellationToken = default) => inner.RekeyBankAsync(newKey, currentKey, cancellationToken);
 
-        public Task<SqliteConnection> OpenBankWithKeyAsync(string? key, CancellationToken cancellationToken = default) =>
-            inner.OpenBankWithKeyAsync(key, cancellationToken);
+        public Task<SqliteConnection> OpenBankWithKeyAsync(string? key, CancellationToken cancellationToken = default) => inner.OpenBankWithKeyAsync(key, cancellationToken);
 
-        public Task<SqliteConnection> OpenBankSkippingEnsureAsync(CancellationToken cancellationToken = default) =>
-            inner.OpenBankSkippingEnsureAsync(cancellationToken);
+        public Task<SqliteConnection> OpenBankSkippingEnsureAsync(CancellationToken cancellationToken = default) => inner.OpenBankSkippingEnsureAsync(cancellationToken);
 
         private void Trace(SqliteConnection connection)
         {
@@ -678,9 +680,9 @@ public sealed class SearchSignalPreservationStageOneTests : IAsyncLifetime
                     return;
                 }
 
-                SQLitePCL.strdelegate_trace hook = (_, sql) => onStatement(sql);
+                strdelegate_trace hook = (_, sql) => onStatement(sql);
                 _hooks[connection] = hook;
-                SQLitePCL.raw.sqlite3_trace(connection.Handle, hook, null);
+                raw.sqlite3_trace(connection.Handle, hook, null);
             }
         }
     }

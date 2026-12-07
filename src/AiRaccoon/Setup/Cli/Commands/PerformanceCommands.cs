@@ -12,15 +12,14 @@ namespace AiRaccoon.Setup.Cli.Commands;
 public sealed class PerformanceCommands
 {
     private static readonly IntSetting BufferCapacity = new(MetricsConfigKeys.BufferCapacityGlobal, "capacity",
-        "buffer capacity", "measurements",
-        value => $"buffer capacity: {value} measurements (takes effect on the next server restart)",
+        "buffer capacity", "measurements", static value => $"buffer capacity: {value} measurements (takes effect on the next server restart)",
         MetricsConfigKeys.MaxBufferCapacity);
 
     private static readonly IntSetting FlushInterval = new(MetricsConfigKeys.FlushIntervalSecondsGlobal, "seconds",
-        "flush interval", "seconds", value => $"flush interval: {value}s (takes effect on the next flush tick)");
+        "flush interval", "seconds", static value => $"flush interval: {value}s (takes effect on the next flush tick)");
 
     private static readonly IntSetting RetentionDays = new(MetricsConfigKeys.RetentionDaysGlobal, "days",
-        "retention", "days", value => $"retention: {value} days (takes effect on the next maintenance pass)",
+        "retention", "days", static value => $"retention: {value} days (takes effect on the next maintenance pass)",
         MetricsConfigKeys.MaxRetentionDays);
 
     public Task<int> SetBufferCapacityAsync(ParseResult parseResult, IMemoryStore store,

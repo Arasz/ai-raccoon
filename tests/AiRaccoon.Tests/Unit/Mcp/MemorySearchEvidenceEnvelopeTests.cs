@@ -26,8 +26,8 @@ namespace AiRaccoon.Tests.Unit.Mcp;
 public sealed class MemorySearchEvidenceEnvelopeTests
 {
     private readonly SpyCodeSearchService _codeSearch = new();
-    private readonly FakeStore _store = new();
     private readonly InMemorySettings _settings = new();
+    private readonly FakeStore _store = new();
     private readonly MemoryTools _tools;
 
     public MemorySearchEvidenceEnvelopeTests()
@@ -82,9 +82,9 @@ public sealed class MemorySearchEvidenceEnvelopeTests
         ];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["mem1"] = new RetrievalEvidence("mem1", 0.95,
+            ["mem1"] = new("mem1", 0.95,
                 [new LegRank("fts", 1), new LegRank("vector", 1)], 0.87),
-            ["mem2"] = new RetrievalEvidence("mem2", 0.42, [new LegRank("fts", 3)], null),
+            ["mem2"] = new("mem2", 0.42, [new LegRank("fts", 3)], null),
         };
         _store.StubStats = new FusionStats(0.2, 0.35, 0.0328, ["fts", "vector"]);
 
@@ -126,7 +126,7 @@ public sealed class MemorySearchEvidenceEnvelopeTests
         _store.StubResults = [new MemorySearchResult("mem1", 0.5, "a.md", "first", ContentCosine: 0.87)];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["mem1"] = new RetrievalEvidence("mem1", 0.5, [new LegRank("vector", 1)], 0.87),
+            ["mem1"] = new("mem1", 0.5, [new LegRank("vector", 1)], 0.87),
         };
         _store.StubStats = new FusionStats(0.2, null, 0.0328, ["vector"]);
 
@@ -159,9 +159,9 @@ public sealed class MemorySearchEvidenceEnvelopeTests
         ];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["mem1"] = new RetrievalEvidence("mem1", 0.95,
+            ["mem1"] = new("mem1", 0.95,
                 [new LegRank("fts", 1), new LegRank("vector", 1)], 0.87),
-            ["mem2"] = new RetrievalEvidence("mem2", 0.42, [new LegRank("fts", 3)], null),
+            ["mem2"] = new("mem2", 0.42, [new LegRank("fts", 3)], null),
         };
         _store.StubStats = new FusionStats(0.2, 0.35, 0.0328, ["fts", "vector"]);
         _store.StubResults.Select(r => r.Hash).ShouldNotBe(_store.StubEvidence.Keys,
@@ -200,10 +200,10 @@ public sealed class MemorySearchEvidenceEnvelopeTests
         ];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["floored"] = new RetrievalEvidence("floored", 0.99, [new LegRank("vector", 1)], 0.9),
-            ["mem1"] = new RetrievalEvidence("mem1", 0.95,
+            ["floored"] = new("floored", 0.99, [new LegRank("vector", 1)], 0.9),
+            ["mem1"] = new("mem1", 0.95,
                 [new LegRank("fts", 1), new LegRank("vector", 1)], 0.87),
-            ["mem2"] = new RetrievalEvidence("mem2", 0.42, [new LegRank("fts", 3)], null),
+            ["mem2"] = new("mem2", 0.42, [new LegRank("fts", 3)], null),
         };
         _store.StubStats = new FusionStats(0.2, 0.35, 0.0328, ["fts", "vector"]);
 
@@ -230,8 +230,8 @@ public sealed class MemorySearchEvidenceEnvelopeTests
         _store.StubResults = [new MemorySearchResult("mem1", 1.0, "a.md", "first")];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["mem1"] = new RetrievalEvidence("mem1", 0.9, [new LegRank("fts", 1)], null),
-            ["floored"] = new RetrievalEvidence("floored", 0.3, [new LegRank("vector", 9)], 0.1),
+            ["mem1"] = new("mem1", 0.9, [new LegRank("fts", 1)], null),
+            ["floored"] = new("floored", 0.3, [new LegRank("vector", 9)], 0.1),
         };
         _store.StubStats = new FusionStats(0.5, null, 0.0328, ["fts", "vector"]);
 
@@ -255,8 +255,8 @@ public sealed class MemorySearchEvidenceEnvelopeTests
         _store.StubResults = [new MemorySearchResult("mem1", 1.0, "a.md", "first")];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["mem1"] = new RetrievalEvidence("mem1", 0.9, [new LegRank("fts", 1)], null),
-            ["code1"] = new RetrievalEvidence("code1", 0.99, [new LegRank("fts", 1)], null),
+            ["mem1"] = new("mem1", 0.9, [new LegRank("fts", 1)], null),
+            ["code1"] = new("code1", 0.99, [new LegRank("fts", 1)], null),
         };
         _store.StubStats = new FusionStats(0.1, null, 0.0328, ["fts", "vector"]);
         _codeSearch.StubResults = [new CodeSearchResult("code1", 1.0, "Foo.cs", "class Foo", 1, 10)];
@@ -282,7 +282,7 @@ public sealed class MemorySearchEvidenceEnvelopeTests
         _store.StubResults = [];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["orphan"] = new RetrievalEvidence("orphan", 0.5, [new LegRank("fts", 2)], null),
+            ["orphan"] = new("orphan", 0.5, [new LegRank("fts", 2)], null),
         };
         _store.StubStats = new FusionStats(0.1, null, 0.0328, ["fts", "vector"]);
 
@@ -339,11 +339,9 @@ public sealed class MemorySearchEvidenceEnvelopeTests
 
         public string? StubWarning { get; set; }
 
-        public Task<CodeSearchResults> SearchAsync(CodeSearchQuery query, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new CodeSearchResults(StubResults, StubWarning));
+        public Task<CodeSearchResults> SearchAsync(CodeSearchQuery query, CancellationToken cancellationToken = default) => Task.FromResult(new CodeSearchResults(StubResults, StubWarning));
 
-        public Task<CodeEntry?> GetAsync(string projectId, string hash, CancellationToken cancellationToken = default) =>
-            Task.FromResult<CodeEntry?>(null);
+        public Task<CodeEntry?> GetAsync(string projectId, string hash, CancellationToken cancellationToken = default) => Task.FromResult<CodeEntry?>(null);
     }
 
     /// <summary>Unmigrated gate: these search-behavior tests predate the project-ids repair,

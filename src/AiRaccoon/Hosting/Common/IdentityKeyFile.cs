@@ -8,7 +8,8 @@ namespace AiRaccoon.Hosting.Common;
 ///     (ADR-0106 D1). Only `serve` mints or heals it; a verifier reads it and creates nothing — a
 ///     missing key is "cannot attach", never "mint one here".
 /// </summary>
-public sealed class IdentityKeyFile : OwnerOnlySecretFile<ECDsa>
+public sealed class IdentityKeyFile(InfrastructureOptions options, TimeProvider? timeProvider = null, TimeSpan? healAfter = null)
+    : OwnerOnlySecretFile<ECDsa>(options, FileName, timeProvider, healAfter)
 {
     public const string FileName = "identity-key";
 
@@ -19,11 +20,6 @@ public sealed class IdentityKeyFile : OwnerOnlySecretFile<ECDsa>
     private static readonly SemaphoreSlim KeyGate = new(1, 1);
 
     private ECDsa? _signer;
-
-    public IdentityKeyFile(InfrastructureOptions options, TimeProvider? timeProvider = null, TimeSpan? healAfter = null)
-        : base(options, FileName, timeProvider, healAfter)
-    {
-    }
 
     protected override SemaphoreSlim Gate => KeyGate;
 

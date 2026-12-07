@@ -12,13 +12,11 @@ public sealed partial class SqliteProjectDirectory(
     ILogger<SqliteProjectDirectory> logger,
     ISharedProjectScope scope) : IProjectDirectory
 {
-    private readonly ISharedProjectScope _scope = scope;
-
     /// <inheritdoc />
     public async Task<ProjectRegistration> RegisterAsync(string projectId, string? name, CancellationToken cancellationToken = default)
     {
         Guard.IsNotNullOrWhiteSpace(projectId);
-        if (_scope.IsReserved(projectId))
+        if (scope.IsReserved(projectId))
         {
             await registry.RegisterAsync(projectId, name, cancellationToken);
             return new ProjectRegistration(projectId, ProjectRegistrationOutcome.AlreadyRegistered);

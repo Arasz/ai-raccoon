@@ -31,7 +31,7 @@ public sealed class ForgettingPolicyService(IMemoryStore store, IMemoryAccessGua
     public async Task<TtlResult> SetEntryTtlAsync(string projectId, string hash, int? ttlDays,
         CancellationToken cancellationToken = default)
     {
-        await access.EnsureAsync(projectId, AccessRequirement.Destructive, ToolNames.SetMemoryTtl,
+        await access.EnsureAsync(projectId, AccessRequirement.Destructive, ToolNames.UpdateMemory,
             cancellationToken);
         EntryTtl.EnsureValid(ttlDays);
 

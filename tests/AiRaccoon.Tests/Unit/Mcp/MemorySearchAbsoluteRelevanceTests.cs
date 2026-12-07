@@ -53,10 +53,10 @@ public sealed class MemorySearchAbsoluteRelevanceTests
         ];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["h1"] = new RetrievalEvidence("h1", 1.0, [new LegRank("vector", 1)], 0.028),
-            ["h2"] = new RetrievalEvidence("h2", 0.98, [new LegRank("vector", 2)], 0.022),
-            ["h3"] = new RetrievalEvidence("h3", 0.96, [new LegRank("vector", 3)], -0.016),
-            ["h4"] = new RetrievalEvidence("h4", 0.94, [new LegRank("vector", 4)], -0.034)
+            ["h1"] = new("h1", 1.0, [new LegRank("vector", 1)], 0.028),
+            ["h2"] = new("h2", 0.98, [new LegRank("vector", 2)], 0.022),
+            ["h3"] = new("h3", 0.96, [new LegRank("vector", 3)], -0.016),
+            ["h4"] = new("h4", 0.94, [new LegRank("vector", 4)], -0.034)
         };
         _store.StubStats = new FusionStats(0.0161, null, 0.0164, ["vector"]);
 
@@ -81,8 +81,8 @@ public sealed class MemorySearchAbsoluteRelevanceTests
         ];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["g1"] = new RetrievalEvidence("g1", 0.95, [new LegRank("fts", 1), new LegRank("vector", 1)], 0.62),
-            ["g2"] = new RetrievalEvidence("g2", 0.42, [new LegRank("fts", 2), new LegRank("vector", 3)], 0.55)
+            ["g1"] = new("g1", 0.95, [new LegRank("fts", 1), new LegRank("vector", 1)], 0.62),
+            ["g2"] = new("g2", 0.42, [new LegRank("fts", 2), new LegRank("vector", 3)], 0.55)
         };
         _store.StubStats = new FusionStats(0.508, 0.4, 0.0328, ["fts", "vector"]);
 
@@ -111,10 +111,10 @@ public sealed class MemorySearchAbsoluteRelevanceTests
         ];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["f1"] = new RetrievalEvidence("f1", 1.0, [new LegRank("fts", 1)], null),
-            ["f2"] = new RetrievalEvidence("f2", 0.98, [new LegRank("fts", 2)], null),
-            ["f3"] = new RetrievalEvidence("f3", 0.96, [new LegRank("fts", 3)], null),
-            ["f4"] = new RetrievalEvidence("f4", 0.94, [new LegRank("fts", 4)], null)
+            ["f1"] = new("f1", 1.0, [new LegRank("fts", 1)], null),
+            ["f2"] = new("f2", 0.98, [new LegRank("fts", 2)], null),
+            ["f3"] = new("f3", 0.96, [new LegRank("fts", 3)], null),
+            ["f4"] = new("f4", 0.94, [new LegRank("fts", 4)], null)
         };
         _store.StubStats = new FusionStats(0.0161, null, 0.0164, ["fts"]);
 
@@ -140,8 +140,8 @@ public sealed class MemorySearchAbsoluteRelevanceTests
         ];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["s1"] = new RetrievalEvidence("s1", 1.0, [new LegRank("fts", 1)], null),
-            ["s2"] = new RetrievalEvidence("s2", 0.8, [new LegRank("fts", 2)], null)
+            ["s1"] = new("s1", 1.0, [new LegRank("fts", 1)], null),
+            ["s2"] = new("s2", 0.8, [new LegRank("fts", 2)], null)
         };
         _store.StubStats = new FusionStats(0.508, null, 0.0328, ["fts"]);
 
@@ -168,8 +168,8 @@ public sealed class MemorySearchAbsoluteRelevanceTests
         ];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["m1"] = new RetrievalEvidence("m1", 1.0, [new LegRank("fts", 1), new LegRank("vector", 1)], 0.66),
-            ["m2"] = new RetrievalEvidence("m2", 0.98, [new LegRank("fts", 2)], null)
+            ["m1"] = new("m1", 1.0, [new LegRank("fts", 1), new LegRank("vector", 1)], 0.66),
+            ["m2"] = new("m2", 0.98, [new LegRank("fts", 2)], null)
         };
         _store.StubStats = new FusionStats(0.0161, null, 0.0328, ["fts", "vector"]);
 
@@ -197,10 +197,10 @@ public sealed class MemorySearchAbsoluteRelevanceTests
         ];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["h1"] = new RetrievalEvidence("h1", 1.0, [new LegRank("vector", 1)], 0.028),
-            ["h2"] = new RetrievalEvidence("h2", 0.98, [new LegRank("vector", 2)], 0.022),
-            ["h3"] = new RetrievalEvidence("h3", 0.96, [new LegRank("vector", 3)], -0.016),
-            ["h4"] = new RetrievalEvidence("h4", 0.94, [new LegRank("vector", 4)], -0.034)
+            ["h1"] = new("h1", 1.0, [new LegRank("vector", 1)], 0.028),
+            ["h2"] = new("h2", 0.98, [new LegRank("vector", 2)], 0.022),
+            ["h3"] = new("h3", 0.96, [new LegRank("vector", 3)], -0.016),
+            ["h4"] = new("h4", 0.94, [new LegRank("vector", 4)], -0.034)
         };
         _store.StubStats = new FusionStats(0.0161, null, 0.0164, ["vector"]);
 
@@ -228,8 +228,8 @@ public sealed class MemorySearchAbsoluteRelevanceTests
         ];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["t1"] = new RetrievalEvidence("t1", 0.98, [new LegRank("fts", 1), new LegRank("vector", 2)], 0.21),
-            ["t2"] = new RetrievalEvidence("t2", 0.5, [new LegRank("fts", 2)], 0.12)
+            ["t1"] = new("t1", 0.98, [new LegRank("fts", 1), new LegRank("vector", 2)], 0.21),
+            ["t2"] = new("t2", 0.5, [new LegRank("fts", 2)], 0.12)
         };
         _store.StubStats = new FusionStats(0.3, null, 0.0328, ["fts", "vector"]);
         _store.StubAllTermsMatched = new HashSet<string>(["t1"], StringComparer.Ordinal);
@@ -256,8 +256,8 @@ public sealed class MemorySearchAbsoluteRelevanceTests
         ];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["k1"] = new RetrievalEvidence("k1", 1.0, [new LegRank("fts", 1)], null),
-            ["k2"] = new RetrievalEvidence("k2", 0.98, [new LegRank("fts", 2)], null)
+            ["k1"] = new("k1", 1.0, [new LegRank("fts", 1)], null),
+            ["k2"] = new("k2", 0.98, [new LegRank("fts", 2)], null)
         };
         _store.StubStats = new FusionStats(0.0161, null, 0.0164, ["fts"]);
         _store.StubAllTermsMatched = new HashSet<string>(["k1"], StringComparer.Ordinal);
@@ -279,8 +279,8 @@ public sealed class MemorySearchAbsoluteRelevanceTests
         _store.StubResults = [new MemorySearchResult("h1", 1.0, "a.md", "first"), new MemorySearchResult("h2", 0.9, "b.md", "second")];
         _store.StubEvidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["h1"] = new RetrievalEvidence("h1", 1.0, [new LegRank("vector", 1)], cosine),
-            ["h2"] = new RetrievalEvidence("h2", 0.9, [new LegRank("vector", 2)], cosine)
+            ["h1"] = new("h1", 1.0, [new LegRank("vector", 1)], cosine),
+            ["h2"] = new("h2", 0.9, [new LegRank("vector", 2)], cosine)
         };
         _store.StubRelevanceFloor = 0.79;
 

@@ -33,10 +33,18 @@ public sealed class FakeCodeEmbeddingService : IEmbeddingService
     ///     call fails whole (simulating one poison row breaking the whole generator call), and a
     ///     single-row retry of that same value fails too (simulating a row that can never embed).
     /// </summary>
-    public HashSet<string> PoisonValues { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> PoisonValues { get; } = [with(StringComparer.Ordinal)];
 
     /// <summary>Every generator call's input list, in call order.</summary>
     public IReadOnlyList<IReadOnlyList<string>> Calls => _generator.Calls;
+
+    /// <summary>
+    ///     Derived from the chunker, not restated (#422: this fake held its own copy of the old 126
+    ///     and quietly failed every activation scenario when the real budget moved).
+    ///     <see cref="ChunkBudgetOverride" /> is how a test drives the narrower-than-the-chunker
+    ///     refusal on purpose.
+    /// </summary>
+    public int? ChunkBudgetOverride { get; set; }
 
     public string EngineFingerprint(string provider, string? model, string? baseUrl) => $"test:{provider}:{model}";
 
@@ -56,14 +64,6 @@ public sealed class FakeCodeEmbeddingService : IEmbeddingService
     public string DocumentText(EmbeddingSettings settings, string text) => text;
 
     public double? RelevanceFloor(EmbeddingSettings settings) => null;
-
-    /// <summary>
-    ///     Derived from the chunker, not restated (#422: this fake held its own copy of the old 126
-    ///     and quietly failed every activation scenario when the real budget moved).
-    ///     <see cref="ChunkBudgetOverride" /> is how a test drives the narrower-than-the-chunker
-    ///     refusal on purpose.
-    /// </summary>
-    public int? ChunkBudgetOverride { get; set; }
 
     public int ResolveChunkBudgetFor(EmbeddingSettings settings) => ChunkBudgetOverride ?? CodeChunker.DefaultBudget;
 
