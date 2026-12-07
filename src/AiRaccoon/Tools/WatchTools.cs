@@ -12,7 +12,7 @@ public sealed class WatchTools(
     IWatchService watch,
     IToolGate gate)
 {
-    [McpServerTool(Name = ToolNames.AddWatch)]
+    [McpServerTool(Name = ToolNames.AddWatch, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true)]
     [McpToolScope(ToolScope.All)]
     [CommandDescription(
         "Registers a file or directory to be mirrored into the project's memory. Pass projectId=shared explicitly for documents available to all projects in this bank; no ID minting or registration needed. Watching must be enabled and the path inside the scope allowlist — both configured via the CLI ('{command} settings watch enable' / 'settings ingest scope add'). No overlapping watches: a path already covered by an existing watch is refused (watch-overlap, naming the covering watch); registering a broader watch prunes every watch it contains (reported in `pruned`; already-ingested entries are kept and the broader watch re-scans them). An exact re-add of an already-watched path is a no-op (`absorbedBy` reports it). Returns immediately — the initial scan runs in the background (status reports scanning).")]
@@ -32,7 +32,7 @@ public sealed class WatchTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.GetWatchStatus)]
+    [McpServerTool(Name = ToolNames.GetWatchStatus, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.All)]
     [Description(
         "Lists the project's registered watches with their live state (scanning/healthy/retrying/stopped), last error, last sync, and the files the watch could not index: skippedCount plus up to 20 skipped entries (path, reason unsupported-type/binary/unparseable/failed). Empty list when none. Available in every access tier.")]
@@ -47,7 +47,7 @@ public sealed class WatchTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.RemoveWatch)]
+    [McpServerTool(Name = ToolNames.RemoveWatch, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.All)]
     [Description("Stops watching a path for the project and removes its registration; a non-existent watch is a no-op, reported as removed=false.")]
     public async Task<ApiEnvelope<WatchRemoveResult>> Remove(

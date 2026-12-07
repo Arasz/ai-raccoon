@@ -19,7 +19,7 @@ public sealed class WorkspaceTools(
     IWorkspaceService workspaces,
     IToolGate gate)
 {
-    [McpServerTool(Name = ToolNames.InitializeWorkspace)]
+    [McpServerTool(Name = ToolNames.InitializeWorkspace, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [McpToolScope(ToolScope.Project)]
     [Description(
         "Begins a workspace sandbox: returns a workspace_id whose context is isolated by design. While it is active, write with that workspace_id so notes stay in the outbox.")]
@@ -39,7 +39,7 @@ public sealed class WorkspaceTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.GetWorkspaceStatus)]
+    [McpServerTool(Name = ToolNames.GetWorkspaceStatus, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.Project)]
     [Description("Lists the entries currently in a workspace's outbox.")]
     public async Task<ApiEnvelope<WorkspaceStatusResult>> WorkspaceStatus(
@@ -58,7 +58,7 @@ public sealed class WorkspaceTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.CloseWorkspace)]
+    [McpServerTool(Name = ToolNames.CloseWorkspace, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true)]
     [McpToolScope(ToolScope.Project)]
     [Description(
         "Finishes a workspace: promotes the kept hashes (or ['all']) from the workspace outbox into the project's committed memory, then removes the workspace context.")]
@@ -80,7 +80,7 @@ public sealed class WorkspaceTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.DiscardWorkspace)]
+    [McpServerTool(Name = ToolNames.DiscardWorkspace, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.Project)]
     [Description("Discards a workspace without promoting anything: removes its outbox context and all its entries.")]
     public async Task<ApiEnvelope<WorkspaceDiscardResult>> WorkspaceDiscard(

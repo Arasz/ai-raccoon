@@ -14,7 +14,7 @@ public sealed class PromotionTools(
     IPromotionQueue queue,
     IToolGate gate)
 {
-    [McpServerTool(Name = ToolNames.GetMemoriesSharingRanking)]
+    [McpServerTool(Name = ToolNames.GetMemoriesSharingRanking, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.Project)]
     [Description(
         "Lists the propose tier — candidates waiting for promotion review, ranked by score. Propose with trigger_memory_sharing to fill it; promote the keepers with trigger_memory_sharing (mode=promote) or drop them with delete_memory_from_ranking. Values are previews by default; pass includeFullValue=true for the full text. Omitting projectId requires allProjects=true.")]
@@ -66,7 +66,7 @@ public sealed class PromotionTools(
             ? value
             : $"{value[..(SharedExtractionService.PreviewLength - 1)]}…";
 
-    [McpServerTool(Name = ToolNames.DeleteMemoryFromRanking)]
+    [McpServerTool(Name = ToolNames.DeleteMemoryFromRanking, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.Project)]
     [Description(
         "Removes a candidate from the propose tier without promoting it (the agent's 'no'). Omit the hash to clear the whole project's queue. Idempotent: an unknown hash is not an error — it reports discarded=0.")]
