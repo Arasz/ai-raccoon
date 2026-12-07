@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Watch;
 using AiRaccoon.Infrastructure.Options;
@@ -30,6 +31,52 @@ public class McpServerToolSurfaceE2ETests : IAsyncLifetime
 {
     private const string ProjectId = "surface-test";
 
+    private static readonly IReadOnlyDictionary<string, ToolHints> ExpectedHints = new Dictionary<string, ToolHints>
+    {
+        ["add_memory"] = new ToolHints(false, false, false, true),
+        ["add_watch"] = new ToolHints(false, true, true, true),
+        ["amend_decision"] = new ToolHints(false, false, true, false),
+        ["close_workspace"] = new ToolHints(false, true, true, true),
+        ["delete_context"] = new ToolHints(false, true, true, false),
+        ["delete_entry"] = new ToolHints(false, true, true, false),
+        ["delete_memory_from_ranking"] = new ToolHints(false, true, true, false),
+        ["discard_workspace"] = new ToolHints(false, true, true, false),
+        ["embed_deferred_entries"] = new ToolHints(false, false, false, true),
+        ["export_decisions"] = new ToolHints(true, false, true, false),
+        ["find_decision_precedents"] = new ToolHints(true, false, true, false),
+        ["get_decision"] = new ToolHints(true, false, true, false),
+        ["get_decision_graph"] = new ToolHints(true, false, true, false),
+        ["get_engine_statistics"] = new ToolHints(true, false, true, false),
+        ["get_entry"] = new ToolHints(true, false, true, false),
+        ["get_index"] = new ToolHints(true, false, true, false),
+        ["get_memories_sharing_ranking"] = new ToolHints(true, false, true, false),
+        ["get_project_id"] = new ToolHints(true, false, true, false),
+        ["get_quality_report"] = new ToolHints(true, false, true, false),
+        ["get_store_statistics"] = new ToolHints(true, false, true, false),
+        ["get_watch_status"] = new ToolHints(true, false, true, false),
+        ["get_workspace_status"] = new ToolHints(true, false, true, false),
+        ["ingest_directory"] = new ToolHints(false, false, false, true),
+        ["ingest_file"] = new ToolHints(false, false, false, true),
+        ["initialize_workspace"] = new ToolHints(false, false, false, false),
+        ["link_decisions"] = new ToolHints(false, false, true, false),
+        ["preview_decisions"] = new ToolHints(true, false, true, false),
+        ["query"] = new ToolHints(false, false, false, true),
+        ["query_decisions"] = new ToolHints(true, false, true, false),
+        ["record_decision"] = new ToolHints(false, false, true, false),
+        ["register_decision_task"] = new ToolHints(false, false, true, false),
+        ["remove_watch"] = new ToolHints(false, true, true, false),
+        ["save_project_id_token"] = new ToolHints(false, false, false, false),
+        ["set_memory_ttl"] = new ToolHints(false, true, true, false),
+        ["set_memory_usage_record"] = new ToolHints(false, false, true, false),
+        ["set_query_result_grade"] = new ToolHints(false, false, true, false),
+        ["share_memory"] = new ToolHints(false, true, true, true),
+        ["supersede_decision"] = new ToolHints(false, false, true, false),
+        ["sync_to_cloud"] = new ToolHints(false, true, false, true),
+        ["transition_decision"] = new ToolHints(false, false, true, false),
+        ["trigger_memory_cleanup"] = new ToolHints(false, true, false, false),
+        ["trigger_memory_sharing"] = new ToolHints(false, true, false, true),
+        ["unlink_decisions"] = new ToolHints(false, false, true, false)
+    };
 
     private McpClient _client = null!;
     private McpServerFactory _factory = null!;
@@ -57,6 +104,31 @@ public class McpServerToolSurfaceE2ETests : IAsyncLifetime
         var names = tools.Select(t => t.Name).ToArray();
 
         names.OrderBy(n => n, StringComparer.Ordinal).ShouldBe(RegisteredTools.Names());
+    }
+
+    [RetryFact]
+    public async Task ToolsList_DeclaresBehaviorHintsForEveryTool()
+    {
+        var response = await _client.SendRequestAsync(
+            new JsonRpcRequest { Method = RequestMethods.ToolsList }, TestContext.Current.CancellationToken);
+        var tools = response.Result!["tools"]!.AsArray()
+            .ToDictionary(tool => (string)tool!["name"]!, tool => tool!);
+        var names = RegisteredTools.Names();
+
+        tools.Keys.OrderBy(name => name, StringComparer.Ordinal).ShouldBe(names);
+        ExpectedHints.Keys.OrderBy(name => name, StringComparer.Ordinal).ShouldBe(names);
+
+        foreach (var (name, expected) in ExpectedHints)
+        {
+            var annotations = tools[name]["annotations"]?.AsObject();
+            annotations.ShouldNotBeNull($"{name} omits annotations");
+
+            foreach (var (hint, value) in expected.Values())
+            {
+                annotations!.ContainsKey(hint).ShouldBeTrue($"{name} omits {hint}");
+                annotations[hint]!.GetValue<bool>().ShouldBe(value, $"{name}.{hint}");
+            }
+        }
     }
 
     [RetryFact]
@@ -178,5 +250,16 @@ public class McpServerToolSurfaceE2ETests : IAsyncLifetime
         // isError is absent (null) on success in the MCP protocol — only true on failures.
         result.IsError.ShouldNotBe(true);
         return string.Concat(result.Content.OfType<TextContentBlock>().Select(b => b.Text));
+    }
+
+    private sealed record ToolHints(bool ReadOnly, bool Destructive, bool Idempotent, bool OpenWorld)
+    {
+        public IEnumerable<(string Hint, bool Value)> Values() =>
+        [
+            ("readOnlyHint", ReadOnly),
+            ("destructiveHint", Destructive),
+            ("idempotentHint", Idempotent),
+            ("openWorldHint", OpenWorld)
+        ];
     }
 }

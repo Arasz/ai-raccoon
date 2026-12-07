@@ -20,7 +20,7 @@ public sealed class ProjectTools(
         + "out of memory) and pass it as projectId on every later call for this project; losing it "
         + "means the project's memory becomes unreachable, not deleted.";
 
-    [McpServerTool(Name = ToolNames.SaveProjectIdToken)]
+    [McpServerTool(Name = ToolNames.SaveProjectIdToken, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [McpToolScope(ToolScope.All)]
     [Description(
         "Call get_project_id first; mint only when it finds nothing. Mints a new project id: a guidv7, registered so it is a real project from this call on. Call this once per project and keep the returned id — every other tool's projectId parameter takes it.")]
@@ -38,7 +38,7 @@ public sealed class ProjectTools(
         return await gate.WrapAsync(projectId, result, cancellationToken);
     }
 
-    [McpServerTool(Name = ToolNames.GetProjectId)]
+    [McpServerTool(Name = ToolNames.GetProjectId, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.All)]
     [Description(
         "Returns the project id registered under an exact, case-sensitive name, as stored. Call this before save_project_id_token. No match refuses with project-not-found (then mint one with save_project_id_token); several matches refuse with project-name-ambiguous, listing every id, so ask the user which one. Never registers anything.")]

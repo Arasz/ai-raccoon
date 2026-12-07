@@ -11,7 +11,7 @@ namespace AiRaccoon.Tools;
 /// <summary>Reads one hash from the explicitly selected entry type.</summary>
 public sealed class EntryTools(IMemoryStore store, ICodeSearchService codeSearch, IToolGate gate, IEntryKindClassifier classifier)
 {
-    [McpServerTool(Name = ToolNames.GetEntry)]
+    [McpServerTool(Name = ToolNames.GetEntry, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.All)]
     [Description("Reads one entry by hash from the required single entryType: memory, file, or code. A hash absent from the selected type is unknown-hash; other types are never used as fallback.")]
     public async Task<ApiEnvelope<GetEntryResult>> GetEntry(

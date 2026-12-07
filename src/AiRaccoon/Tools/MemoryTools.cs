@@ -37,7 +37,7 @@ public sealed partial class MemoryTools(
     private static readonly MemoryWriteRequest.Validator MemoryWriteRequestValidator = new();
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
-    [McpServerTool(Name = ToolNames.AddMemory)]
+    [McpServerTool(Name = ToolNames.AddMemory, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
     [McpToolScope(ToolScope.Project)]
     [Description(
         "Writes content into memory. Writes land in the project's committed context by default; naming a workspace_id routes them into that isolated workspace, and workspace_id wins over context when both are supplied (the sandbox has priority). A write may be refused (e.g. it matched a noise policy) — check stored: a refused write has stored=false and a reason naming what rejected it, and hash is empty.")]
@@ -70,7 +70,7 @@ public sealed partial class MemoryTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.Query)]
+    [McpServerTool(Name = ToolNames.Query, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
     [McpToolScope(ToolScope.All)]
     [CommandDescription(
         $"Hybrid semantic search over the bank. projectId=shared directly reads shared documents and promoted knowledge (scope all/shared only, without labels/workspaces). scope=all (default) searches shared + project (+ workspace when named); scope=project searches the project only; scope=shared searches shared documents and promoted knowledge. A project scope covers every context in the project unless contextLabel narrows it to one. sessionId is required: every agent has a session, and the id is stored verbatim on the search_quality row. Entry type defaults to memory,code,file, with each section ranked by its own hybrid. Every search records a search_quality row and returns meta.correlationId for grade and follow-through. Selections including Memory or File store the memory leg count and files. Code-only stores the code count with an empty file list. Code paths never enter the table. A result warning of '{SearchWarnings.EngineNotConfiguredPrefix}' means the memory section is keyword-only because the memory embedding engine is not installed: relay '{{command}} model embedding set local' to the user once and treat the memory hits as incomplete; re-running the search changes nothing until that command runs. A result warning of '{CodeSearchWarnings.EngineNotConfiguredPrefix}' means the code section is keyword-only because the code embedding engine is not installed: relay '{{command}} model code set default' to the user once and treat the code hits as incomplete; re-running the search changes nothing until that command runs. The response may carry an evidenceByHash map (hash → retrieval evidence): fusionStrength (0-1, the fraction of the strongest leg agreement this query could have produced — ~0.95 means every firing leg ranked it first, ~0.2 is thin), legs (which legs agreed and at which ranks; a single-leg entry is itself a thin-response tell), and cosine (the vector leg's raw content-embedding similarity to the query, when a vector leg participated and reported one — a hash-comparable magnitude, never the structure-blended score legs/order use). The response may carry fusionStats (topMargin/topVsMedian over pre-normalization raws, plus maxPossible and participatingLegs). A flat margin plus a single-leg top is the measurable 'best of a bad lot' signature — a thin response, not a verdict. These signals claim no relevance (no relevance value is computed); margins are computed over the PRE-floor candidate population, not the served set. A response with unranked: true ranks rows that carry no absolute relevance backing (flat margin, one leg, no row clearing the absolute relevance floor or containing every query term) — candidates to verify, not answers. An absolute relevance floor drops rows whose fused content cosine is below the engine's calibrated floor (0.79 for the bundled model, 0.35 for an engine that declares none) unless the row's text contains every query term (a keyword match on an identifier such as a ticket key is kept whatever its cosine), so a zero-overlap query comes back empty. A response short of its requested limit reports the cuts as truncation:[{{floor, threshold, dropped}}].")]
@@ -373,7 +373,7 @@ public sealed partial class MemoryTools(
         return searchQuery;
     }
 
-    [McpServerTool(Name = ToolNames.GetIndex)]
+    [McpServerTool(Name = ToolNames.GetIndex, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.All)]
     [Description("Lists the bank's indexed files as a JSON tree.")]
     public async Task<ApiEnvelope<ListResult>> List(
@@ -387,7 +387,7 @@ public sealed partial class MemoryTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.GetStoreStatistics)]
+    [McpServerTool(Name = ToolNames.GetStoreStatistics, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.All)]
     [Description("Reports entry count, pending (deferred-embedding) count, and the bank's committed contexts.")]
     public async Task<ApiEnvelope<StatsResult>> Stats(
@@ -401,7 +401,7 @@ public sealed partial class MemoryTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.DeleteEntry)]
+    [McpServerTool(Name = ToolNames.DeleteEntry, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.Project)]
     [Description(
         "Deletes the whole memory behind a content hash: a multi-chunk add_memory's chunks share one write, so any of its chunk hashes deletes all of them, not just one. Idempotent: an unknown hash is not an error — it reports the true row count, 0 for an unknown hash.")]
@@ -421,7 +421,7 @@ public sealed partial class MemoryTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.DeleteContext)]
+    [McpServerTool(Name = ToolNames.DeleteContext, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.Project)]
     [Description(
         "Deletes every entry stored under a context label (e.g. a project or workspace context). Idempotent: an unknown context is not an error — it reports deleted=0.")]
@@ -441,7 +441,7 @@ public sealed partial class MemoryTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.IngestFile)]
+    [McpServerTool(Name = ToolNames.IngestFile, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
     [McpToolScope(ToolScope.All)]
     [CommandDescription("Indexes one file from disk into memory. The path must lie inside the project's configured scope ({command} settings ingest scope add); an unscoped project refuses every ingest.")]
     public async Task<ApiEnvelope<IngestResult>> IngestFile(
@@ -462,7 +462,7 @@ public sealed partial class MemoryTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.IngestDirectory)]
+    [McpServerTool(Name = ToolNames.IngestDirectory, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
     [McpToolScope(ToolScope.All)]
     [CommandDescription(
         "Recursively indexes a directory tree into memory, skipping unchanged files. The path must lie inside the project's configured scope ({command} settings ingest scope add); an unscoped project refuses every ingest.")]
@@ -484,7 +484,7 @@ public sealed partial class MemoryTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.EmbedDeferredEntries)]
+    [McpServerTool(Name = ToolNames.EmbedDeferredEntries, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
     [McpToolScope(ToolScope.All)]
     [Description("Embeds deferred entries in batches (used when no model was configured at write time).")]
     public async Task<ApiEnvelope<EmbedResult>> EmbedPending(

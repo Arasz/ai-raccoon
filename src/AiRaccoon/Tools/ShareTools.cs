@@ -16,7 +16,7 @@ public sealed class ShareTools(
     IToolGate gate,
     IShareExtractService shareExtract)
 {
-    [McpServerTool(Name = ToolNames.ShareMemory)]
+    [McpServerTool(Name = ToolNames.ShareMemory, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true)]
     [McpToolScope(ToolScope.Project)]
     [Description(
         "Promotes an existing project entry into the flat shared context — the curated, cross-project, sweep-exempt tier. Nothing is shared without this explicit promotion.")]
@@ -36,7 +36,7 @@ public sealed class ShareTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.TriggerMemorySharing)]
+    [McpServerTool(Name = ToolNames.TriggerMemorySharing, ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = true)]
     [McpToolScope(ToolScope.Project)]
     [Description(
         "Checks committed project memories and extracts the ones worth sharing. propose (default) ranks candidates and PERSISTS them into the propose tier — the waiting queue the agent reviews with get_memories_sharing_ranking. promote shares the top queued candidates into the curated, sweep-exempt shared tier and drains them. autoPromote (disabled by default) promotes the top queued candidates in the same call — it shares data BETWEEN PROJECTS, so it requires confirm=true as an explicit enable gate. Sharing stays explicit: propose first, review, then promote.")]

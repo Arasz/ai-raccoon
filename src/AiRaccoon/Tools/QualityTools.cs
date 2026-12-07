@@ -11,7 +11,7 @@ public sealed class QualityTools(
     ISearchQualityService qualityService,
     IToolGate gate)
 {
-    [McpServerTool(Name = ToolNames.SetMemoryUsageRecord)]
+    [McpServerTool(Name = ToolNames.SetMemoryUsageRecord, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.All)]
     [Description(
         "Records that the agent read a file that appeared in a prior query result. " +
@@ -39,7 +39,7 @@ public sealed class QualityTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.SetQueryResultGrade)]
+    [McpServerTool(Name = ToolNames.SetQueryResultGrade, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.All)]
     [Description(
         "Records a human usefulness grade (1-5) for a prior query call. " +
@@ -64,7 +64,7 @@ public sealed class QualityTools(
         return envelope;
     }
 
-    [McpServerTool(Name = ToolNames.GetQualityReport)]
+    [McpServerTool(Name = ToolNames.GetQualityReport, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [McpToolScope(ToolScope.All)]
     [Description(
         "Aggregated search-quality metrics: total searches, follow-through searches, graded searches, average grade, coverage rate, searches/day. Window defaults to last 7 days (absolute DateTimeOffset). Project id defaults to working-directory project. Aggregate — no per-row grades included.")]

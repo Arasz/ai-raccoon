@@ -15,7 +15,7 @@ public sealed class SyncTools(
     ISyncCloudStoreFactory syncFactory,
     IToolGate gate)
 {
-    [McpServerTool(Name = ToolNames.SyncToCloud)]
+    [McpServerTool(Name = ToolNames.SyncToCloud, ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = true)]
     [McpToolScope(ToolScope.All)]
     [CommandDescription(
         "Syncs the bank's committed contexts (shared + project:<id>) to cloud object storage. " +
