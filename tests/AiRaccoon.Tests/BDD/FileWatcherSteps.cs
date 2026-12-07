@@ -15,8 +15,7 @@ using Shouldly;
 namespace AiRaccoon.Tests.BDD;
 
 /// <summary>
-///     Bindings for docs/features/file-watcher/file-watcher.feature; test wiring is documented in
-///     docs/plans/file-watcher-implementation.md.
+///     Bindings for the file-watcher feature scenarios.
 /// </summary>
 [Binding]
 public sealed class FileWatcherSteps(ScenarioContext scenarioContext)

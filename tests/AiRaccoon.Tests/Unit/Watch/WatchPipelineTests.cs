@@ -168,7 +168,7 @@ public sealed class WatchPipelineTests
     }
 
     /// <summary>
-    ///     D21 gap 3: a watch unregistered while its digest job is already in flight (dispatched from
+    ///     A watch is unregistered while its digest job is already in flight (dispatched from
     ///     the current tick's drain, running inside <c>RunJobAsync</c>, outside the tick's lock).
     ///     <c>UnregisterWatch</c> removes the `_runtime` entry immediately; <c>RunJobAsync</c>'s
     ///     completion path must not resurrect it — a watch the caller already removed must not
@@ -205,7 +205,7 @@ public sealed class WatchPipelineTests
     }
 
     /// <summary>
-    ///     D21 gap 3, the register side: a brand-new watch registered while a tick for a different,
+    ///     A brand-new watch is registered while a tick for a different,
     ///     already-registered watch has an in-flight digest. <c>RegisterWatch</c> and the tick's
     ///     pending-drain both take the same <c>_gate</c> lock, so this is mutual exclusion, not a
     ///     torn read — the new watch must land with a Scanning status and the in-flight watch's own
@@ -276,7 +276,7 @@ public sealed class WatchPipelineTests
         status.LastSync.ShouldBe(WatchTestStack.FixedNow);
     }
 
-    /// <summary>ADR-0154: the status names the file whose digest failed, so it can be found.</summary>
+    /// <summary>The status names the file whose digest failed, so it can be found.</summary>
     [Fact]
     public async Task Status_DigestFailure_LastErrorNamesTheFile()
     {
@@ -372,7 +372,6 @@ public sealed class WatchPipelineTests
         await File.WriteAllTextAsync(file, "v1", TestContext.Current.CancellationToken);
         var stack = new WatchTestStack();
         stack.Pipeline.RegisterWatch(Project, dir.Path);
-        // A timeout says nothing about the file, so one file alone still stops the watch (ADR-0161).
         stack.Memory.IngestError = new TimeoutException("always fails");
 
         for (var failure = 1; failure <= 4; failure++)

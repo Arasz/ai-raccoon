@@ -4,7 +4,7 @@ namespace AiRaccoon.Infrastructure.Watch;
 
 /// <summary>
 ///     Per-watch consecutive-failure counter with exponential backoff: after 5 consecutive
-///     failures a watch stops being checked (registration + status kept, docs/features/file-watcher/file-watcher.feature rule 14).
+///     failures a watch stops being checked; its registration and status remain.
 ///     Thread-safe: the scheduler runs watch jobs in parallel against the one singleton.
 /// </summary>
 public sealed class WatchRetryPolicy : IWatchRetryPolicy

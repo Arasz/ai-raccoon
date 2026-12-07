@@ -18,7 +18,7 @@ public sealed class WordPieceEmbeddingTokenizer : IEmbeddingTokenizer
         _tokenizer = tokenizer;
     }
 
-    /// <summary>Content tokens, no [CLS]/[SEP] — the ADR-0036 budget unit.</summary>
+    /// <summary>Counts content tokens without [CLS] or [SEP].</summary>
     public int CountTokens(string text) => _tokenizer.CountTokens(TokenizerText.ReplaceInvalidCharacters(text));
 
     public IReadOnlyList<int> EncodeToIds(string text, bool addSpecialTokens) => _tokenizer.EncodeToIds(TokenizerText.ReplaceInvalidCharacters(text), addSpecialTokens, true, true);

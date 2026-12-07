@@ -28,7 +28,7 @@ public class TokenizerJsonEmbeddingTokenizerTests
     }
 
     /// <summary>
-    ///     ADR-0154: a JSON escape such as <c>\uD83D</c> decodes to a lone surrogate, which
+    ///     A JSON escape such as <c>\uD83D</c> decodes to a lone surrogate, which
     ///     <c>string.Normalize</c> rejects. The tokenizer reads it as U+FFFD, as UTF-8 storage does.
     /// </summary>
     /// <remarks>The bundled engine's NFC normalizer; the tiny byte-level fixture has no vocabulary for U+FFFD's bytes.</remarks>
@@ -53,7 +53,7 @@ public class TokenizerJsonEmbeddingTokenizerTests
         TokenizerText.ReplaceInvalidCharacters("plain").ShouldBe("plain");
     }
 
-    /// <summary>ADR-0160: <c>string.Normalize</c> rejects U+FFFE too.</summary>
+    /// <summary><c>string.Normalize</c> rejects U+FFFE too.</summary>
     [Fact]
     public void Noncharacter_Fffe_UnderNfc_IsTokenizedAsTheReplacementCharacter()
     {

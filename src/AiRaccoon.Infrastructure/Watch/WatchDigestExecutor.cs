@@ -13,12 +13,10 @@ namespace AiRaccoon.Infrastructure.Watch;
 /// <summary>
 ///     Replace-by-path digest: hash-skip (SHA-256 of normalized path + content), delete-by-source-path,
 ///     re-digest through the existing ingest path, rename = remove old path + digest new path with
-///     overwrite (docs/plans/file-watcher-implementation.md D2). File gone → chunks removed.
-///     Excluded paths are never fingerprinted or chunked — stale chunks and any stale fingerprint
-///     are removed instead: a hidden or deny-set segment below the watch root (ADR-0086 §6, the same
-///     rule the catch-up enumeration applies) or an `ai-raccoon.ignore` match
-///     (docs/work/2026-08-21-code-search-implementation-plan.md §2.1/§5.3). The ignore file itself is
-///     never matched, and an edit to it (including its deletion) triggers a full re-scan of the watch.
+///     overwrite. A missing file removes its chunks. Excluded paths are never fingerprinted or
+///     chunked; stale chunks and fingerprints are removed for hidden or deny-set paths and for paths
+///     matched by `ai-raccoon.ignore`. The ignore file itself is never matched, and an edit or
+///     deletion triggers a full re-scan of the watch.
 /// </summary>
 public sealed class WatchDigestExecutor(
     IMemoryStore store,
@@ -216,8 +214,8 @@ public sealed class WatchDigestExecutor(
         IngestPath.PathComparer.Equals(Path.GetDirectoryName(normalizedPath), normalizedWatch);
 
     /// <summary>
-    ///     The digest's gate: the enumeration's hidden/deny-set rule first (#494 — an event
-    ///     under an agent worktree must be skipped exactly like the walk skips it), then the watch
+    ///     The digest's gate: the enumeration's hidden/deny-set rule first — an event under an agent
+    ///     worktree must be skipped exactly like the walk skips it — then the watch
     ///     root's `ai-raccoon.ignore` rules.
     /// </summary>
     private async Task<bool> IsExcludedAsync(string projectId, string normalizedWatch, string normalized,
@@ -233,7 +231,7 @@ public sealed class WatchDigestExecutor(
                ignoreRules.IsIgnored(Path.GetRelativePath(normalizedWatch, normalized), false);
     }
 
-    /// <summary>SHA-256 over the normalized path concatenated with the full file content (docs/plans/file-watcher-implementation.md R5).</summary>
+    /// <summary>Computes SHA-256 over the normalized path and full file content.</summary>
     public static string ComputeHash(string normalizedPath, string content) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedPath + content)));
 
     private async Task DeletePathAsync(string projectId, string watchPath, string path,

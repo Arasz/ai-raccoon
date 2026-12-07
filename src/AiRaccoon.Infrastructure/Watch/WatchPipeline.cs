@@ -13,9 +13,8 @@ internal sealed record WatchRuntimeState(WatchState State, string? LastError, Da
 public interface IWatchPipeline
 {
     /// <summary>
-    ///     Raised synchronously from <see cref="WatchPipeline.UnregisterWatch" /> — the one removal choke point
-    ///     (docs/plans/2026-08-07-watch-scan-runaway-fix.md D-1) every removal inherits, so callers with
-    ///     their own liveness bookkeeping can invalidate it at the same instant instead of waiting for a poll.
+    ///     Raised synchronously from <see cref="WatchPipeline.UnregisterWatch" />, the removal choke point.
+    ///     Callers can invalidate their liveness bookkeeping immediately, without waiting for a poll.
     /// </summary>
     event Action<string, string>? Unregistered;
 
@@ -28,7 +27,7 @@ public interface IWatchPipeline
     /// <summary>True when the watch stopped checking after repeated failures (it stays so until removed).</summary>
     bool IsStopped(string projectId, string path);
 
-    /// <summary>Thread-safe entry point for the event source (docs/plans/file-watcher-implementation.md S5): writes into the single channel.</summary>
+    /// <summary>Thread-safe entry point for the event source; writes into the single channel.</summary>
     void Enqueue(WatchEvent evt);
 
     /// <summary>Registers a watch's runtime state (Scanning); idempotent — a re-add never resets state.</summary>
@@ -36,11 +35,11 @@ public interface IWatchPipeline
 
     /// <summary>
     ///     Drops a watch's runtime state and any pending digests under it (remove must not resurrect),
-    ///     and cancels its in-flight catch-up scan (docs/plans/2026-08-07-watch-scan-runaway-fix.md D-1).
+    ///     and cancels its in-flight catch-up scan.
     /// </summary>
     void UnregisterWatch(string projectId, string path);
 
-    /// <summary>Marks a watch scanning (docs/plans/file-watcher-implementation.md S5's initial scan) — clears the last error.</summary>
+    /// <summary>Marks a watch scanning and clears its last error.</summary>
     void MarkScanning(string projectId, string path);
 
     IReadOnlyList<WatchStatus> GetStatuses(string projectId);
@@ -52,7 +51,7 @@ public interface IWatchPipeline
 /// <summary>
 ///     Mirror pipeline core: one channel of filesystem events, per-path pending aggregation,
 ///     a 1s tick (injected TimeProvider), drain to the scheduler. Every iteration is contained —
-///     errors land in status, nothing escapes the MCP server (docs/features/file-watcher/file-watcher.feature rule 13).
+///     errors land in status, and nothing escapes the MCP server.
 /// </summary>
 public sealed partial class WatchPipeline(
     IWatchScheduler scheduler,
@@ -73,9 +72,8 @@ public sealed partial class WatchPipeline(
     public static TimeSpan TickInterval { get; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
-    ///     Raised synchronously from <see cref="UnregisterWatch" /> — the one removal choke point
-    ///     (docs/plans/2026-08-07-watch-scan-runaway-fix.md D-1) every removal inherits, so callers with
-    ///     their own liveness bookkeeping can invalidate it at the same instant instead of waiting for a poll.
+    ///     Raised synchronously from <see cref="UnregisterWatch" />, the removal choke point.
+    ///     Callers can invalidate their liveness bookkeeping immediately, without waiting for a poll.
     /// </summary>
     public event Action<string, string>? Unregistered;
 
@@ -85,7 +83,7 @@ public sealed partial class WatchPipeline(
     /// <inheritdoc />
     public bool IsStopped(string projectId, string path) => retryPolicy.IsStopped(projectId, IngestPath.Normalize(path));
 
-    /// <summary>Thread-safe entry point for the event source (docs/plans/file-watcher-implementation.md S5): writes into the single channel.</summary>
+    /// <summary>Thread-safe entry point for the event source; writes into the single channel.</summary>
     public void Enqueue(WatchEvent evt)
     {
         var normalized = evt with
@@ -117,7 +115,7 @@ public sealed partial class WatchPipeline(
 
     /// <summary>
     ///     Drops a watch's runtime state and any pending digests under it (remove must not resurrect),
-    ///     and cancels its in-flight catch-up scan (docs/plans/2026-08-07-watch-scan-runaway-fix.md D-1).
+    ///     and cancels its in-flight catch-up scan.
     /// </summary>
     public void UnregisterWatch(string projectId, string path)
     {
@@ -145,7 +143,7 @@ public sealed partial class WatchPipeline(
         Unregistered?.Invoke(projectId, normalized);
     }
 
-    /// <summary>Marks a watch scanning (docs/plans/file-watcher-implementation.md S5's initial scan) — clears the last error.</summary>
+    /// <summary>Marks a watch scanning and clears its last error.</summary>
     public void MarkScanning(string projectId, string path)
     {
         var normalized = IngestPath.Normalize(path);
@@ -307,7 +305,6 @@ public sealed partial class WatchPipeline(
                 cancellationToken);
             if (evt.OldPath is null && Directory.Exists(evt.Path))
             {
-                // No file was digested: only a scanning watch may settle, and no failure is cleared.
                 MarkSynced(evt.ProjectId, job.WatchPath);
                 return;
             }
@@ -354,23 +351,30 @@ public sealed partial class WatchPipeline(
     {
         var evt = job.Event;
         retryPolicy.RecordSuccess(evt.ProjectId, job.WatchPath);
-        var recovered = false;
-        lock (_gate)
-        {
-            // A job dispatched before UnregisterWatch removed the entry must not resurrect it
-            // (D21): only update state for a watch that is still registered.
-            var key = new WatchKey(evt.ProjectId, job.WatchPath);
-            if (_runtime.TryGetValue(key, out var previous))
-            {
-                recovered = previous.State == WatchState.Retrying;
-                _runtime[key] = new WatchRuntimeState(WatchState.Healthy, null, timeProvider.GetUtcNow());
-                RecordSkip(key, evt, skip);
-            }
-        }
+        var recovered = SettleRegisteredWatch(job, skip);
 
         if (recovered)
         {
             Recovered?.Invoke(evt.ProjectId, job.WatchPath);
+        }
+    }
+
+    /// <summary>Settles a watch only while it remains registered and returns whether it recovered.</summary>
+    private bool SettleRegisteredWatch(WatchJob job, SkipReason? skip)
+    {
+        var evt = job.Event;
+        var key = new WatchKey(evt.ProjectId, job.WatchPath);
+        lock (_gate)
+        {
+            if (!_runtime.TryGetValue(key, out var previous))
+            {
+                return false;
+            }
+
+            var recovered = previous.State == WatchState.Retrying;
+            _runtime[key] = new WatchRuntimeState(WatchState.Healthy, null, timeProvider.GetUtcNow());
+            RecordSkip(key, evt, skip);
+            return recovered;
         }
     }
 

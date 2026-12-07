@@ -7,7 +7,7 @@ using ModelContextProtocol.Server;
 
 namespace AiRaccoon.Tools;
 
-/// <summary>Thin MCP tools over IWatchService — no business logic here (see docs/work/features-agent-memory/spec-issue-1.md §6.1).</summary>
+/// <summary>Thin MCP tools over IWatchService, with no business logic.</summary>
 public sealed class WatchTools(
     IWatchService watch,
     IToolGate gate)
@@ -65,9 +65,9 @@ public sealed class WatchTools(
     }
 
     /// <summary>
-    ///     Pruned/AbsorbedBy are additive (docs/work/2026-08-21-code-search-implementation-plan.md
-    ///     §5 WP4): Pruned lists watches this add contained (empty when none); AbsorbedBy is set only
-    ///     for an exact-literal-path re-add (never together with a non-empty Pruned).
+    ///     Pruned and AbsorbedBy are additive. Pruned lists watches contained by this add (empty
+    ///     when none). AbsorbedBy is set only for an exact-literal-path re-add, never with a
+    ///     non-empty Pruned.
     /// </summary>
     public sealed record WatchAddResult(string ProjectId, string Path, IReadOnlyList<string> Pruned, string? AbsorbedBy);
 

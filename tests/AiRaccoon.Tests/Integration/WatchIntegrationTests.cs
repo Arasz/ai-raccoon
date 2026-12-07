@@ -21,8 +21,8 @@ namespace AiRaccoon.Tests.Integration;
 
 /// <summary>
 ///     Real-FS mirror: real temp dirs, FileSystemWatcher, SqliteMemoryStore, FakeTimeProvider for
-///     the tick. Event delivery is bounded by ≤5s polling (docs/plans/file-watcher-implementation.md
-///     R7); the catch-up watermark backstops coalesced events. No embedding provider: FTS-only search.
+///     the tick. Event delivery is bounded by ≤5s polling; the catch-up watermark backstops
+///     coalesced events. No embedding provider: FTS-only search.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Slow)]
@@ -669,7 +669,7 @@ public sealed class WatchIntegrationTests
     }
 
     /// <summary>
-    ///     #494: filesystem events under a hidden or deny-set directory reach the digest even though
+    ///     Filesystem events under a hidden or deny-set directory reach the digest even though
     ///     the catch-up enumeration skips them — that is how agent worktrees under `.claude/worktrees/`
     ///     flooded the owner's bank. Both corpora must stay empty for those paths; the events are
     ///     enqueued directly so the assertion tests the digest gate, not FileSystemWatcher delivery.
@@ -757,7 +757,7 @@ public sealed class WatchIntegrationTests
         (await second.Memory.SearchAsync(new SearchQuery("beta", "zephyrrestartold", MinRelativeScore: 0), ct)).Results.ShouldBeEmpty();
     }
 
-    /// <summary>ADR-0160: the real bank, catch-up and recovery scan stop retrying a file that keeps failing.</summary>
+    /// <summary>The real bank, catch-up and recovery scan stop retrying a file that keeps failing.</summary>
     [RetryFact]
     public async Task FileThatKeepsFailing_IsSetAside_KeepsItsChunks_AndIsNotQueuedAgain()
     {
@@ -779,7 +779,6 @@ public sealed class WatchIntegrationTests
 
         (await stack.StampAsync("bad.cs", ct)).ShouldBe("skip:failed");
         (await stack.CountCodeChunksAsync("bad.cs", ct)).ShouldBeGreaterThan(0);
-        // The first changed-files scan of a process retries every skip-marked file once.
         await ScanAndDigestAsync(stack, ct);
         var attempts = chunker.PoisonedCalls;
 
@@ -1065,7 +1064,7 @@ public sealed class WatchIntegrationTests
         }
 
         /// <summary>
-        ///     maxFakeSeconds bounds the step count; no wall clock decides the outcome (PR #464) —
+        ///     maxFakeSeconds bounds the step count; no wall clock decides the outcome —
         ///     a blocked step ends only with the test's cancellation token. Delegates to
         ///     <see cref="FakeClockPoller" />.
         /// </summary>

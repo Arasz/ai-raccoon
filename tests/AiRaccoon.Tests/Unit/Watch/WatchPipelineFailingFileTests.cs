@@ -7,7 +7,7 @@ using Xunit;
 
 namespace AiRaccoon.Tests.Unit.Watch;
 
-/// <summary>A file whose digest keeps failing is set aside as skipped, so it cannot loop the watch (ADR-0160).</summary>
+/// <summary>A file whose digest keeps failing is set aside as skipped, so it cannot loop the watch.</summary>
 [Trait(TestCategories.Category, TestCategories.Unit)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]
 public sealed class WatchPipelineFailingFileTests : IDisposable
@@ -153,7 +153,6 @@ public sealed class WatchPipelineFailingFileTests : IDisposable
         var file = await WriteAsync("a.md");
         await FailBetweenSuccessesAsync(file, new ArgumentException("poison"), 3);
 
-        // Unregister and register drops every in-memory count and list, as a restart does.
         _stack.Pipeline.UnregisterWatch(Project, _dir.Path);
         _stack.Pipeline.RegisterWatch(Project, _dir.Path);
         await DigestAsync(file, new ArgumentException("poison"));

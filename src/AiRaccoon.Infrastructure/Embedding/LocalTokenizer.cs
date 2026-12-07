@@ -3,7 +3,7 @@ using Microsoft.ML.Tokenizers;
 namespace AiRaccoon.Infrastructure.Embedding;
 
 /// <summary>
-///     Shared BERT WordPiece tokenizer for the bundled local embedding engine (docs/adr/0036): built
+///     Shared BERT WordPiece tokenizer for the bundled local embedding engine: built
 ///     lazily from the bundled vocab.txt on first use and reused for every call after that, instead
 ///     of re-parsing the ~30k-entry vocab per call site. The bundled vocab never changes with the
 ///     configured model path (<see cref="Embedding.BundledModel.ResolveVocabPath()" /> takes no

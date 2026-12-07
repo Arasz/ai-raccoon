@@ -5,7 +5,7 @@ internal static class TokenizerText
 {
     /// <summary>
     ///     Replaces each unpaired surrogate and U+FFFE with U+FFFD: <c>string.Normalize</c> throws on
-    ///     both (ADR-0154, ADR-0160).
+    ///     both.
     /// </summary>
     public static string ReplaceInvalidCharacters(string text)
     {
