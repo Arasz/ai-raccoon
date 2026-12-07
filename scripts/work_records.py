@@ -8,6 +8,7 @@ can from wip to indexed, lists the rest and rewrites index.json. Never deletes.
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -17,23 +18,30 @@ INDEX = "index.json"
 
 
 def entries(directory: Path):
-    """Visible children of a directory, sorted; empty when it does not exist."""
+    """Children of a directory without git and Finder metadata; empty if not a directory."""
     if not directory.is_dir():
         return []
-    return sorted(p for p in directory.iterdir() if not p.name.startswith("."))
+    return sorted(p for p in directory.iterdir() if p.name not in (".gitkeep", ".DS_Store"))
 
 
 def is_record(path: Path) -> bool:
-    return path.is_file() and RECORD_NAME.fullmatch(path.name) is not None
+    return path.is_file() and not path.is_symlink() and RECORD_NAME.fullmatch(path.name) is not None
 
 
 def indexed_names(work: Path):
     return [p.name for p in entries(work / "records" / "indexed") if is_record(p)]
 
 
+def index_text(names) -> str:
+    return json.dumps({"records": names}, indent=2) + "\n"
+
+
 def read_index(work: Path):
-    path = work / INDEX
-    return json.loads(path.read_text(encoding="utf-8"))["records"] if path.is_file() else []
+    """Names listed in index.json; None when it is missing or unreadable."""
+    try:
+        return list(json.loads((work / INDEX).read_text(encoding="utf-8"))["records"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def violations(work: Path):
@@ -41,20 +49,24 @@ def violations(work: Path):
     for path in entries(work):
         if path.name not in ("README.md", INDEX, "records"):
             yield f"{path.name}: move it to records/wip/"
+        elif path.is_dir() != (path.name == "records"):
+            yield f"{path.name}: wrong kind of entry (file or directory)"
     for path in entries(records):
         if path.name not in ("indexed", "wip") or not path.is_dir():
             yield f"records/{path.name}: only indexed/ and wip/ belong here"
     for path in entries(records / "indexed"):
         if not is_record(path):
             yield f"records/indexed/{path.name}: not a single YYYY-MM-DD-slug.md file"
-    if not (work / INDEX).is_file():
-        yield f"{INDEX}: missing; run reindex"
-        return
     listed, present = read_index(work), indexed_names(work)
+    if listed is None:
+        yield f"{INDEX}: missing or unreadable; run reindex"
+        return
     for name in sorted(set(present) - set(listed)):
         yield f"{INDEX}: {name} is not listed; run reindex"
     for name in sorted(set(listed) - set(present)):
         yield f"{INDEX}: {name} is listed but not in records/indexed/"
+    if set(listed) == set(present) and (work / INDEX).read_text(encoding="utf-8") != index_text(present):
+        yield f"{INDEX}: not in generated form; run reindex"
 
 
 def check(work: Path) -> int:
@@ -68,18 +80,20 @@ def check(work: Path) -> int:
 def reindex(work: Path) -> int:
     indexed = work / "records" / "indexed"
     wip = work / "records" / "wip"
-    before = read_index(work)
+    before = read_index(work) or []
     for directory in (indexed, wip):
         directory.mkdir(parents=True, exist_ok=True)
         (directory / ".gitkeep").touch()
 
     unresolved = []
     for path in entries(wip):
-        if path.is_dir():
+        if path.is_symlink():
+            unresolved.append(f"{path.name}: symbolic link")
+        elif path.is_dir():
             unresolved.append(f"{path.name}/: directory")
         elif not is_record(path):
             unresolved.append(f"{path.name}: not a YYYY-MM-DD-slug.md file")
-        elif (indexed / path.name).exists():
+        elif os.path.lexists(indexed / path.name):
             unresolved.append(f"{path.name}: a record of this name is already indexed")
         else:
             path.rename(indexed / path.name)
@@ -88,7 +102,7 @@ def reindex(work: Path) -> int:
     names = indexed_names(work)
     for name in sorted(set(before) - set(names)):
         print(f"no longer indexed: {name}")
-    (work / INDEX).write_text(json.dumps({"records": names}, indent=2) + "\n", encoding="utf-8")
+    (work / INDEX).write_text(index_text(names), encoding="utf-8")
 
     if unresolved:
         print("left in records/wip/ for an agent to resolve:")

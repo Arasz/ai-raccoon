@@ -32,7 +32,7 @@ def work(tmp_path):
     put(root, "README.md")
     put(root, "records/indexed/2026-01-02-kept.md")
     put(root, "records/wip/.gitkeep", "")
-    put(root, "index.json", json.dumps({"records": ["2026-01-02-kept.md"]}))
+    put(root, "index.json", json.dumps({"records": ["2026-01-02-kept.md"]}, indent=2) + "\n")
     return root
 
 
@@ -140,3 +140,102 @@ def test_a_missing_work_directory_is_an_error(tmp_path, command):
 
     assert result.returncode == 2
     assert not (tmp_path / "nowhere").exists()
+
+
+@pytest.mark.parametrize("stray", [
+    ".scratch/a.md",
+    "records/indexed/.raw/d.json",
+    "records/indexed/2026-01-03-a-directory.md/part.md",
+    "records/indexed/notes-2026-01-03-prefixed.md",
+])
+def test_check_rejects_hidden_and_misnamed_entries(work, stray):
+    put(work, stray)
+
+    result = run(work, "check")
+
+    assert result.returncode == 1
+    named = stray.split("/")[2] if stray.startswith("records/") else stray.split("/")[0]
+    assert named in result.stdout
+
+
+def test_check_ignores_finder_metadata(work):
+    put(work, ".DS_Store")
+    put(work, "records/indexed/.DS_Store")
+
+    assert run(work, "check").returncode == 0
+
+
+@pytest.mark.parametrize("name", ["records", "records/wip", "README.md"])
+def test_check_rejects_the_wrong_kind_of_entry(tmp_path, name):
+    work = tmp_path / "work"
+    put(work, "index.json", json.dumps({"records": []}, indent=2) + "\n")
+    if name == "README.md":
+        put(work, "README.md/stray.txt")
+    else:
+        put(work, name)
+
+    result = run(work, "check")
+
+    assert result.returncode == 1
+    assert name in result.stdout
+
+
+@pytest.mark.parametrize("content", [
+    None,
+    "<<<<<<< conflict",
+    json.dumps({"records": ["2026-01-02-kept.md", "2026-01-02-kept.md"]}),
+    json.dumps({"records": ["2026-01-02-kept.md"], "extra": 1}),
+])
+def test_check_rejects_a_bad_index_and_reindex_repairs_it(work, content):
+    if content is None:
+        (work / "index.json").unlink()
+    else:
+        (work / "index.json").write_text(content)
+
+    broken = run(work, "check")
+    repaired = run(work, "reindex")
+
+    assert broken.returncode == 1, broken.stderr
+    assert "index.json" in broken.stdout
+    assert repaired.returncode == 0, repaired.stderr
+    assert run(work, "check").returncode == 0
+
+
+def test_check_rejects_a_symlinked_record(work):
+    target = put(work, "records/wip/2026-01-03-linked.md")
+    (work / "records/indexed/2026-01-03-linked.md").symlink_to(target)
+
+    result = run(work, "check")
+
+    assert result.returncode == 1
+    assert "records/indexed/2026-01-03-linked.md" in result.stdout
+
+
+def test_reindex_leaves_a_symlink_in_wip(work):
+    link = work / "records/wip/2026-01-03-linked.md"
+    link.symlink_to("../../README.md")
+
+    run(work, "reindex")
+
+    assert link.is_symlink()
+
+
+def test_reindex_does_not_overwrite_a_dangling_link(work):
+    link = work / "records/indexed/2026-01-03-taken.md"
+    link.symlink_to("nowhere.md")
+    put(work, "records/wip/2026-01-03-taken.md")
+
+    run(work, "reindex")
+
+    assert link.is_symlink()
+    assert (work / "records/wip/2026-01-03-taken.md").exists()
+
+
+def test_reindex_keeps_both_record_directories_in_git(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+
+    run(work, "reindex")
+
+    assert (work / "records/indexed/.gitkeep").is_file()
+    assert (work / "records/wip/.gitkeep").is_file()
