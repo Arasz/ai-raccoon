@@ -91,13 +91,18 @@ public sealed class WordPieceEmbeddingTokenizerTests
         tokenizer.EncodeToIds(atLimit, addSpecialTokens: true).Count.ShouldBe(OnnxEmbeddingGenerator.MaxContentTokens + 2);
     }
 
-    [RetryTheory]
-    [InlineData("a\uFFFEb")]
-    [InlineData("a\uD83Db")]
-    public void InvalidCharacters_AreReadAsTheReplacementCharacter(string text)
+    [RetryFact]
+    public void ANoncharacter_IsReadAsTheReplacementCharacter() => ShouldReadAsTheReplacementCharacter("a\uFFFEb");
+
+    // Built here: xunit turns a lone surrogate in InlineData into U+FFFD before the test sees it.
+    [RetryFact]
+    public void ALoneSurrogate_IsReadAsTheReplacementCharacter() => ShouldReadAsTheReplacementCharacter("a" + '\uD83D' + "b");
+
+    private static void ShouldReadAsTheReplacementCharacter(string text)
     {
         var tokenizer = WordPieceEmbeddingTokenizer.Create(BundledModel.ResolveVocabPath());
 
+        text[1].ShouldNotBe('\uFFFD');
         tokenizer.EncodeToIds(text, true).ShouldBe(tokenizer.EncodeToIds("a\uFFFDb", true));
         tokenizer.CountTokens(text).ShouldBe(tokenizer.CountTokens("a\uFFFDb"));
         new LocalTokenizer().CountTokens(text).ShouldBe(tokenizer.CountTokens("a\uFFFDb"));
