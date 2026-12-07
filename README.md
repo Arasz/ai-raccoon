@@ -187,7 +187,7 @@ Design background: [Architecture](docs/explanation/architecture.md) and the [ADR
 
 ## Integrations
 
-Skills and harness integrations (Claude Code first; pi and Codex planned) live in [ai-raccoon-integrations](https://github.com/Arasz/ai-raccoon-integrations). racmem works without it.
+Skills and harness integrations (Claude Code first; pi and Codex planned) live in [racmem-integrations](https://github.com/Arasz/racmem-integrations). racmem works without it.
 
 ## Documentation
 
