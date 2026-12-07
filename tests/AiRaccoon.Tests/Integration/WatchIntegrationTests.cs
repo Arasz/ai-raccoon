@@ -21,8 +21,8 @@ namespace AiRaccoon.Tests.Integration;
 
 /// <summary>
 ///     Real-FS mirror: real temp dirs, FileSystemWatcher, SqliteMemoryStore, FakeTimeProvider for
-///     the tick. Event delivery is bounded by ≤5s polling (docs/plans/file-watcher-implementation.md
-///     R7); the catch-up watermark backstops coalesced events. No embedding provider: FTS-only search.
+///     the tick. Event delivery is bounded by ≤5s polling; the catch-up watermark backstops
+///     coalesced events. No embedding provider: FTS-only search.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Slow)]
@@ -669,7 +669,7 @@ public sealed class WatchIntegrationTests
     }
 
     /// <summary>
-    ///     #494: filesystem events under a hidden or deny-set directory reach the digest even though
+    ///     Filesystem events under a hidden or deny-set directory reach the digest even though
     ///     the catch-up enumeration skips them — that is how agent worktrees under `.claude/worktrees/`
     ///     flooded the owner's bank. Both corpora must stay empty for those paths; the events are
     ///     enqueued directly so the assertion tests the digest gate, not FileSystemWatcher delivery.
@@ -755,6 +755,65 @@ public sealed class WatchIntegrationTests
         (await second.StepUntilAsync(async () =>
             (await second.Memory.SearchAsync(new SearchQuery("beta", "zephyrrestartnew", MinRelativeScore: 0), ct)).Results.Any(), ct)).ShouldBeTrue();
         (await second.Memory.SearchAsync(new SearchQuery("beta", "zephyrrestartold", MinRelativeScore: 0), ct)).Results.ShouldBeEmpty();
+    }
+
+    /// <summary>The real bank, catch-up and recovery scan stop retrying a file that keeps failing.</summary>
+    [RetryFact]
+    public async Task FileThatKeepsFailing_IsSetAside_KeepsItsChunks_AndIsNotQueuedAgain()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var chunker = new PoisonCodeChunker();
+        using var stack = new Stack(codeChunker: chunker);
+        await stack.StartWatchingAsync(ct);
+        stack.Write("bad.cs", "class Zephyr;");
+        (await stack.StepUntilAsync(async () => await stack.StampAsync("bad.cs", ct) is not null, ct)).ShouldBeTrue();
+
+        stack.Time.Advance(TimeSpan.FromSeconds(5));
+        stack.Write("bad.cs", "class Zephyr; // poison");
+        for (var i = 0; i < 8 && await stack.StampAsync("bad.cs", ct) != "skip:failed"; i++)
+        {
+            stack.Time.Advance(TimeSpan.FromSeconds(30));
+            stack.Write($"good{i}.md", $"zephyrgood{i} document");
+            await stack.StepUntilAsync(async () => await stack.StampAsync($"good{i}.md", ct) is not null, ct);
+        }
+
+        (await stack.StampAsync("bad.cs", ct)).ShouldBe("skip:failed");
+        (await stack.CountCodeChunksAsync("bad.cs", ct)).ShouldBeGreaterThan(0);
+        await ScanAndDigestAsync(stack, ct);
+        var attempts = chunker.PoisonedCalls;
+
+        stack.Time.Advance(TimeSpan.FromMinutes(6));
+        await ScanAndDigestAsync(stack, ct);
+
+        chunker.PoisonedCalls.ShouldBe(attempts);
+        stack.Pipeline.GetStatuses("acme").Single().Skipped
+            .ShouldBe([new SkippedFile(IngestPath.Normalize(stack.File("bad.cs")), SkipReason.Failed)]);
+    }
+
+    private static async Task ScanAndDigestAsync(Stack stack, CancellationToken cancellationToken)
+    {
+        stack.CatchUp.EnqueueChangedFiles("acme", IngestPath.Normalize(stack.WatchDir));
+        await stack.CatchUp.LastScan!;
+        stack.Time.Advance(TimeSpan.FromSeconds(30));
+        await stack.Pipeline.TickOnceAsync(cancellationToken);
+    }
+
+    private sealed class PoisonCodeChunker : ICodeChunker
+    {
+        private int _poisonedCalls;
+
+        public int PoisonedCalls => Volatile.Read(ref _poisonedCalls);
+
+        public IReadOnlyList<CodeChunk> Chunk(string text)
+        {
+            if (!text.Contains("poison", StringComparison.Ordinal))
+            {
+                return [new CodeChunk(text, 1, 1)];
+            }
+
+            Interlocked.Increment(ref _poisonedCalls);
+            throw new ArgumentException("poison");
+        }
     }
 
     private sealed class Stack : IDisposable
@@ -930,6 +989,17 @@ public sealed class WatchIntegrationTests
                 $"entries=[{string.Join(", ", states.Select(x => $"{Path.GetFileName(x.SourceFile)}:{x.State}x{x.Count}"))}] fingerprints=[{string.Join(", ", fingerprints.Select(Path.GetFileName))}] watches=[{string.Join(", ", statuses)}] errors=[{string.Join(" | ", Errors.Select(e => e.ToString()))}] fsEvents=[{string.Join(", ", FsEvents.ToArray().Select(e => $"{e.Kind}:{Path.GetFileName(e.Path)}{(e.OldPath is null ? "" : $"<-{Path.GetFileName(e.OldPath)}")}"))}] scans started={ScanGuard.StartedScans} skipped={ScanGuard.SkippedScans} lastScanDone={CatchUp.LastScan?.IsCompleted} fakeNow={Time.GetUtcNow():O} log=[{string.Join(" | ", _logs.GetSnapshot().Select(r => $"[{r.Id.Id}] {r.Message}{(r.Exception is null ? "" : $" :: {r.Exception.GetType().Name}: {r.Exception.Message}")}"))}]";
         }
 
+        public async Task<string?> StampAsync(string name, CancellationToken cancellationToken) =>
+            await WatchStore.GetFileHashAsync(_project, IngestPath.Normalize(File(name)), cancellationToken);
+
+        public async Task<int> CountCodeChunksAsync(string name, CancellationToken cancellationToken)
+        {
+            await using var connection = await _factory.OpenBankAsync(cancellationToken);
+            return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT count(*) FROM code_entries WHERE path = @file",
+                new { file = IngestPath.Normalize(File(name)) }, cancellationToken: cancellationToken));
+        }
+
         public async Task<int> CountEntriesUnderAsync(string dirPrefix, CancellationToken cancellationToken)
         {
             await using var connection = await _factory.OpenBankAsync(cancellationToken);
@@ -994,7 +1064,7 @@ public sealed class WatchIntegrationTests
         }
 
         /// <summary>
-        ///     maxFakeSeconds bounds the step count; no wall clock decides the outcome (PR #464) —
+        ///     maxFakeSeconds bounds the step count; no wall clock decides the outcome —
         ///     a blocked step ends only with the test's cancellation token. Delegates to
         ///     <see cref="FakeClockPoller" />.
         /// </summary>

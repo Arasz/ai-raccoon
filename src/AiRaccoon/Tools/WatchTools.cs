@@ -7,7 +7,7 @@ using ModelContextProtocol.Server;
 
 namespace AiRaccoon.Tools;
 
-/// <summary>Thin MCP tools over IWatchService — no business logic here (see docs/work/features-agent-memory/spec-issue-1.md §6.1).</summary>
+/// <summary>Thin MCP tools over IWatchService, with no business logic.</summary>
 public sealed class WatchTools(
     IWatchService watch,
     IToolGate gate)
@@ -35,7 +35,7 @@ public sealed class WatchTools(
     [McpServerTool(Name = ToolNames.GetWatchStatus)]
     [McpToolScope(ToolScope.All)]
     [Description(
-        "Lists the project's registered watches with their live state (scanning/healthy/retrying/stopped), last error, last sync, and the files the watch could not index: skippedCount plus up to 20 skipped entries (path, reason unsupported-type/binary/unparseable). Empty list when none. Available in every access tier.")]
+        "Lists the project's registered watches with their live state (scanning/healthy/retrying/stopped), last error, last sync, and the files the watch could not index: skippedCount plus up to 20 skipped entries (path, reason unsupported-type/binary/unparseable/failed). Empty list when none. Available in every access tier.")]
     public async Task<ApiEnvelope<WatchStatusResult>> Status(
         [Description("The project id.")] string? projectId = null,
         CancellationToken cancellationToken = default)
@@ -65,9 +65,9 @@ public sealed class WatchTools(
     }
 
     /// <summary>
-    ///     Pruned/AbsorbedBy are additive (docs/work/2026-08-21-code-search-implementation-plan.md
-    ///     §5 WP4): Pruned lists watches this add contained (empty when none); AbsorbedBy is set only
-    ///     for an exact-literal-path re-add (never together with a non-empty Pruned).
+    ///     Pruned and AbsorbedBy are additive. Pruned lists watches contained by this add (empty
+    ///     when none). AbsorbedBy is set only for an exact-literal-path re-add, never with a
+    ///     non-empty Pruned.
     /// </summary>
     public sealed record WatchAddResult(string ProjectId, string Path, IReadOnlyList<string> Pruned, string? AbsorbedBy);
 

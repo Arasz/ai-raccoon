@@ -4,7 +4,7 @@
 [![publish](https://github.com/Arasz/racmem/actions/workflows/publish.yml/badge.svg)](https://github.com/Arasz/racmem/actions/workflows/publish.yml)
 [![NuGet](https://img.shields.io/nuget/v/racmem.svg)](https://www.nuget.org/packages/racmem)
 [![MCP Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0.1%2Fservers%2Fio.github.Arasz%252Fracmem%2Fversions%2Flatest&query=%24.server.version&label=MCP%20Registry&prefix=v)](https://registry.modelcontextprotocol.io/?q=racmem)
-[![M8ven Score](https://m8ven.ai/badge/mcp/arasz/ai-raccoon)](https://m8ven.ai/mcp/arasz/ai-raccoon)
+[![M8ven Score](https://m8ven.ai/badge/mcp/arasz/racmem)](https://m8ven.ai/mcp/arasz/racmem)
 
 An MCP server that gives AI agents persistent, project-scoped memory and a searchable index of the project's own code. It runs locally on .NET 11 and SQLite, with hybrid keyword and semantic search, workspace sandboxes, a shared
 cross-project tier, and optional cloud sync.

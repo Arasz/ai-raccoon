@@ -391,6 +391,9 @@ internal sealed class FakeWatchMemoryStore : FakeMemoryStore
     /// <summary>When set, IngestFileAsync throws it (digest failure injection).</summary>
     public Exception? IngestError { get; set; }
 
+    /// <summary>Runs while an ingest is about to fail with <see cref="IngestError" />.</summary>
+    public Action<string>? OnFailingIngest { get; set; }
+
     /// <summary>Runs after a successful ingest records content — TCS gating for in-flight digests.</summary>
     public Func<string, Task>? OnIngest { get; set; }
 
@@ -410,6 +413,7 @@ internal sealed class FakeWatchMemoryStore : FakeMemoryStore
     {
         if (IngestError is not null)
         {
+            OnFailingIngest?.Invoke(path);
             throw IngestError;
         }
 

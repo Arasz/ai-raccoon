@@ -415,8 +415,10 @@ config channel (see [Command-line options](#command-line-options)).
   `get_watch_status` lists every registered watch with live state
   (`scanning`/`healthy`/`retrying`/`stopped`), last error and last sync, and the files its
   digests could not index: `skippedCount` is exact, `skipped` lists the first 20 by path with a
-  reason (`unsupported-type`, `binary`, `unparseable`). A skipped file is never fingerprinted, so
-  every catch-up retries it, and it leaves the list once it indexes, is deleted, or is excluded. It
+  reason (`unsupported-type`, `binary`, `unparseable`, `failed`: its digest kept failing). A file of a type no corpus takes has no
+  stamp, so every catch-up looks at it again. A file whose content ingest refused, or a `failed` one, keeps a skip
+  mark: it is retried when it changes, on a full scan, and once after a server start. A file leaves the list once it
+  indexes, is deleted, or is excluded. It
   is available in every access tier. `remove_watch` stops and unregisters; a non-existent watch is a
   no-op, and the result's `removed` says which happened. Registration failures surface as `watching-disabled:` / `path-outside-scope:` /
   `path-not-found:` / `watch-overlap:` tool errors; watch failures never fail the server.

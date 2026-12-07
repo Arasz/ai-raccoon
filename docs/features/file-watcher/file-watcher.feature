@@ -326,10 +326,17 @@ Feature: File watcher
     Rule: A failing watch retries, then stops checking but keeps its status
         # 2026-08-04: retry with exponential backoff; after 5 retries the watch is
         # removed from checking but its registration/status is kept. (f: backpropagation = exponential backoff)
+        # 2026-12-07 (ADR-0161): five failures of one file set that file aside instead.
         Scenario: Five consecutive failures stop checking but keep status
             Given a watch for "proj-a" whose digests fail
             When five consecutive digests fail
             Then get_watch_status for "proj-a" reports the watch as stopped
+            And the watch remains registered
+
+        Scenario: Five failures of one file set it aside and checking continues
+            Given a watch for "proj-a" whose digests fail
+            When one file fails five consecutive digests
+            Then get_watch_status for "proj-a" lists that file as skipped with reason "failed"
             And the watch remains registered
 
         Scenario: A fourth failure is still retried with backoff

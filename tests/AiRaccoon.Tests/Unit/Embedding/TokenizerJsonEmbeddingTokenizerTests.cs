@@ -28,7 +28,7 @@ public class TokenizerJsonEmbeddingTokenizerTests
     }
 
     /// <summary>
-    ///     ADR-0154: a JSON escape such as <c>\uD83D</c> decodes to a lone surrogate, which
+    ///     A JSON escape such as <c>\uD83D</c> decodes to a lone surrogate, which
     ///     <c>string.Normalize</c> rejects. The tokenizer reads it as U+FFFD, as UTF-8 storage does.
     /// </summary>
     /// <remarks>The bundled engine's NFC normalizer; the tiny byte-level fixture has no vocabulary for U+FFFD's bytes.</remarks>
@@ -45,12 +45,22 @@ public class TokenizerJsonEmbeddingTokenizerTests
     // A [Fact], not a theory: xUnit serializes theory arguments as UTF-8, which would replace the
     // lone surrogates before the test runs.
     [Fact]
-    public void ReplaceLoneSurrogates_KeepsPairs_AndReplacesOnlyUnpairedHalves()
+    public void ReplaceInvalidCharacters_KeepsPairs_AndReplacesOnlyUnpairedHalves()
     {
-        TokenizerJsonEmbeddingTokenizer.ReplaceLoneSurrogates("a😀b").ShouldBe("a😀b");
-        TokenizerJsonEmbeddingTokenizer.ReplaceLoneSurrogates("\uDE00\uD83D").ShouldBe("��");
-        TokenizerJsonEmbeddingTokenizer.ReplaceLoneSurrogates("a\uD83D").ShouldBe("a�");
-        TokenizerJsonEmbeddingTokenizer.ReplaceLoneSurrogates("plain").ShouldBe("plain");
+        TokenizerText.ReplaceInvalidCharacters("a😀b").ShouldBe("a😀b");
+        TokenizerText.ReplaceInvalidCharacters("\uDE00\uD83D").ShouldBe("��");
+        TokenizerText.ReplaceInvalidCharacters("a\uD83D").ShouldBe("a�");
+        TokenizerText.ReplaceInvalidCharacters("plain").ShouldBe("plain");
+    }
+
+    /// <summary><c>string.Normalize</c> rejects U+FFFE too.</summary>
+    [Fact]
+    public void Noncharacter_Fffe_UnderNfc_IsTokenizedAsTheReplacementCharacter()
+    {
+        var tokenizer = TokenizerJsonEmbeddingTokenizer.Create(Path.Combine(BundledModel.ResolveDirectory(), "tokenizer.json"));
+
+        tokenizer.EncodeToIds("a\uFFFEb", addSpecialTokens: false)
+            .ShouldBe(tokenizer.EncodeToIds("a\uFFFDb", addSpecialTokens: false));
     }
 
     [Fact]
