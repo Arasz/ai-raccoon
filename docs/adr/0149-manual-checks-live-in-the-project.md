@@ -18,6 +18,12 @@ Framework ADR-0050 (proposed in ai-badger PR #672) is the decision this follows.
 
 **Results stay in `docs/work/checklist/`.** The location does not change.
 
+Amended 2026-12-07 by [ADR-0164](0164-work-records-are-indexed-or-in-progress.md): the results
+move out of here. Manual checklist runs are command output, not work records, so they belong in
+`docs/checklist/runs/` and move there with the record reindex. Everything else in this decision
+stands: the checks stay in `docs/checklist/checks.json`, and the fact script and the poison
+embedding stub stay project scripts.
+
 ## Consequences
 
 - **Positive.** A new or changed check is one edit in this repository, reviewed with the code that makes it necessary.

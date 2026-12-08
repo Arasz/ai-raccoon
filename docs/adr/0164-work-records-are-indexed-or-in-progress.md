@@ -19,7 +19,7 @@ Status: Accepted
 - `scripts/work_records.py check` fails on a file outside this layout or an index that differs from the directory. `reindex` moves eligible files from `wip/`, lists the rest, and never deletes.
 - The hand-written README table is removed.
 - On the first reindex, a record stays if permanent documentation or code cites it, or if it states a decision, a measured result or an open item. Other files are deleted. A raw data directory is deleted; a short summary record replaces a cited one.
-- Manual checklist runs move to `docs/checklist/runs/`. They are command output, not work records.
+- Manual checklist runs move to `docs/checklist/runs/`. They are command output, not work records. This reverses the results location of [ADR-0149](0149-manual-checks-live-in-the-project.md), which is amended to say so; the rest of that record stands.
 - Links in live files are rewritten. Frozen evaluation corpora and the `.ai-badger` history files are not.
 
 ## Consequences
