@@ -6,10 +6,11 @@ using Xunit;
 namespace AiRaccoon.Tests.Unit.Setup;
 
 /// <summary>
-///     The quiet-mode file log's level, which ADR-0156's 2026-12-05 amendment changed from "every
-///     level" to "Warning, lowered on request": <c>--log-level</c>, then
-///     <c>AIRACCOON_LOG_LEVEL</c>, then the file's own floor. One pure resolver, so the precedence
-///     is pinned without a host and without a bank — the pre-host paths have neither.
+///     The console's level, and the quiet-mode file log's level under <c>--quiet</c>, which
+///     ADR-0156's 2026-12-05 amendment changed from "every level" to "Warning, lowered on request"
+///     and its 2026-12-08 amendment extended to the console: <c>--log-level</c>, then
+///     <c>AIRACCOON_LOG_LEVEL</c>, then Warning. One pure resolver, so the precedence is pinned
+///     without a host and without a bank — the pre-host paths have neither.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Unit)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]
@@ -22,8 +23,8 @@ public sealed class LogLevelSettingTests
     }
 
     /// <summary>
-    ///     Null, not Warning: a run that names no level leaves the console path on the host's own
-    ///     default, and only the quiet file falls back to <see cref="LogLevelSetting" />'s floor.
+    ///     Null, not Warning: the resolver reports what a source said, leaving each destination — the
+    ///     console and the quiet file — to fall back to <see cref="LogLevelSetting" />'s floor.
     /// </summary>
     [Fact]
     public void NeitherSourceNamesALevel_ResolvesToNothing()

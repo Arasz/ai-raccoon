@@ -1,9 +1,26 @@
 {
-  "lastUpdated": "2026-12-06",
+  "lastUpdated": "2026-12-08",
   "notesRef": ".ai-badger/status-notes.json",
   "historyRef": ".ai-badger/status-history.json",
   "completedTasks": [
-    {"id":"air-integrations-claude-pi-ready","title":"Arasz/ai-raccoon-integrations: Claude and pi parts ready. PRs #3-#17 merged, incl. #11 (six deferred findings fixed), #16 (Haiku planner mod, plan handoff, used count, raccoon-rag 0.2.0), #17 (planner measure: 14/14 both, ceiling effect). Open: pi removal PR in pi-badger-integration, ai-badger PR 689, stats status line never seen live, Stop-hook used count never above 0 live","pr":16,"finished":"2026-12-06"},
+    {
+      "id": "air-console-default-warning-level",
+      "title": "The console log floor is Warning unless --log-level or AIRACCOON_LOG_LEVEL names a level, so relayed-request HttpClient Information lines stay off the terminal; HostLoggingTests pins the three cases and was watched red before the fix; ADR-0156 amended, 5.0.3",
+      "pr": 1020,
+      "finished": "2026-12-08"
+    },
+    {
+      "id": "air-advertised-mcp-capability-contract-test",
+      "title": "Pins the MCP initialize capability contract: a Fast-lane test on the raw wire proves exactly logging/prompts/tools are advertised, each body empty because the SDK leaves listChanged null; two mutations seen red. Records that non-empty bodies are impossible on the stateless transport (an explicit listChanged=false is stripped), and that the live 4.0.2 serverInfo stamp was a stale pre-install process",
+      "pr": 1016,
+      "finished": "2026-12-08"
+    },
+    {
+      "id": "air-integrations-claude-pi-ready",
+      "title": "Arasz/ai-raccoon-integrations: Claude and pi parts ready. PRs #3-#17 merged, incl. #11 (six deferred findings fixed), #16 (Haiku planner mod, plan handoff, used count, raccoon-rag 0.2.0), #17 (planner measure: 14/14 both, ceiling effect). Open: pi removal PR in pi-badger-integration, ai-badger PR 689, stats status line never seen live, Stop-hook used count never above 0 live",
+      "pr": 16,
+      "finished": "2026-12-06"
+    },
     {
       "id": "air-fix-log-sink-review-findings",
       "title": "Review fixes for the 2.11.0 error log (2.11.3): shed rows are counted at admission; entries carry canonical project ids as a JSON array and the dump filter matches aliases; --log-level no longer starves the sink; refusals and shutdown drain are reported honestly; ISecretValuesReader and ILogRetentionService",

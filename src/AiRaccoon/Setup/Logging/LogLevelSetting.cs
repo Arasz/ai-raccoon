@@ -1,8 +1,9 @@
 namespace AiRaccoon.Setup.Logging;
 
 /// <summary>
-///     The quiet-mode file log's level: <c>--log-level</c>, then <c>AIRACCOON_LOG_LEVEL</c>, then
-///     <see cref="Default" />. The two sources have one precedence rule.
+///     The console's level, and the quiet-mode file log's level under <c>--quiet</c>:
+///     <c>--log-level</c>, then <c>AIRACCOON_LOG_LEVEL</c>, then <see cref="Default" />. The two
+///     sources have one precedence rule.
 /// </summary>
 /// <remarks>
 ///     Neither source is the settings table, and neither can be: <see cref="PreHostLogging" /> runs
@@ -18,12 +19,12 @@ public static class LogLevelSetting
     /// (<c>AIRACCOON_DB_PASSPHRASE</c>, <c>AIRACCOON_BITWARDEN_PROJECT_ID</c>).</summary>
     public const string EnvironmentVariable = "AIRACCOON_LOG_LEVEL";
 
-    /// <summary>The file log's floor when neither source names a level.</summary>
+    /// <summary>The console's floor, and the file log's floor under <c>--quiet</c>, when neither source names a level.</summary>
     public const LogLevel Default = LogLevel.Warning;
 
     /// <summary>
     ///     The level the flag or the environment variable names, or nothing when neither names one —
-    ///     null lets a non-quiet run keep the host's own console default. A source that names a value
+    ///     null means both destinations keep <see cref="Default" />. A source that names a value
     ///     which is not a defined level does not fall through to the next source: it is reported.
     /// </summary>
     public static LogLevelResolution Resolve(string? flag, string? environment) => Named(flag) ?? Named(environment) ?? LogLevelResolution.None;
