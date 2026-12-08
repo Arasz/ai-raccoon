@@ -7,7 +7,7 @@ constants (ADR-0083, docs/adr/0083-search-parameters-unified-source.md).
 ## Precedence
 
 1. `query` arguments (per call)
-2. settings table (`settings retrieval …`, bank-wide)
+2. settings table (`settings search …`, bank-wide)
 3. canonical constants (ADR-0006's chosen values)
 
 An absent or malformed setting falls back — it can never fail a search.
@@ -16,17 +16,17 @@ An absent or malformed setting falls back — it can never fail a search.
 
 | Option | MCP param | Settings key | CLI verb | Default |
 |---|---|---|---|---|
-| RRF cutoff | `rrfK` (int ≥ 1) | `retrieval.rrfK` | `settings retrieval rrfk set/show` | 60 |
-| FTS5 list weight | `ftsWeight` (int ≥ 0; 0 disables the leg) | `retrieval.ftsWeight` | `settings retrieval fts-weight set/show` | 1 |
-| Vector list weight | `vectorWeight` (int ≥ 0; 0 disables the leg) | `retrieval.vectorWeight` | `settings retrieval vector-weight set/show` | 1 |
-| Sibling boost λ | `sourceLambda` (0..1) | `retrieval.sourceLambda` | `settings retrieval source-lambda set/show` | 0.1 |
-| Consolidation threshold | `consolidationThreshold` (≥ 0) | `retrieval.consolidationThreshold` | `settings retrieval consolidation set/show` | 0.1 |
-| Document-score formula | `docScoreFormula` ("max"\|"sum") | `retrieval.docScoreFormula` | `settings retrieval doc-formula set/show` | max |
-| Candidate window | `candidateWindow` ("max3x100"\|"max5x50") | `retrieval.candidateWindow` | `settings retrieval window set/show` | max3x100 |
-| Structure alpha | — (bank policy) | `retrieval.structureAlpha` | `settings retrieval alpha set/show` | 0.5 |
-| Fusion no-regression flag | — (bank policy) | `fusion.noRegression.enabled.global` | `settings retrieval fusion enable/disable/show` | false |
+| RRF cutoff | `rrfK` (int ≥ 1) | `retrieval.rrfK` | `settings search rrfk` | 60 |
+| FTS5 list weight | `ftsWeight` (int ≥ 0; 0 disables the leg) | `retrieval.ftsWeight` | `settings search fts-weight` | 1 |
+| Vector list weight | `vectorWeight` (int ≥ 0; 0 disables the leg) | `retrieval.vectorWeight` | `settings search vector-weight` | 1 |
+| Sibling boost λ | `sourceLambda` (0..1) | `retrieval.sourceLambda` | `settings search source-lambda` | 0.1 |
+| Consolidation threshold | `consolidationThreshold` (≥ 0) | `retrieval.consolidationThreshold` | `settings search consolidation` | 0.1 |
+| Document-score formula | `docScoreFormula` ("max"\|"sum") | `retrieval.docScoreFormula` | `settings search doc-formula` | max |
+| Candidate window | `candidateWindow` ("max3x100"\|"max5x50") | `retrieval.candidateWindow` | `settings search window` | max3x100 |
+| Structure alpha | — (bank policy) | `retrieval.structureAlpha` | `settings search alpha` | 0.5 |
+| Fusion no-regression flag | — (bank policy) | `fusion.noRegression.enabled.global` | `settings search fusion enable/disable/show` | false |
 
-`settings retrieval show-all` (alias `list`) prints every option with its source
+`settings search list` (alias `list`) prints every option with its source
 (`setting` or `default`) — one call answers "what does a search run with?".
 
 ## Notes

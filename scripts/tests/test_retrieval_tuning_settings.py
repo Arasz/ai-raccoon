@@ -48,39 +48,39 @@ class TestKnobVerbs:
 
 class TestSettingsCommandArgv:
     def test_set_int(self):
-        assert s.settings_command("rrfK", 60) == ["settings", "retrieval", "rrfk", "set", "60"]
+        assert s.settings_command("rrfK", 60) == ["settings", "search", "rrfk", "60"]
 
     def test_set_float_keeps_invariant_repr(self):
         assert s.settings_command("sourceLambda", 0.05) == [
-            "settings", "retrieval", "source-lambda", "set", "0.05",
+            "settings", "search", "source-lambda", "0.05",
         ]
 
     def test_set_enum(self):
         assert s.settings_command("docScoreFormula", "sum") == [
-            "settings", "retrieval", "doc-formula", "set", "sum",
+            "settings", "search", "doc-formula", "sum",
         ]
 
     def test_set_window(self):
         assert s.settings_command("candidateWindow", "max5x50") == [
-            "settings", "retrieval", "window", "set", "max5x50",
+            "settings", "search", "window", "max5x50",
         ]
 
     def test_set_alpha(self):
         assert s.settings_command("structureAlpha", 0.25) == [
-            "settings", "retrieval", "alpha", "set", "0.25",
+            "settings", "search", "alpha", "0.25",
         ]
 
     def test_fusion_enable(self):
-        assert s.settings_command("fusion", True) == ["settings", "retrieval", "fusion", "enable"]
+        assert s.settings_command("fusion", True) == ["settings", "search", "fusion", "enable"]
 
     def test_fusion_disable(self):
-        assert s.settings_command("fusion", False) == ["settings", "retrieval", "fusion", "disable"]
+        assert s.settings_command("fusion", False) == ["settings", "search", "fusion", "disable"]
 
     def test_show_action(self):
-        assert s.settings_command("rrfK", action="show") == ["settings", "retrieval", "rrfk", "show"]
+        assert s.settings_command("rrfK", action="show") == ["settings", "search", "list"]
 
     def test_show_all_command(self):
-        assert s.show_all_command() == ["settings", "retrieval", "show-all"]
+        assert s.show_all_command() == ["settings", "search", "list"]
 
     def test_unknown_knob_raises(self):
         with pytest.raises(ValueError):
@@ -96,7 +96,7 @@ class TestFullArgv:
             "/usr/bin/fake-ai-raccoon",
             "--data-root", "/tmp/scratch-root",
             "--port", "48321",
-            "settings", "retrieval", "rrfk", "set", "5",
+            "settings", "search", "rrfk", "5",
         ]
 
 
@@ -124,8 +124,8 @@ class TestApplySettings:
         assert len(calls) == 2
         assert calls[0][:2] == ["--data-root", str(tmp_path)]
         assert calls[0][2:4] == ["--port", "48321"]
-        assert calls[0][4:] == ["settings", "retrieval", "rrfk", "set", "5"]
-        assert calls[1][4:] == ["settings", "retrieval", "fusion", "enable"]
+        assert calls[0][4:] == ["settings", "search", "rrfk", "5"]
+        assert calls[1][4:] == ["settings", "search", "fusion", "enable"]
 
     def test_failure_raises_with_stderr(self, tmp_path, fake_settings_binary, monkeypatch):
         script, log = fake_settings_binary

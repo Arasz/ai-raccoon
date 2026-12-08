@@ -22,7 +22,7 @@ Use the exact built-in `projectId="shared"` for supported documents outside a re
 It needs no minted ID or registration. Configure and register its path:
 
 ```sh
-racmem settings ingest scope add shared /absolute/documents
+racmem settings security scope add shared /absolute/documents
 racmem settings watch enable shared true
 racmem watch add shared /absolute/documents
 racmem watch status shared
@@ -246,10 +246,10 @@ watches (3), workspaces (3), projects (2), and decisions (10). Decision tools re
   `query` tool description all quote). For a non-default model, the manual two-step still
   applies: `racmem model download {repo-id}` then `racmem model code
   set local <dir>`. `racmem settings model
-  show` includes the `codeModel`/`codeEngine` rows when set; `racmem settings model reset`
+  list` includes the `codeModel`/`codeEngine` rows when set; `racmem settings model reset`
   never touches them; `racmem settings model code reset` deletes only them, leaving the
   memory engine untouched (`docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md` §3.3).
-- **Structure alpha (CLI, not a tool):** `racmem settings retrieval alpha set {0..1}`
+- **Structure alpha (CLI, not a tool):** `racmem settings search alpha {0..1}`
   writes the dual-vector fusion alpha (`retrieval.structureAlpha`, 0..1; default 0.5)
   used by search as `score = alpha × content + (1 − alpha) × heading-path structure`.
   Applies to subsequent searches, no re-embedding.
@@ -295,8 +295,8 @@ watches (3), workspaces (3), projects (2), and decisions (10). Decision tools re
 - **Background reaper:** the same sweep also runs unattended on HTTP/S hosts, and it is
   **ON by default** — every 24 h it sweeps each project and *deletes* (never a dry run).
   It is the one background service that destroys data, so it has a kill switch:
-  `racmem settings sweep disable`. `racmem settings sweep show` reports the whole policy —
-  `enabled: True  interval: 24 h  threshold: 0.3` — and `settings sweep interval-hours {1..8760}`
+  `racmem settings maintenance sweep disable`. `racmem settings maintenance sweep list` reports the whole policy —
+  `enabled: True  interval: 24 h  threshold: 0.3` — and `settings maintenance sweep interval-hours {1..8760}`
   retunes the cadence live, no server restart needed. The kill switch fails safe: any
   casing of `false` in `sweep.enabled.global` disarms it, and only an explicit `false`
   does — an absent or unreadable row leaves the reaper armed. Nothing without a per-entry
@@ -319,7 +319,7 @@ watches (3), workspaces (3), projects (2), and decisions (10). Decision tools re
   `trigger_maintenance(action=memory_sharing)` excludes it unless that call passes `includeTtlRows`.
 - **File watching:** watching is enabled per project (or `*`) with
   `racmem settings watch enable|disable {project-id|*} {true|false}`, restricted to a scope
-  allowlist (`settings ingest scope add|remove|list`) and a concurrency cap (`settings watch
+  allowlist (`settings security scope add|remove|list`) and a concurrency cap (`settings watch
   concurrency {project-id|*} {1..16}`, default 4) — all CLI-only, except `watch registered`,
   which stays top-level. Quote the `*` wildcard in the
   shell (`'*'`); an unquoted `*` expands into the current directory's files and the CLI
@@ -511,7 +511,7 @@ Three-tier access control (FR-NM-2), enforced at the tool boundary:
 | `full` | ✓ | ✓ | ✓ |
 
 - The **global default** is `rw`.
-- The global default is set with `racmem settings access default set {ro|rw|full}`
+- The global default is set with `racmem settings security access default set {ro|rw|full}`
   (row `access.mode.global` in the settings table; unset resolves to `rw`).
 - A **per-project override** is stored in the settings table under
   `access.mode.project:<id>` — it takes precedence over the global setting.
@@ -850,107 +850,130 @@ meter, and the built-in `System.Runtime` meter. See
 Config verbs (each writes settings rows in the bank's settings table; the running
 server hot-reloads them). This section covers the memory/embedding/retrieval/sync verbs
 inline; [cli-reference.md](cli-reference.md) is the complete verb tree, including
-`settings noise`, `settings queryguard`, `settings performance`, `repair`, `doctor` and
+`settings maintenance noise`, `settings search guard`, `settings metrics`, `repair`, `doctor` and
 every exit code.
 
-Every family below lives under the top-level `settings` command
-(`racmem settings <family> …`), with four exceptions that stay top-level because they
-either read a table `settings` doesn't own or perform an operation that isn't a settings
-write: `racmem watch registered` (reads the watches table), `racmem extract prune`
-(deletes `promotion_queue` rows), `racmem model embedding set` (starts re-embedding the whole bank in the
-background, ADR-0076), and `racmem encryption` / `racmem serve` (unaffected by this split).
+`settings` is grouped by the question an operator is asking — `security`, `model`, `search`,
+`sync`, `watch`, `maintenance`, `metrics` — and holds configuration only (ADR-0076, ADR-0167). A
+verb that reads a table `settings` does not own, or that performs an operation rather than a
+settings write, stays at the top level: `racmem watch registered` (reads the watches table),
+`racmem extract prune` (deletes `promotion_queue` rows), `racmem noise entries` (reads
+`noise_entries`), `racmem model embedding set` / `racmem model code set` (start a re-embed or
+invalidate rows), and `racmem encryption` / `racmem serve`.
+
+A parameter is one command with its value as the argument, and `list` is the only read verb; `list`
+with no target prints every target. A listed description is one line of at most 107 characters —
+the detail is in [cli-reference.md](cli-reference.md).
 
 ```bash
-# settings access: who may do what per project
-racmem settings access default set {ro|rw|full}
-racmem settings access default show
-racmem settings access set {project-id|*} {ro|rw|full}
-racmem settings access unset {project-id|*}
-racmem settings access list
+# settings security: the two server-enforced refusals. `access` bounds what a caller may do to a
+# project's rows; `scope` bounds which disk paths the server may read (empty by default).
+racmem settings security access default set {ro|rw|full}
+racmem settings security access default list
+racmem settings security access set {project-id|*} {ro|rw|full}
+racmem settings security access unset {project-id|*}
+racmem settings security access list
+racmem settings security scope add {project-id|*} {path}
+racmem settings security scope remove {project-id|*} {path}
+racmem settings security scope list [{project-id|*}]   # no argument: every target's allowlist
 
 # model: embedding engine selection ('set' stays top-level — it starts re-embedding the whole bank in
-# the background, ADR-0076; 'show'/'reset' move under settings)
+# the background, ADR-0076; configuration lives under settings)
 racmem model embedding set local [path]
 racmem model embedding set openai {model-id} [base-url] [--api-key <key>]
 racmem settings model embedding reset
-racmem settings model embedding show
-racmem settings model threads {n}       # ORT intra-op thread cap; 0 = ORT default, unset = max(1, logicalCores/2)
+racmem settings model threads {n}       # ONNX Runtime intra-op thread cap; 0 = its default, unset = max(1, logicalCores/2)
 racmem settings model device {auto|gpu|cpu|mlx|coreml|cuda [path]}   # auto (default) puts only the bundled model on the GPU (ADR-0108); mlx is bundled-engine + osx-arm64 only (ADR-0110); coreml is bundled-engine + osx-arm64 only, the Neural Engine (ADR-0118); cuda needs a path to a CUDA provider library and applies to every local model (ADR-0112)
+racmem settings model list              # memory engine, plus the code engine rows when set
 
 # model code set: the code corpus's own engine — independent settings rows, any manifest
 # dimension accepted (vec_code is reconciled to it), no memory-bank re-embed
 racmem model code set default   # activates the bundled granite-embedding-small-english-r2 model — the same one memory uses; downloads nothing (ADR-0108)
 racmem model code set local <dir>
-racmem settings model code reset
-racmem settings model code show
+racmem settings model code reset   # deletes only the code rows
 
-# settings retrieval: hybrid-search blend weight and per-call tuning defaults (full list, docs/reference/search-parameters.md)
-racmem settings retrieval alpha set {0..1}
-racmem settings retrieval alpha show
+# settings search: the ranking parameters and the two read-path switches
+# (full list and defaults, docs/reference/search-parameters.md)
+racmem settings search rrfk {n}
+racmem settings search fts-weight {n}
+racmem settings search vector-weight {n}
+racmem settings search source-lambda {0..1}
+racmem settings search consolidation {n}
+racmem settings search doc-formula {max|sum}
+racmem settings search window {max3x100|max5x50}
+racmem settings search alpha {0..1}
+racmem settings search fusion enable|disable|list   # no-fusion-regression reorder, off by default (ADR-0078)
+racmem settings search guard enable|disable|list    # read-path query guard, armed by default (ADR-0040)
+racmem settings search guard shadow enable|disable
+racmem settings search list   # every parameter with its stored value or default
 
-# settings sweep: the background reaper — ON by default, deletes expired entries on its
-# cadence (default every 24 h). 'sweep disable' is the kill switch; 'sweep show'
+# settings maintenance sweep: the background reaper — ON by default, deletes expired entries on its
+# cadence (default every 24 h). 'sweep disable' is the kill switch; 'sweep list'
 # reports the whole policy (enabled, interval, threshold). Interval changes apply
 # live, no server restart needed.
-racmem settings sweep enable
-racmem settings sweep disable
-racmem settings sweep interval-hours {1..8760}
-racmem settings sweep threshold set {0..1}
-racmem settings sweep show
+racmem settings maintenance sweep enable
+racmem settings maintenance sweep disable
+racmem settings maintenance sweep interval-hours {1..8760}
+racmem settings maintenance sweep threshold {0..1}
+racmem settings maintenance sweep list
+
+# settings maintenance noise: the pre-write filter, armed by default. Rejected writes are read
+# with the top-level 'noise entries'.
+racmem settings maintenance noise enable|disable|list
 
 # settings sync: cloud snapshot sync
 racmem settings sync add s3 {url} --bucket {name} [--region {name}] [--object-key {key}] [--cli]
 racmem settings sync add azure {container} [--object-key {key}] [--cli --account {name}]
 racmem settings sync remove
-racmem settings sync show
+racmem settings sync list
 
 # watch: file-watcher configuration (registers happen via add_watch).
 # 'watch registered' stays top-level — it reads the watches table, not settings.
 racmem settings watch enable {project-id|*} {true|false}
 racmem settings watch disable {project-id|*} {true|false}
-racmem settings ingest scope add {project-id|*} {path}
-racmem settings ingest scope remove {project-id|*} {path}
-racmem settings ingest scope list {project-id|*}
 racmem settings watch concurrency {project-id|*} {1..16}
 racmem settings watch list
-racmem watch registered [{project-id}]
 racmem settings watch remove {project-id|*}
+racmem watch registered [{project-id}]
 
 # encryption: bank key source (unaffected — the bootstrap path stays on the CLI)
 racmem encryption bitwarden [-t <token>]
 racmem encryption 1password
-racmem encryption show
+racmem encryption list
 racmem encryption unset
 racmem encryption migrate
 
-# extract: background shared-extraction (serve hosts only — the loop needs a
-# long-lived host; default interval 30 min;
-# config changes apply live, no server restart needed; propose logs the ranked
-# candidates — path, preview, reasons — to the server log; prune reports/removes
-# promotion_queue rows orphaned by a deleted or re-chunked entries row (ADR-0023) —
-# read-only by default, --apply removes, idempotent). 'extract prune' stays
-# top-level — it deletes promotion_queue rows, not a settings write.
-racmem settings extract enable {true|false}
-racmem settings extract mode {propose|promote}
-racmem settings extract interval {minutes}
-racmem settings extract capacity {capacity}
-racmem settings extract auto-promote-threshold {score|off}
-racmem settings extract exclude add {prefix}
-racmem settings extract exclude remove {prefix}
-racmem settings extract exclude list
-racmem settings extract list
+# settings maintenance memory: background shared-extraction (serve hosts only — the loop needs a
+# long-lived host; default interval 30 min; config changes apply live, no server restart needed;
+# propose logs the ranked candidates — path, preview, reasons — to the server log).
+# 'extract prune' stays top-level: it deletes promotion_queue rows orphaned by a deleted or
+# re-chunked entries row (ADR-0023) — read-only by default, --apply removes, idempotent.
+racmem settings maintenance memory enable {true|false}
+racmem settings maintenance memory mode {propose|promote}
+racmem settings maintenance memory interval {minutes}
+racmem settings maintenance memory capacity {capacity}
+racmem settings maintenance memory auto-promote-threshold {score|off}
+racmem settings maintenance memory exclude add|remove|list {prefix}
+racmem settings maintenance memory list
 racmem extract prune [--apply]
 
-# settings maintenance: bank housekeeping (every process checkpoints the WAL at startup
+# settings maintenance store: bank housekeeping (every process checkpoints the WAL at startup
 # and shutdown; the periodic timer runs on serve hosts,
 # default 60 min — and VACUUM + ANALYZE on the vacuum cadence, default 7 days;
 # embed-rows-per-run bounds the embed topic's single consumer's rows per drain
 # pass, for both corpora, default 128, range 64-4096; config changes apply live,
 # no server restart needed)
-racmem settings maintenance interval {minutes}
-racmem settings maintenance vacuum-interval {days}
-racmem settings maintenance embed-rows-per-run {rows}
-racmem settings maintenance list
+racmem settings maintenance store interval {minutes}
+racmem settings maintenance store vacuum-interval {days}
+racmem settings maintenance store embed-rows-per-run {rows}
+racmem settings maintenance store list
+
+# settings metrics: the metrics writer (buffer capacity applies on the next restart, the flush
+# interval on the next tick, retention on the next maintenance pass)
+racmem settings metrics buffer-capacity {n}
+racmem settings metrics flush-interval {seconds}
+racmem settings metrics retention {days}
+racmem settings metrics list
 ```
 
 **Encryption key sources.** Default: `AIRACCOON_DB_PASSPHRASE` (env). Alternative:
@@ -976,7 +999,7 @@ inherited `OP_SERVICE_ACCOUNT_TOKEN` (headless; service accounts cannot read the
 Private vaults) or the desktop-app integration, with `OP_ACCOUNT` choosing among several accounts.
 There is no `-t` option, because a token on argv is visible through `ps`. The `op read` bound is
 30 s, twice the `bws` bound, since the desktop app may wait on an approval prompt. A 1Password
-bank has no pre-ADR-0012 key, so `encryption migrate` never applies to it. `encryption show` prints
+bank has no pre-ADR-0012 key, so `encryption migrate` never applies to it. `encryption list` prints
 `source: 1password` and `reference: <op://...>`. Rotation means rotating the key and re-running
 the command together.
 
@@ -1165,7 +1188,7 @@ source of truth; a test cross-checks this table against it.
 
 | Prefix | Condition | Example message |
 |---|---|---|
-| `path-outside-scope` | Ingest/watch path falls outside the project's declared ingest scope | `path-outside-scope: Path '<path>' is outside the ingest scope. Run 'racmem settings ingest scope add <projectId|*> <path>' to allow it.` |
+| `path-outside-scope` | Ingest/watch path falls outside the project's declared ingest scope | `path-outside-scope: Path '<path>' is outside the ingest scope. Run 'racmem settings security scope add <projectId|*> <path>' to allow it.` |
 | `path-not-found` | Ingest/watch path does not exist | `path-not-found: Path '<path>' does not exist.` |
 | `unknown-workspace` | `workspaceId` does not exist, or is not active, for the project | `unknown-workspace: Workspace '<id>' does not exist for project '<project>'.` |
 | `unknown-hash` | `hash` (e.g. passed to `share_memory`) does not exist in the project's scope | `unknown-hash: No entry with hash '<hash>' in project '<project>'.` |
@@ -1180,14 +1203,14 @@ source of truth; a test cross-checks this table against it.
 | `sync-network` | Network-level failure during sync push/pull. A missing bucket/container (404) on **push** also lands here; on **pull** a 404 means "no remote snapshot yet" and returns null instead — it is not a refusal | `sync-network: <detail>` |
 | `sync-corrupt-file` | `PRAGMA quick_check` failed on the pulled remote snapshot — the local DB is not replaced | `sync-corrupt-file: <detail>` |
 | `sync-tampered-remote` | The pulled remote snapshot's embedded HMAC authenticity tag does not match its bytes, **or** the blob has no tag at all for an objectKey this bank has previously verified one for (checked before `PRAGMA quick_check` and before `ATTACH`) — the local DB is not replaced. An encrypted bank keys the tag from its own passphrase via `HKDF`; a headerless remote is accepted with a logged warning only the first time this objectKey is ever seen (trust-on-first-use). An encrypted bank synced by ≥1.31 cannot be pulled by <1.31 — upgrade both ends of an encrypted sync pair together | `sync-tampered-remote: <detail>` |
-| `access-denied` | The resolved access mode (`ro`/`rw`/`full`) does not permit the attempted operation; the refusal names the `settings access` remedy | `access-denied: <tool> requires mode <required> (current <mode>); run 'racmem settings access set <project> <required>' to raise this project's mode, or 'racmem settings access default set <required>' for all projects` |
+| `access-denied` | The resolved access mode (`ro`/`rw`/`full`) does not permit the attempted operation; the refusal names the `settings security access` remedy | `access-denied: <tool> requires mode <required> (current <mode>); run 'racmem settings security access set <project> <required>' to raise this project's mode, or 'racmem settings security access default set <required>' for all projects` |
 | `project-not-registered` | A call, read or write, named a `projectId` with no registry row and no existing rows either (ADR-0089, ADR-0127). A legacy id the bank already holds rows for keeps working, with a one-time warning, instead of this refusal | `project-not-registered: Project '<id>' is not registered. Look up this repository's id with get_project_id, mint a new one with save_project_id_token, or register an id you already use with 'racmem project id register <id>'.` |
 | `project-retired` | A call, read or write, named a `projectId` the project-ids repair dropped with a tombstone; it is refused with the repair attribution, also while a repair request is open. An alias loser folds to its winner instead of refusing | `project-retired: Project '<id>' is retired: the project-ids repair attributed it as dropped test residue and deleted its rows with a tombstone. Calls under a retired id are refused — use the canonical project id instead.` |
 | `project-not-found` | `get_project_id` found no project registered under that exact, case-sensitive name. Nothing is registered; mint one with `save_project_id_token` | `project-not-found: No project is registered under the name '<name>'. Call save_project_id_token with this name to mint and register one.` |
 | `project-name-ambiguous` | `get_project_id` found several projects registered under that exact name; the message lists every id so a human can pick one | `project-name-ambiguous: 2 projects are registered under the name '<name>': <id1>, <id2>. Ask the user which one to use and pass that id as projectId.` |
 | `reserved-name` | A registration or rename named a project `shared`, the name of the reserved shared target; the registry refuses it, whether it came from `save_project_id_token`, the HTTP endpoint or the CLI, and registers nothing | `reserved-name: 'shared' is the reserved shared target; it needs no minted id and cannot be registered under another id. Nothing was registered.` |
 | `context-outside-project` | A write's `context` names a project other than the request's `project_id` | `context-outside-project: Context '<context>' writes into a project other than '<project_id>'. A write may only target its own project.` |
-| `invalid-params` | FluentValidation rejected the request (invalid `scope`, out-of-range `limit`, etc.), or the call named no `projectId` and cwd-default resolution found no candidate — the refusal names the probed working directory. When resolution finds two or more candidates the message is `invalid-params: projectId is ambiguous from cwd <cwd>: candidates <ids>`. No MCP tool uses an omitted `projectId` to request every project's sharing queue; candidate review is CLI-only. | `invalid-params: projectId is required (no registered project's scope contains cwd <cwd>; pass projectId explicitly, or register this directory with add_watch / settings ingest scope add)` |
+| `invalid-params` | FluentValidation rejected the request (invalid `scope`, out-of-range `limit`, etc.), or the call named no `projectId` and cwd-default resolution found no candidate — the refusal names the probed working directory. When resolution finds two or more candidates the message is `invalid-params: projectId is ambiguous from cwd <cwd>: candidates <ids>`. No MCP tool uses an omitted `projectId` to request every project's sharing queue; candidate review is CLI-only. | `invalid-params: projectId is required (no registered project's scope contains cwd <cwd>; pass projectId explicitly, or register this directory with add_watch / settings security scope add)` |
 | `invalid-argument` | A call's JSON argument shape doesn't match the tool's declared parameter type (e.g. a scalar where an array is declared), a required parameter is missing, or a present-but-blank value fails a guard clause — caught at argument-binding time or by a guard clause at the top of the tool method, before its logic runs. A decision tool or decision HTTP route also refuses an argument or body field it does not declare, naming it, instead of dropping it. Mapped from `JsonException`, `ArgumentException` and `ArgumentNullException`. `ArgumentOutOfRangeException` is deliberately **not** mapped: it is how .NET reports the server's own index arithmetic going wrong, so refusing it would mute Error-level alerting and tell the caller to retry an argument that was never at fault | `invalid-argument: The JSON value could not be converted to System.String[]. Path: $ \| LineNumber: 0 \| BytePositionInLine: 5.` |
 | `confirm-required` | `trigger_maintenance` with `action=memory_sharing` used `autoPromote=true` but did not set `confirm=true` — an explicit gate for promotion across the listed projects | `confirm-required: autoPromote shares candidates with ALL projects — pass confirm=true to enable` |
 | `cancelled` | The tool's work was cancelled while the request connection was still live (a client abort racing completion, or a downstream timeout) — answered as a normal tool error instead of escaping to the SDK's warn-level "request handler failed" | `cancelled: tool 'query' request was cancelled` |

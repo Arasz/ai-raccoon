@@ -125,7 +125,7 @@ stateDiagram-v2
 
 - **Retrieval boost:** Hits in `query` raise an entry's rating.
 - **TTL expiration:** `set_memory_ttl` sets or clears TTLs only for Memory entries, including transcripts. File and unclassified entries refuse both operations. Since schema v24 only a Memory row can carry a TTL, so cleanup only reaches Memory.
-- **Sweep reaper:** The background reaper (`racmem settings sweep`) periodically purges low-rated, aged project entries. Shared entries are protected.
+- **Sweep reaper:** The background reaper (`racmem settings maintenance sweep`) periodically purges low-rated, aged project entries. Shared entries are protected.
 
 ---
 

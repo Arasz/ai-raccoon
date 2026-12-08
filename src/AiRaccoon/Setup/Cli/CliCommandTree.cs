@@ -128,6 +128,7 @@ internal static class CliCommandTree
         root.Add(new Option<bool>("--quiet") { Description = "Quiet mode: Warning and above go to a file beside the bank, nothing reaches stdout/stderr" });
         root.Add(new Option<string>(LogLevelSetting.OptionName)
         {
+            Description = "Log level floor for the console and the quiet-mode file log; warning when unset",
             HelpName = "trace|debug|information|warning|error|critical"
         });
         root.Add(LaunchPortOption);
