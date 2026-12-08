@@ -202,6 +202,7 @@ has every name; the records keep theirs, because a record is frozen.
 | [0165 — A tool description states why, how and effect within a byte budget](0165-tool-descriptions-state-why-how-and-effect.md) | Every tool description carries three labelled clauses and no restatement of the input schema, the output schema, the annotations or the reference doc; a test enforces the shape and a per-tool and total character ratchet. Ships 5.0.1 | 2026-12-08 |
 | [0166 — A prompt states the ritual, a tool description states the mechanics](0166-a-prompt-states-the-ritual.md) | Prompts carry the order of operations and the obligations a schema cannot express; parameters are spelled as the schema declares them, and no prompt may name a removed tool. Three tests gate it. Ships 5.0.2 | — |
 | [0167 — One verb per action, one line per verb](0167-one-verb-per-action-one-line-per-verb.md) | `settings` groups by the operator's question (security, search, maintenance, metrics), a parameter is one command with its value as the argument, `list` is the only read verb, and every listed description fits 107 characters with no parenthetical — gated by `CliDescriptionBudgetTests`. Ships 6.0.0 | — |
+| [0168 — A pure rule is a static class, not a port](0168-a-pure-rule-is-a-static-class.md) | `IEntryKindClassifier` and its one implementation are deleted; the six pure members become static functions on `EntryKindClassifier` beside `EntryKindWireNames`, no type injects them and nothing is registered. No release is cut: no user-observable surface changes | — |
 
 ## Numbers never used
 
