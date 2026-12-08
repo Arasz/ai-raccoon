@@ -18,7 +18,7 @@ Two claims to test: the capability set is wrong, and the three capability object
 
 ### F1 — The capability set is produced from registration calls, not configured [READ]
 
-`src/AiRaccoon/Setup/McpServerSetup.cs:126-145` calls `.WithTools([...10 types])`,
+`src/AiRaccoon/Setup/McpServerSetup.cs:124-144` calls `.WithTools([...10 types])`,
 `.WithTools<DecisionTools>()` and `.WithPrompts<MemoryPrompts>()`. The C# SDK derives the
 advertised capabilities from the handlers those calls register, and always advertises
 `logging`. No `.WithResources*` call exists in the repository's history
@@ -30,10 +30,11 @@ implemented set.
 The MCP schema gives `logging` no parameters at all; the C# SDK's own type says so
 ("This class is intentionally empty as the Model Context Protocol specification does not
 currently define any parameters" — `ModelContextProtocol.Core.xml`, `LoggingCapability`).
-`tools` and `prompts` carry only an optional `listChanged`, defaulting to false. This server
-registers a fixed tool and prompt list at startup and sends no `notifications/*/list_changed`,
-so `{}` states the truth. Writing `"listChanged": false` explicitly would add JSON without
-changing meaning.
+`tools` and `prompts` carry only an optional `listChanged`, which this server never sets:
+`ConfigureTools`/`ConfigurePrompts` leave it null and the capability setters never fill it in.
+This server registers a fixed tool and prompt list at startup and sends no
+`notifications/*/list_changed`, so `{}` states the truth. Writing `"listChanged": false`
+explicitly would add JSON without changing meaning.
 
 ### F3 — Version skew is not the cause; it is a separate observation [MEASURED]
 
@@ -41,13 +42,17 @@ The pasted event carries `serverInfo.version` `4.0.2.0`. The installed tool is 5
 (`racmem --version` → `5.0.0+37adcc85…`), its `/observability` endpoint reports the same, and a
 fresh stdio handshake against `~/.dotnet/tools/racmem` returns the identical
 `{"logging":{},"prompts":{},"tools":{}}` with `serverInfo.version` `5.0.0.0`. The capability
-set did not change between 4.0.2 and 5.0.0: `git diff v4.0.2..HEAD` on `McpServerSetup.cs`
-only renames tool classes.
+registrations did not change between the two releases: `git diff v4.0.2..HEAD --
+src/AiRaccoon/Setup/McpServerSetup.cs` renames and replaces tool classes (`SweepTools`,
+`SyncTools`, `PromotionTools` → `UpdateMemoryTools`, `MaintenanceTools`) and adds endpoint maps,
+but keeps `.WithTools(...)`/`.WithTools<DecisionTools>()`/`.WithPrompts<MemoryPrompts>()`, which
+is what the advertised set derives from.
 
 ### F4 — Nothing asserts the advertised capability set [READ]
 
-`rg -n "capabilit" src tests` finds no production code and no test that inspects the server's
-own capabilities. The closest test, `tests/AiRaccoon.Tests/Integration/ProxyForwardTests.cs:169-177`,
+`rg -n "capabilit" src tests` finds no MCP capability code and no test that inspects the
+server's own capabilities (the token occurs elsewhere — `LazyServerSettingsStore`, `NodePlacement`
+— never on an advertised capability). The closest test, `tests/AiRaccoon.Tests/Integration/ProxyForwardTests.cs:169-177`,
 compares the proxy's capabilities to the backend's — equality between two copies of the same
 derivation, so a change to the set moves both sides and the test stays green. The gap is real.
 
@@ -74,10 +79,13 @@ the test, the test is not a gate.
 
 Test: `tests/AiRaccoon.Tests/Integration/Mcp/AdvertisedCapabilitiesTests.cs`, `Category=Integration`
 + `Speed=Fast`. It starts `RealMcpServerFixture` (production host over loopback HTTP) and reads
-the raw `initialize` reply: SSE `data:` parsed as JSON, never the typed client object. Production
-sets `options.Stateless = true` (`src/AiRaccoon/Setup/McpServerSetup.cs:167`), and SDK 2.4.1
-strips `listChanged` on a stateless transport, so an in-memory transport would have measured a
-profile production never runs.
+the raw `initialize` reply: SSE `data:` parsed as JSON, never the typed client object. The reason
+is the client's view, not the stateless filter: the body is already empty because the SDK's
+capability setters leave `listChanged` null, so an in-memory transport would carry the same
+bytes but skip the real `MapMcp` request path and the production transport profile
+(`options.Stateless = true`, `src/AiRaccoon/Setup/McpServerSetup.cs:167`). It also asserts the
+negotiated `protocolVersion`, so a future SDK default revision cannot redden the capability
+clauses for a reason they do not name.
 
 Both mutations reddened the test and both reverts went green:
 
@@ -87,4 +95,5 @@ Both mutations reddened the test and both reverts went green:
   presence clause.
 
 `dotnet build`: 8 projects, 0 errors, 0 warnings. The class passes under `Speed=Fast` and is
-selected by neither `Speed=Slow` nor `Speed=Nightly`.
+selected by neither `Speed=Slow` nor `Speed=Nightly`; those two filters exit 8 ("No tests ran")
+with 0 tests, which is the intended result, not a pass.
