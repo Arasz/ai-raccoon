@@ -101,9 +101,9 @@ internal sealed class TempDir : IDisposable
 /// <summary>In-memory IWatchStore: watches + per-file fingerprints, with call counters.</summary>
 internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
 {
-    public Dictionary<WatchKey, (long CreatedAt, long LastChangeTs)> Watches { get; } = new();
+    public Dictionary<WatchKey, (long CreatedAt, long LastChangeTs)> Watches { get; } = [];
 
-    public Dictionary<string, (string Hash, long UpdatedAt)> FileHashes { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, (string Hash, long UpdatedAt)> FileHashes { get; } = [with(StringComparer.Ordinal)];
 
     public int AddWatchCalls { get; private set; }
 
@@ -124,6 +124,17 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
     /// <summary>Fails the whole reconcile pass — the loop's own failure path.</summary>
     public Exception? ListWatchesError { get; set; }
 
+    /// <summary>The fake has no transaction to fail mid-way, and no real SQLite lock to serialize
+    /// concurrent callers on; the real store's atomicity/TOCTOU-closure is proven against SQLite
+    /// (WatchPruningTests), not this in-memory fake.</summary>
+    public int ResolveAndAddCalls { get; private set; }
+
+    /// <summary>Runs as a fingerprint is read — lets a test delete the file between the digest's read and its replace.</summary>
+    public Action<string>? OnGetFileHash { get; set; }
+
+    /// <summary>File sizes the digest recorded, by the same key as <see cref="FileHashes" />.</summary>
+    public Dictionary<string, long> FileSizes { get; } = [with(StringComparer.Ordinal)];
+
     public Task AddWatchAsync(string projectId, string path, long createdAt, long lastChangeTs,
         CancellationToken cancellationToken = default)
     {
@@ -137,7 +148,7 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
     {
         var existed = Watches.Remove(new WatchKey(projectId, path));
         foreach (var key in FileHashes.Keys
-                     .Where(k => k.StartsWith($"{projectId}\u0000", StringComparison.Ordinal) &&
+                     .Where(k => k.StartsWith($"{projectId}\0", StringComparison.Ordinal) &&
                                  IngestPath.IsWithinScope(k[(projectId.Length + 1)..], path))
                      .ToArray())
         {
@@ -148,30 +159,27 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
         return Task.FromResult(existed);
     }
 
-    /// <summary>The fake has no transaction to fail mid-way, and no real SQLite lock to serialize
-    /// concurrent callers on; the real store's atomicity/TOCTOU-closure is proven against SQLite
-    /// (WatchPruningTests), not this in-memory fake.</summary>
-    public int ResolveAndAddCalls { get; private set; }
-
     public async Task<WatchOverlapDecision> ResolveAndAddAsync(string projectId, WatchOverlapCandidate candidate,
         IWatchOverlapResolver overlapResolver, CancellationToken cancellationToken = default)
     {
         ResolveAndAddCalls++;
         var existing = Watches
             .Where(w => w.Key.ProjectId == projectId)
-            .Select(w => new WatchOverlapCandidate(w.Key.Path, w.Value.CreatedAt))
+            .Select(static w => new WatchOverlapCandidate(w.Key.Path, w.Value.CreatedAt))
             .ToArray();
         var decision = overlapResolver.Resolve(existing, candidate);
 
-        if (decision.Outcome == WatchOverlapOutcome.Accepted)
+        if (decision.Outcome != WatchOverlapOutcome.Accepted)
         {
-            foreach (var pruned in decision.Pruned)
-            {
-                await RemoveWatchAsync(projectId, pruned.Path, cancellationToken);
-            }
-
-            await AddWatchAsync(projectId, candidate.Path, candidate.CreatedAt, 0, cancellationToken);
+            return decision;
         }
+
+        foreach (var pruned in decision.Pruned)
+        {
+            await RemoveWatchAsync(projectId, pruned.Path, cancellationToken);
+        }
+
+        await AddWatchAsync(projectId, candidate.Path, candidate.CreatedAt, 0, cancellationToken);
 
         return decision;
     }
@@ -180,7 +188,7 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
         ListWatchesError is not null
             ? throw ListWatchesError
             : Task.FromResult<IReadOnlyList<WatchRegistration>>(
-                [.. Watches.Select(w => new WatchRegistration(w.Key.ProjectId, w.Key.Path, w.Value.CreatedAt, w.Value.LastChangeTs))]);
+                [.. Watches.Select(static w => new WatchRegistration(w.Key.ProjectId, w.Key.Path, w.Value.CreatedAt, w.Value.LastChangeTs))]);
 
     public Task UpdateLastChangeAsync(string projectId, string path, long lastChangeTs,
         CancellationToken cancellationToken = default)
@@ -194,9 +202,6 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
         return Task.CompletedTask;
     }
 
-    /// <summary>Runs as a fingerprint is read — lets a test delete the file between the digest's read and its replace.</summary>
-    public Action<string>? OnGetFileHash { get; set; }
-
     public Task<string?> GetFileHashAsync(string projectId, string path, CancellationToken cancellationToken = default)
     {
         OnGetFileHash?.Invoke(path);
@@ -206,7 +211,7 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
     public Task<bool> HasFingerprintAtOrUnderAsync(string projectId, string path,
         CancellationToken cancellationToken = default)
     {
-        var prefix = $"{projectId}\u0000";
+        var prefix = $"{projectId}\0";
         return Task.FromResult(FileHashes.Keys.Any(k =>
             k.StartsWith(prefix, StringComparison.Ordinal) &&
             IngestPath.IsWithinScope(k[prefix.Length..], path)));
@@ -230,7 +235,7 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var prefix = $"{projectId}\u0000";
+        var prefix = $"{projectId}\0";
         return
         [
             .. FileHashes.Keys
@@ -239,14 +244,11 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
         ];
     }
 
-    /// <summary>File sizes the digest recorded, by the same key as <see cref="FileHashes" />.</summary>
-    public Dictionary<string, long> FileSizes { get; } = new(StringComparer.Ordinal);
-
     public Task<IReadOnlyDictionary<string, WatchFileStamp>> ListFileStampsAsync(string projectId,
         CancellationToken cancellationToken = default)
     {
         ListFilesCalls++;
-        var prefix = $"{projectId}\u0000";
+        var prefix = $"{projectId}\0";
         return Task.FromResult<IReadOnlyDictionary<string, WatchFileStamp>>(FileHashes
             .Where(kv => kv.Key.StartsWith(prefix, StringComparison.Ordinal))
             .ToDictionary(kv => kv.Key[prefix.Length..],
@@ -277,34 +279,17 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
     /// <summary>Mirrors the real DeleteSourcePathAsync transaction: chunks + fingerprint die together.</summary>
     public void RemoveFingerprint(string projectId, string path) => FileHashes.Remove(Key(projectId, path));
 
-    private static string Key(string projectId, string path) => $"{projectId}\u0000{path}";
+    private static string Key(string projectId, string path) => $"{projectId}\0{path}";
 }
 
 /// <summary>IIgnoreRulesProvider fake: per-root rules, defaulting to IgnoreRules.Empty; records
 /// every LoadAsync call's root so mid-scan re-read timing can be asserted.</summary>
 internal sealed class FakeIgnoreRulesProvider : IIgnoreRulesProvider
 {
-    private readonly Dictionary<string, IgnoreRules> _rulesByRoot = new(IngestPath.PathComparer);
-    private readonly Dictionary<string, IgnoreRules> _afterFirstCallByRoot = new(IngestPath.PathComparer);
+    private readonly Dictionary<string, IgnoreRules> _afterFirstCallByRoot = [with(IngestPath.PathComparer)];
+    private readonly Dictionary<string, IgnoreRules> _rulesByRoot = [with(IngestPath.PathComparer)];
 
     public List<string> LoadCalls { get; } = [];
-
-    public void Set(string root, IgnoreRules rules) => _rulesByRoot[root] = rules;
-
-    public void Set(string root, string content) => Set(root, IgnoreRules.Parse(content));
-
-    /// <summary>
-    ///     S5: a deterministic mid-scan edit, independent of any hook timing — the very first
-    ///     <see cref="LoadAsync" /> call for <paramref name="root" /> returns <paramref name="before" />;
-    ///     every call after that returns <paramref name="after" />, forever. Drives
-    ///     <c>WatchCatchUp</c>'s own re-read-at-end-of-pass comparison to disagree exactly once, so a
-    ///     genuine second pass is the only way the loop settles.
-    /// </summary>
-    public void SetTransition(string root, IgnoreRules before, IgnoreRules after)
-    {
-        _rulesByRoot[root] = before;
-        _afterFirstCallByRoot[root] = after;
-    }
 
     /// <summary>Runs on every load — lets a test delete a file after the digest saw it exist.</summary>
     public Action? OnLoad { get; set; }
@@ -325,6 +310,23 @@ internal sealed class FakeIgnoreRulesProvider : IIgnoreRulesProvider
         }
 
         return Task.FromResult(current);
+    }
+
+    public void Set(string root, IgnoreRules rules) => _rulesByRoot[root] = rules;
+
+    public void Set(string root, string content) => Set(root, IgnoreRules.Parse(content));
+
+    /// <summary>
+    ///     S5: a deterministic mid-scan edit, independent of any hook timing — the very first
+    ///     <see cref="LoadAsync" /> call for <paramref name="root" /> returns <paramref name="before" />;
+    ///     every call after that returns <paramref name="after" />, forever. Drives
+    ///     <c>WatchCatchUp</c>'s own re-read-at-end-of-pass comparison to disagree exactly once, so a
+    ///     genuine second pass is the only way the loop settles.
+    /// </summary>
+    public void SetTransition(string root, IgnoreRules before, IgnoreRules after)
+    {
+        _rulesByRoot[root] = before;
+        _afterFirstCallByRoot[root] = after;
     }
 }
 
@@ -374,7 +376,9 @@ internal sealed class FakeWatchScanLease : IWatchScanLease
 internal sealed class FakeWatchMemoryStore : FakeMemoryStore
 {
     private readonly object _sync = new();
-    public Dictionary<string, string?> Settings { get; } = new(StringComparer.Ordinal);
+
+    private int _replaceCalls;
+    public Dictionary<string, string?> Settings { get; } = [with(StringComparer.Ordinal)];
 
     // Scheduler jobs run concurrently (Task.Run, concurrency 4) — plain lists would race.
     public List<(string ProjectId, string Path, string Content)> Ingested { get; } = [];
@@ -386,7 +390,7 @@ internal sealed class FakeWatchMemoryStore : FakeMemoryStore
     public List<(string ProjectId, string Path)> DeletedPaths { get; } = [];
 
     /// <summary>Paths the next replace skips with the given reason — no ingest, no fingerprint, like the real store.</summary>
-    public Dictionary<string, SkipReason> SkipReasons { get; } = new(IngestPath.PathComparer);
+    public Dictionary<string, SkipReason> SkipReasons { get; } = [with(IngestPath.PathComparer)];
 
     /// <summary>When set, IngestFileAsync throws it (digest failure injection).</summary>
     public Exception? IngestError { get; set; }
@@ -407,6 +411,18 @@ internal sealed class FakeWatchMemoryStore : FakeMemoryStore
     public Func<string, string, string?>? ReadFingerprint { get; set; }
 
     public Action<string, string, string>? WriteFingerprint { get; set; }
+
+    /// <summary>How many times the digest asked the store to replace a file.</summary>
+    public int ReplaceCalls => Volatile.Read(ref _replaceCalls);
+
+    /// <summary>Settings keys whose read throws, like a locked bank.</summary>
+    public Dictionary<string, Exception> SettingReadErrors { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>Projects the maintenance embed-retry sweep should walk (WP9).</summary>
+    public List<string> ProjectIds { get; } = [];
+
+    /// <summary>Pending-embed counts the sweep reads to decide whether to retry a project (WP9).</summary>
+    public Dictionary<string, int> PendingCounts { get; } = [];
 
     public override async Task<int> IngestFileAsync(string projectId, string path, string? context,
         CancellationToken cancellationToken = default)
@@ -431,11 +447,6 @@ internal sealed class FakeWatchMemoryStore : FakeMemoryStore
 
         return 1;
     }
-
-    /// <summary>How many times the digest asked the store to replace a file.</summary>
-    public int ReplaceCalls => Volatile.Read(ref _replaceCalls);
-
-    private int _replaceCalls;
 
     /// <summary>Mirrors the real transaction: re-check the fingerprint, then delete, ingest and store it.</summary>
     public override async Task<ReplaceResult> ReplaceIfFileChangedAsync(string projectId, string path, string fileHash,
@@ -470,9 +481,6 @@ internal sealed class FakeWatchMemoryStore : FakeMemoryStore
         return Task.FromResult(0);
     }
 
-    /// <summary>Settings keys whose read throws, like a locked bank.</summary>
-    public Dictionary<string, Exception> SettingReadErrors { get; } = new(StringComparer.Ordinal);
-
     public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
         SettingReadErrors.TryGetValue(key, out var error)
             ? Task.FromException<string?>(error)
@@ -488,7 +496,7 @@ internal sealed class FakeWatchMemoryStore : FakeMemoryStore
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyDictionary<string, string>>(Settings
             .Where(kv => kv.Key.StartsWith(prefix, StringComparison.Ordinal) && kv.Value is not null)
-            .ToDictionary(kv => kv.Key, kv => kv.Value!));
+            .ToDictionary(static kv => kv.Key, static kv => kv.Value!));
 
     public override Task DeleteSettingAsync(string key, CancellationToken cancellationToken = default)
     {
@@ -496,15 +504,8 @@ internal sealed class FakeWatchMemoryStore : FakeMemoryStore
         return Task.CompletedTask;
     }
 
-    /// <summary>Projects the maintenance embed-retry sweep should walk (WP9).</summary>
-    public List<string> ProjectIds { get; } = [];
-
-    /// <summary>Pending-embed counts the sweep reads to decide whether to retry a project (WP9).</summary>
-    public Dictionary<string, int> PendingCounts { get; } = [];
-
     public override Task<MemoryStats> GetStatsAsync(string projectId, CancellationToken cancellationToken = default) =>
         Task.FromResult(new MemoryStats(0, PendingCounts.GetValueOrDefault(projectId), []));
 
-    public override Task<IReadOnlyList<string>> GetProjectIdsAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<string>>(ProjectIds);
+    public override Task<IReadOnlyList<string>> GetProjectIdsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<string>>(ProjectIds);
 }

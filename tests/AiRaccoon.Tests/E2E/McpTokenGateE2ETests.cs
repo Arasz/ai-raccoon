@@ -1,4 +1,3 @@
-using AiRaccoon.Tests.Integration.Observability;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -6,14 +5,15 @@ using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Node;
 using AiRaccoon.Infrastructure.Sqlite.Encryption.Providers;
 using AiRaccoon.Setup.Cli;
+using AiRaccoon.Tests.Integration.Observability;
 using AiRaccoon.Tests.TestHelpers;
 using JetBrains.Annotations;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.E2E;
 
@@ -87,7 +87,7 @@ public sealed class McpTokenGateE2ETests(McpTokenGateE2ETests.ServeFixture serve
             true);
 
         await using var client = await McpClient.CreateAsync(transport, cancellationToken: TestContext.Current.CancellationToken);
-        var result = await client.CallToolAsync("get_store_statistics",
+        var result = await client.CallToolAsync("get_statistics",
             new Dictionary<string, object?> { ["projectId"] = "acme" }, null, null, TestContext.Current.CancellationToken);
 
         // Content is IList<ContentBlock>: ToString() is the type name, so it can never be empty.
@@ -190,5 +190,4 @@ public sealed class McpTokenGateE2ETests(McpTokenGateE2ETests.ServeFixture serve
             }
         }
     }
-
 }

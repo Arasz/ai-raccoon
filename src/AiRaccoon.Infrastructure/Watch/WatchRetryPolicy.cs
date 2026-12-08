@@ -11,7 +11,7 @@ public sealed class WatchRetryPolicy : IWatchRetryPolicy
 {
     internal const int MaxFailures = 5;
 
-    private readonly Dictionary<WatchKey, Entry> _entries = new();
+    private readonly Dictionary<WatchKey, Entry> _entries = [];
     private readonly Lock _lock = new();
 
     /// <summary>True when the watch may attempt a digest now: not stopped and past any backoff.</summary>

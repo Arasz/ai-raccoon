@@ -96,7 +96,7 @@ public sealed class WatchToolsAccessModeTests
     /// <summary>Permits every guarded call, so a denial in a test comes from the access mode and not the store.</summary>
     private sealed class FakeStore : FakeMemoryStore
     {
-        public Dictionary<string, string> Settings { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Settings { get; } = [with(StringComparer.Ordinal)];
 
         public override Task<MemoryEntry> WriteAsync(MemoryWriteRequest request,
             CancellationToken cancellationToken = default) =>
@@ -122,8 +122,7 @@ public sealed class WatchToolsAccessModeTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new MemoryEntryResult(new MemoryEntry(hash, "p.md", ContextNaming.SharedContext, "v", 1), true));
 
-        public override Task<string> ListFilesAsync(string projectId, CancellationToken cancellationToken = default) =>
-            Task.FromResult("{\"root\":\"\"}");
+        public override Task<string> ListFilesAsync(string projectId, CancellationToken cancellationToken = default) => Task.FromResult("{\"root\":\"\"}");
 
         public override Task<int> IngestFileAsync(string projectId, string path, string? context,
             CancellationToken cancellationToken = default) =>
@@ -162,8 +161,7 @@ public sealed class WatchToolsAccessModeTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<EntryMetadata?>(null);
 
-        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Settings.TryGetValue(key, out var value) ? value : null);
+        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult(Settings.TryGetValue(key, out var value) ? value : null);
 
         public override Task SetSettingAsync(string key, string value, CancellationToken cancellationToken = default)
         {

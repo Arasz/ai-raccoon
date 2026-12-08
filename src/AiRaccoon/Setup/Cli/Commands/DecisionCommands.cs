@@ -1,10 +1,10 @@
-using AiRaccoon.Core.Setup;
 using System.Buffers;
 using System.CommandLine;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AiRaccoon.Core.Decisions;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Decisions;
 using AiRaccoon.Decisions.Client;
 using AiRaccoon.Hosting.Common;
@@ -97,7 +97,7 @@ internal sealed class DecisionCommands
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             await streams.WriteErrorLineAsync($"ai-raccoon: cancelled after the {what} was sent; {DecisionHttpClient.Replay(sessionId, requestId)}");
-            return ErrorCode.Ok.SIGC;
+            return ErrorCode.Ok.Sigc;
         }
     }
 
@@ -108,14 +108,14 @@ internal sealed class DecisionCommands
         var data = Data(response);
         if (parseResult.GetValue<string>("--format") != "markdown")
         {
-            await WriteJsonAsync(streams.Output, json => data.WriteTo(json), cancellationToken);
+            await WriteJsonAsync(streams.Output, data.WriteTo, cancellationToken);
             return ErrorCode.Ok.Success;
         }
 
         var details = data.GetProperty("value").Deserialize<DecisionDetails>(JsonSerializerOptions.Web)!;
         foreach (var line in DecisionMarkdown.RenderDecision(data.GetProperty("projectId").GetString()!, data.GetProperty("projectRevision").GetInt64(), details))
         {
-            await streams.Output.WriteLineAsync(line);
+            await streams.Output.WriteLineAsync(line, cancellationToken);
         }
 
         return ErrorCode.Ok.Success;
@@ -227,7 +227,7 @@ internal sealed class DecisionCommands
         }
         else
         {
-            await streams.Output.WriteAsync(TerminalText.Sanitize(data.GetProperty("value").GetProperty("text").GetString()!));
+            await streams.Output.WriteAsync(TerminalText.Sanitize(data.GetProperty("value").GetProperty("text").GetString()!), cancellationToken);
         }
 
         return ErrorCode.Ok.Success;
@@ -244,16 +244,14 @@ internal sealed class DecisionCommands
         var revision = parseResult.GetValue<long?>("--expected-project-revision");
         var sessionId = parseResult.GetValue<string?>("--session-id");
         var given = new[] { requestId, sessionId, sourceDigest, mappingDigest, revision?.ToString() };
-        if (!apply && given.Any(value => value is not null))
+        switch (apply)
         {
-            await streams.WriteErrorLineAsync("ai-raccoon: --request-id, --session-id, --source-digest, --mapping-digest and --expected-project-revision belong to --apply; nothing was sent");
-            return ErrorCode.Usage.InvalidValue;
-        }
-
-        if (apply && (requestId is null || sourceDigest is null || mappingDigest is null || revision is null))
-        {
-            await streams.WriteErrorLineAsync("ai-raccoon: --apply needs --request-id, --source-digest, --mapping-digest and --expected-project-revision from the preview; nothing was sent");
-            return ErrorCode.Usage.InvalidValue;
+            case false when given.Any(static value => value is not null):
+                await streams.WriteErrorLineAsync("ai-raccoon: --request-id, --session-id, --source-digest, --mapping-digest and --expected-project-revision belong to --apply; nothing was sent");
+                return ErrorCode.Usage.InvalidValue;
+            case true when requestId is null || sourceDigest is null || mappingDigest is null || revision is null:
+                await streams.WriteErrorLineAsync("ai-raccoon: --apply needs --request-id, --source-digest, --mapping-digest and --expected-project-revision from the preview; nothing was sent");
+                return ErrorCode.Usage.InvalidValue;
         }
 
         byte[] source;
@@ -262,11 +260,13 @@ internal sealed class DecisionCommands
         {
             foreach (var path in new[] { input, mappingPath })
             {
-                if (new FileInfo(path).Length > DecisionImportLimits.MaxBytes)
+                if (new FileInfo(path).Length <= DecisionImportLimits.MaxBytes)
                 {
-                    await streams.WriteErrorLineAsync($"ai-raccoon: {TerminalText.Visible(path)} is over the {DecisionImportLimits.MaxBytes}-byte limit; nothing was sent");
-                    return ErrorCode.Usage.InvalidValue;
+                    continue;
                 }
+
+                await streams.WriteErrorLineAsync($"ai-raccoon: {TerminalText.Visible(path)} is over the {DecisionImportLimits.MaxBytes}-byte limit; nothing was sent");
+                return ErrorCode.Usage.InvalidValue;
             }
 
             source = await File.ReadAllBytesAsync(input, cancellationToken);
@@ -356,20 +356,21 @@ internal sealed class DecisionCommands
         var buffer = new ArrayBufferWriter<byte>();
         await using var json = new Utf8JsonWriter(buffer, JsonOutput);
 
-        async Task Drain()
+        await write(json, () => Drain(json));
+        await Drain(json);
+        await output.WriteLineAsync(cancellationToken);
+        return;
+
+        async Task Drain(Utf8JsonWriter jsonWriter)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await json.FlushAsync(cancellationToken);
+            await jsonWriter.FlushAsync(cancellationToken);
             if (buffer.WrittenCount > 0)
             {
-                await output.WriteAsync(Encoding.UTF8.GetString(buffer.WrittenSpan));
+                await output.WriteAsync(Encoding.UTF8.GetString(buffer.WrittenSpan), cancellationToken);
                 buffer.ResetWrittenCount();
             }
         }
-
-        await write(json, Drain);
-        await Drain();
-        await output.WriteLineAsync();
     }
 
     private static async Task WriteMarkdownAsync(TextWriter output, JsonElement data, CancellationToken cancellationToken)
@@ -378,7 +379,7 @@ internal sealed class DecisionCommands
         foreach (var line in DecisionMarkdown.Render(data.GetProperty("projectId").GetString()!, data.GetProperty("projectRevision").GetInt64(), export))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await output.WriteLineAsync(line);
+            await output.WriteLineAsync(line, cancellationToken);
         }
     }
 

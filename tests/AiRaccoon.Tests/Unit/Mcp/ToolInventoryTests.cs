@@ -32,30 +32,20 @@ public class ToolInventoryTests
         tools.ShouldContain("add_memory");
         tools.ShouldContain("get_entry");
         tools.ShouldContain("query");
+        tools.ShouldContain("get_statistics");
+        tools.ShouldContain("delete_memory");
+        tools.ShouldContain("ingest");
+        tools.ShouldContain("record_usage");
         tools.ShouldContain("get_index");
-        tools.ShouldContain("get_store_statistics");
         tools.ShouldContain("share_memory");
-        tools.ShouldContain("trigger_memory_sharing");
-        tools.ShouldContain("delete_entry");
-        tools.ShouldContain("delete_context");
-        tools.ShouldContain("ingest_file");
-        tools.ShouldContain("ingest_directory");
-        tools.ShouldContain("embed_deferred_entries");
+        tools.ShouldContain("trigger_maintenance");
         tools.ShouldContain("initialize_workspace");
         tools.ShouldContain("get_workspace_status");
         tools.ShouldContain("close_workspace");
-        tools.ShouldContain("discard_workspace");
-        tools.ShouldContain("trigger_memory_cleanup");
-        tools.ShouldContain("set_memory_ttl");
-        tools.ShouldContain("sync_to_cloud");
-        tools.ShouldContain("get_memories_sharing_ranking");
-        tools.ShouldContain("delete_memory_from_ranking");
+        tools.ShouldContain("update_memory");
         tools.ShouldContain("add_watch");
         tools.ShouldContain("get_watch_status");
         tools.ShouldContain("remove_watch");
-        tools.ShouldContain("set_memory_usage_record");
-        tools.ShouldContain("set_query_result_grade");
-        tools.ShouldContain("get_engine_statistics");
     }
 
     [Fact]

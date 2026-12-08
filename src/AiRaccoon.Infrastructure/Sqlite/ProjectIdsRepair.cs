@@ -42,16 +42,14 @@ public sealed record ProjectIdsRepairResult(
 /// </summary>
 public sealed class ProjectIdsRepair(TimeProvider timeProvider, ISharedProjectScope scope)
 {
-    private readonly ISharedProjectScope _scope = scope;
-
     /// <summary>Checks ownership and applies every surface under one write lock; returns per-surface counts.</summary>
     public async Task<ProjectIdsRepairResult> ApplyAsync(SqliteConnection connection, ProjectIdsFoldPlan plan,
         CancellationToken cancellationToken = default)
     {
         Guard.IsNotNull(connection);
         Guard.IsNotNull(plan);
-        if (plan.Folds.Any(fold => _scope.IsReserved(fold.Loser) || _scope.IsReserved(fold.Winner))
-            || plan.Dropped.Any(_scope.IsReserved) || plan.RetiredProjects.Any(_scope.IsReserved))
+        if (plan.Folds.Any(fold => scope.IsReserved(fold.Loser) || scope.IsReserved(fold.Winner))
+            || plan.Dropped.Any(scope.IsReserved) || plan.RetiredProjects.Any(scope.IsReserved))
         {
             throw new ArgumentException("shared-project-reserved: repair cannot move or delete the shared target.");
         }

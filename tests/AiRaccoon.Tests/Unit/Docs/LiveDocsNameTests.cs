@@ -15,8 +15,6 @@ public sealed class LiveDocsNameTests
 {
     private const string Literal = "ai-raccoon";
 
-    private sealed record Allowed(string Pattern, string Reason);
-
     private static readonly string[] LiveFiles =
     [
         "README.md",
@@ -53,7 +51,6 @@ public sealed class LiveDocsNameTests
         new("$TMPDIR/ai-raccoon/", "temp directory name"),
         new("move-from-ai-raccoon-to-racmem", "file name of the move guide"),
         new("Move from ai-raccoon to racmem", "title of the move guide"),
-        new("uninstall `ai-raccoon`", "the move instruction names the old tool"),
         new("from `ai-raccoon`", "the migration heading names the old tool"),
     ];
 
@@ -73,7 +70,7 @@ public sealed class LiveDocsNameTests
                     continue;
                 }
 
-                var remainder = Allowlist.Aggregate(line, (text, entry) => text.Replace(entry.Pattern, string.Empty, StringComparison.Ordinal));
+                var remainder = Allowlist.Aggregate(line, (text, entry) => text.Replace(entry.Pattern, "", StringComparison.Ordinal));
                 if (remainder.Contains(Literal, StringComparison.Ordinal))
                 {
                     offenders.Add($"{relative}:{lineNumber}: {line.Trim()}");
@@ -117,4 +114,6 @@ public sealed class LiveDocsNameTests
         dir.ShouldNotBeNull("AiRaccoon.slnx not found above the test binary");
         return dir.FullName;
     }
+
+    private sealed record Allowed(string Pattern, string Reason);
 }

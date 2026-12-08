@@ -85,75 +85,89 @@ public sealed partial class DecisionService
     public Task<DecisionResult<DecisionGraph>> GraphAsync(string projectId, DecisionGraphRequest request,
         CancellationToken cancellationToken = default)
     {
+        ValidateGraph(request);
+        return Store.ReadAsync(projectId, async (reader, ct) =>
+        {
+            var walked = await WalkAsync(reader, request, ct);
+            return new DecisionResult<DecisionGraph>(projectId, walked.Revision, walked.Graph);
+        }, cancellationToken);
+    }
+
+    private static void ValidateGraph(DecisionGraphRequest request)
+    {
         Guard.IsNotNull(request);
         DecisionText.Identifier(request.DecisionId, "decisionId");
         Guard.IsTrue(Enum.IsDefined(request.Direction), "direction");
         Guard.IsBetweenOrEqualTo(request.Depth, 0, 10, "depth");
         Guard.IsBetweenOrEqualTo(request.MaxNodes, 1, 500, "maxNodes");
-        return Store.ReadAsync(projectId, async (reader, ct) =>
+    }
+
+    /// <summary>Walks the live edges around <see cref="DecisionGraphRequest.DecisionId" /> inside the caller's read transaction.</summary>
+    private static async Task<WalkedGraph> WalkAsync(IDecisionReader reader, DecisionGraphRequest request, CancellationToken ct)
+    {
+        var snapshot = await LoadAsync(reader, false, false, ct);
+        if (!snapshot.Current.ContainsKey(request.DecisionId))
         {
-            var snapshot = await LoadAsync(reader, false, false, ct);
-            if (!snapshot.Current.ContainsKey(request.DecisionId))
-            {
-                throw NotFound("Decision");
-            }
+            throw NotFound("Decision");
+        }
 
-            var live = snapshot.Edges.Where(edge => edge.RemovedRevision is null
-                                                    && (request.IncludeContext || edge.Kind is DecisionEdgeKind.DependsOn or DecisionEdgeKind.Supersedes)).ToArray();
-            var touching = Touching(live);
-            var visited = new HashSet<string>(StringComparer.Ordinal) { request.DecisionId };
-            var pending = new Queue<(string Id, int Depth)>();
-            pending.Enqueue((request.DecisionId, 0));
-            var reasons = new HashSet<string>(StringComparer.Ordinal);
-            while (pending.TryDequeue(out var node))
+        var live = snapshot.Edges.Where(edge => edge.RemovedRevision is null
+                                                && (request.IncludeContext || edge.Kind is DecisionEdgeKind.DependsOn or DecisionEdgeKind.Supersedes)).ToArray();
+        var touching = Touching(live);
+        var visited = new HashSet<string>(StringComparer.Ordinal) { request.DecisionId };
+        var pending = new Queue<(string Id, int Depth)>();
+        pending.Enqueue((request.DecisionId, 0));
+        var reasons = new HashSet<string>(StringComparer.Ordinal);
+        while (pending.TryDequeue(out var node))
+        {
+            foreach (var index in touching.GetValueOrDefault(node.Id, []))
             {
-                foreach (var index in touching.GetValueOrDefault(node.Id, []))
+                var edge = live[index];
+                string? next = null;
+                if ((request.Direction is DecisionDirection.Upstream or DecisionDirection.Both || edge.Kind == DecisionEdgeKind.Contradicts) && edge.SourceId == node.Id)
                 {
-                    var edge = live[index];
-                    string? next = null;
-                    if ((request.Direction is DecisionDirection.Upstream or DecisionDirection.Both || edge.Kind == DecisionEdgeKind.Contradicts) && edge.SourceId == node.Id)
-                    {
-                        next = edge.TargetId;
-                    }
-                    else if ((request.Direction is DecisionDirection.Downstream or DecisionDirection.Both || edge.Kind == DecisionEdgeKind.Contradicts) && edge.TargetId == node.Id)
-                    {
-                        next = edge.SourceId;
-                    }
+                    next = edge.TargetId;
+                }
+                else if ((request.Direction is DecisionDirection.Downstream or DecisionDirection.Both || edge.Kind == DecisionEdgeKind.Contradicts) && edge.TargetId == node.Id)
+                {
+                    next = edge.SourceId;
+                }
 
-                    if (next is null || visited.Contains(next))
-                    {
-                        continue;
-                    }
+                if (next is null || visited.Contains(next))
+                {
+                    continue;
+                }
 
-                    if (node.Depth >= request.Depth)
-                    {
-                        reasons.Add("depth");
-                    }
-                    else if (visited.Count >= request.MaxNodes)
-                    {
-                        reasons.Add("nodes");
-                    }
-                    else
-                    {
-                        visited.Add(next);
-                        pending.Enqueue((next, node.Depth + 1));
-                    }
+                if (node.Depth >= request.Depth)
+                {
+                    reasons.Add("depth");
+                }
+                else if (visited.Count >= request.MaxNodes)
+                {
+                    reasons.Add("nodes");
+                }
+                else
+                {
+                    visited.Add(next);
+                    pending.Enqueue((next, node.Depth + 1));
                 }
             }
+        }
 
-            var contained = live.Where(edge => visited.Contains(edge.SourceId) && visited.Contains(edge.TargetId)).ToArray();
-            if (contained.Length > GraphEdgeLimit)
-            {
-                reasons.Add("edges");
-            }
+        var contained = live.Where(edge => visited.Contains(edge.SourceId) && visited.Contains(edge.TargetId)).ToArray();
+        if (contained.Length > GraphEdgeLimit)
+        {
+            reasons.Add("edges");
+        }
 
-            var unknown = reasons.Contains("depth") || reasons.Contains("nodes");
-            return new DecisionResult<DecisionGraph>(projectId, snapshot.Revision,
-                new DecisionGraph(visited.Order(StringComparer.Ordinal).Select(id => Node(snapshot.Current[id])).ToArray(), contained.Take(GraphEdgeLimit).ToArray(),
-                    reasons.Count > 0, reasons.Order(StringComparer.Ordinal).ToArray(), unknown ? null : 0,
-                    unknown ? null : Math.Max(0, contained.Length - GraphEdgeLimit)));
-        }, cancellationToken);
+        var unknown = reasons.Contains("depth") || reasons.Contains("nodes");
+        return new WalkedGraph(snapshot.Revision,
+            new DecisionGraph(visited.Order(StringComparer.Ordinal).Select(id => Node(snapshot.Current[id])).ToArray(), contained.Take(GraphEdgeLimit).ToArray(),
+                reasons.Count > 0, reasons.Order(StringComparer.Ordinal).ToArray(), unknown ? null : 0,
+                unknown ? null : Math.Max(0, contained.Length - GraphEdgeLimit)));
     }
+
+    private readonly record struct WalkedGraph(long Revision, DecisionGraph Graph);
 
     /// <summary>The positions in <paramref name="edges" /> of each decision's edges, in ascending order, so a walk visits them in live-edge order.</summary>
     private static Dictionary<string, List<int>> Touching(IReadOnlyList<DecisionEdge> edges)

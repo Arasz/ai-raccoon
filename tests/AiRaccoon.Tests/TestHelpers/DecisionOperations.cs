@@ -84,15 +84,15 @@ public static class DecisionOperations
             Write("unlink", new() { ["edgeId"] = "missing", ["reason"] = "why", ["expectedProjectRevision"] = 0 })),
         new("get_decision", "GET", "/records/{decisionId}", false, new Dictionary<string, object?> { ["decisionId"] = "missing" }),
         new("query_decisions", "POST", "/query", false, new Dictionary<string, object?>()),
-        new("find_decision_precedents", "POST", "/precedents", false, new Dictionary<string, object?> { ["scenario"] = "persistence" }),
-        new("get_decision_graph", "POST", "/graph", false, new Dictionary<string, object?> { ["decisionId"] = "missing" }),
-        new("export_decisions", "POST", "/export", false, new Dictionary<string, object?>()),
-        new("preview_decisions", "POST", "/preview", false, new Dictionary<string, object?>())
+        new("find_decision_precedents", "POST", "/precedents", false, new Dictionary<string, object?> { ["scenario"] = "persistence" })
     ];
 
     /// <summary>HTTP routes with no MCP tool: Tool is the gate operation name, not a registered tool.</summary>
     public static IReadOnlyList<DecisionOperation> HttpOnly { get; } =
     [
+        new("decisions-graph", "POST", "/graph", false, new Dictionary<string, object?> { ["decisionId"] = "missing" }),
+        new("decisions-export", "POST", "/export", false, new Dictionary<string, object?>()),
+        new("decisions-preview", "POST", "/preview", false, new Dictionary<string, object?>()),
         new("import-semantica", "POST", "/imports/semantica/preview", false, new Dictionary<string, object?> { ["source"] = "", ["mapping"] = "" }),
         new("import-semantica", "POST", "/imports/semantica/apply", true, new Dictionary<string, object?>
         {

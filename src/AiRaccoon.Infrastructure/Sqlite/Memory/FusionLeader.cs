@@ -17,12 +17,9 @@ internal static class FusionLeader
             return null;
         }
 
-        if (vector is [var vectorTop, ..] && string.Equals(ftsTop.Hash, vectorTop.Hash, StringComparison.Ordinal))
-        {
-            return ftsTop.Hash;
-        }
-
-        if (fused is [var fusedTop, ..]
+        if (vector is [var vectorTop, ..]
+            && string.Equals(ftsTop.Hash, vectorTop.Hash, StringComparison.Ordinal)
+            || fused is [var fusedTop, ..]
             && string.Equals(fusedTop.Hash, ftsTop.Hash, StringComparison.Ordinal)
             && allTermsMatched.Contains(ftsTop.Hash))
         {

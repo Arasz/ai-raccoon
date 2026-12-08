@@ -19,7 +19,7 @@ internal static class CancelledRequestLogging
     {
         internal ILoggingBuilder AddCancelledRequestFilter()
         {
-            loggingBuilder.Services.Replace(ServiceDescriptor.Singleton<ILoggerFactory>(sp => new Factory(new LoggerFactory(
+            loggingBuilder.Services.Replace(ServiceDescriptor.Singleton<ILoggerFactory>(static sp => new Factory(new LoggerFactory(
                 sp.GetServices<ILoggerProvider>(),
                 sp.GetRequiredService<IOptionsMonitor<LoggerFilterOptions>>(),
                 sp.GetService<IOptions<LoggerFactoryOptions>>(),

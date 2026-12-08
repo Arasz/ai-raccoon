@@ -348,14 +348,14 @@ public sealed class OnnxGraphProbeReader : IOnnxGraphProbeReader
         private readonly List<string> _externalData = [];
         private readonly List<OnnxExternalDataRef> _externalDataRefs = [];
         private readonly List<string> _inputs = [];
-        private readonly Dictionary<string, int> _outputRanks = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _outputRanks = [with(StringComparer.Ordinal)];
         private readonly List<string> _outputs = [];
 
         public int IrVersion { get; set; }
 
         public int? OpsetVersion { get; set; }
 
-        public Dictionary<string, string> Metadata { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Metadata { get; } = [with(StringComparer.Ordinal)];
 
         public void AddExternalData(string location)
         {

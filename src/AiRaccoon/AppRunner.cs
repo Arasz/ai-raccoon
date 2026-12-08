@@ -16,9 +16,9 @@ namespace AiRaccoon;
 public sealed class AppRunner
 {
     private readonly Func<ServerConfig, ILoggerFactory, CancellationToken, Task<ISettingsStore>> _acquireServerSettingsStore;
+    private readonly string _command;
     private readonly CancellationTokenSource _cts = new();
     private readonly string? _processPath;
-    private readonly string _command;
     private readonly StandardStreams _streams;
 
     public AppRunner() : this(CliSettingsBackend.AcquireAsync)
@@ -69,7 +69,7 @@ public sealed class AppRunner
     {
         if (LegacyNameNotice.For(_command) is { } notice)
         {
-            _streams.WriteErrorLine(notice);
+            await _streams.WriteErrorLineAsync(notice);
         }
 
         CliArgs.TryParse(args, out var parsed);
@@ -80,8 +80,6 @@ public sealed class AppRunner
             return ErrorCode.Ok.Success;
         }
 
-        // Nothing launches or dispatches on a bad argv (docs/adr/0060), and the code names the
-        // Usage case (ADR-0107). Same rule on every path.
         if (cliInput.Errors.Count > 0)
         {
             return cliInput.FailureCode;

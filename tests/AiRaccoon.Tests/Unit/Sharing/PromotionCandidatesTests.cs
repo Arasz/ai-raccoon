@@ -1,24 +1,25 @@
 using AiRaccoon.Access;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.Memory;
+using AiRaccoon.Sharing;
 using AiRaccoon.Tools;
 using ModelContextProtocol;
 using Shouldly;
 using Xunit;
 
-namespace AiRaccoon.Tests.Unit.Mcp;
+namespace AiRaccoon.Tests.Unit.Sharing;
 
-/// <summary>The propose-tier review surface: get_memories_sharing_ranking must not crowd out an agent's
-/// context with the full stored value of every queued row.</summary>
+/// <summary>The propose-tier review surface: share candidates list must not crowd out the
+/// terminal with the full stored value of every queued row.</summary>
 [Trait(TestCategories.Category, TestCategories.Unit)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]
-public sealed class PromotionToolsTests
+public sealed class PromotionCandidatesTests
 {
-    private static (FakePromotionQueue Queue, PromotionTools Tools) NewStack()
+    private static (FakePromotionQueue Queue, PromotionCandidates Tools) NewStack()
     {
         var queue = new FakePromotionQueue();
         var gate = new ToolGate(new AllowingGuard(), queue, new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck);
-        return (queue, new PromotionTools(queue, gate));
+        return (queue, new PromotionCandidates(queue, gate));
     }
 
     private static PromotionQueueRow Row(string hash, string value) => new("acme", hash, $"{hash}.md", value, null, 2.0, ["organic-note"], 1, 1);
@@ -29,9 +30,9 @@ public sealed class PromotionToolsTests
         var (queue, tools) = NewStack();
         queue.Rows = [Row("h1", new string('x', 5000))];
 
-        var envelope = await tools.List("acme", cancellationToken: TestContext.Current.CancellationToken);
+        var envelope = await tools.ListAsync("acme", 50, false, false, TestContext.Current.CancellationToken);
 
-        var row = envelope.Data!.Rows.ShouldHaveSingleItem();
+        var row = envelope.Rows.ShouldHaveSingleItem();
         row.Value.Length.ShouldBeLessThan(5000);
     }
 
@@ -42,10 +43,9 @@ public sealed class PromotionToolsTests
         var value = new string('x', 5000);
         queue.Rows = [Row("h1", value)];
 
-        var envelope = await tools.List("acme", includeFullValue: true,
-            cancellationToken: TestContext.Current.CancellationToken);
+        var envelope = await tools.ListAsync("acme", 50, true, false, TestContext.Current.CancellationToken);
 
-        envelope.Data!.Rows.ShouldHaveSingleItem().Value.ShouldBe(value);
+        envelope.Rows.ShouldHaveSingleItem().Value.ShouldBe(value);
     }
 
     [Fact]
@@ -54,9 +54,9 @@ public sealed class PromotionToolsTests
         var (queue, tools) = NewStack();
         queue.Rows = [Row("h1", "a short queued fact")];
 
-        var envelope = await tools.List("acme", cancellationToken: TestContext.Current.CancellationToken);
+        var envelope = await tools.ListAsync("acme", 50, false, false, TestContext.Current.CancellationToken);
 
-        envelope.Data!.Rows.ShouldHaveSingleItem().Value.ShouldBe("a short queued fact");
+        envelope.Rows.ShouldHaveSingleItem().Value.ShouldBe("a short queued fact");
     }
 
     [Fact]
@@ -65,12 +65,10 @@ public sealed class PromotionToolsTests
         var (queue, tools) = NewStack();
         queue.Rows = [Row("h1", "cross-project row")];
 
-        var ex = await Should.ThrowAsync<McpException>(() =>
-            tools.List(cancellationToken: TestContext.Current.CancellationToken));
+        var ex = await Should.ThrowAsync<ArgumentException>(() =>
+            tools.ListAsync(null, 50, false, false, TestContext.Current.CancellationToken));
 
-        ex.Message.ShouldStartWith("invalid-params: ");
-        ex.Message.ShouldContain("allProjects");
-        ex.Message.ShouldContain("projectId");
+        ex.Message.ShouldContain("project id");
     }
 
     [Fact]
@@ -79,9 +77,9 @@ public sealed class PromotionToolsTests
         var (queue, tools) = NewStack();
         queue.Rows = [Row("h1", "cross-project row")];
 
-        var envelope = await tools.List(allProjects: true, cancellationToken: TestContext.Current.CancellationToken);
+        var envelope = await tools.ListAsync(null, 50, false, true, TestContext.Current.CancellationToken);
 
-        envelope.Data!.Rows.ShouldHaveSingleItem();
+        envelope.Rows.ShouldHaveSingleItem();
         queue.LastListProject.ShouldBeNull("allProjects=true still asks the queue for every project");
     }
 
@@ -91,10 +89,21 @@ public sealed class PromotionToolsTests
         var (queue, tools) = NewStack();
         queue.Rows = [Row("h1", "a short queued fact")];
 
-        var envelope = await tools.List("acme", cancellationToken: TestContext.Current.CancellationToken);
+        var envelope = await tools.ListAsync("acme", 50, false, false, TestContext.Current.CancellationToken);
 
-        envelope.Data!.Rows.ShouldHaveSingleItem();
+        envelope.Rows.ShouldHaveSingleItem();
         queue.LastListProject.ShouldBe("acme");
+    }
+
+    [Fact]
+    public async Task List_WithProjectIdAndAllProjects_RejectsConflictingScopes()
+    {
+        var (_, tools) = NewStack();
+
+        var ex = await Should.ThrowAsync<ArgumentException>(() =>
+            tools.ListAsync("acme", 50, false, true, TestContext.Current.CancellationToken));
+
+        ex.Message.ShouldContain("cannot be used together");
     }
 
     /// <summary>
@@ -109,7 +118,7 @@ public sealed class PromotionToolsTests
         var (_, tools) = NewStack();
 
         var ex = await Should.ThrowAsync<McpException>(() =>
-            tools.List("", cancellationToken: TestContext.Current.CancellationToken));
+            tools.ListAsync("", 50, false, false, TestContext.Current.CancellationToken));
 
         // The gate's blank-id refusal, NOT the omitted-id allProjects refusal.
         ex.Message.ShouldStartWith(
@@ -128,10 +137,10 @@ public sealed class PromotionToolsTests
     {
         var queue = new FakePromotionQueue();
         var gate = new ToolGate(new AllowingGuard(), queue, new MigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck);
-        var tools = new PromotionTools(queue, gate);
+        var tools = new PromotionCandidates(queue, gate);
 
         await Should.ThrowAsync<ModelMigrationInProgressException>(() =>
-            tools.List(allProjects: true, cancellationToken: TestContext.Current.CancellationToken));
+            tools.ListAsync(null, 50, false, true, TestContext.Current.CancellationToken));
     }
 
     private sealed class AllowingGuard : IMemoryAccessGuard
@@ -145,11 +154,10 @@ public sealed class PromotionToolsTests
 
     private sealed class MigratingStore : IModelMigrationStore
     {
-        public Task<bool> HasOpenModelMigrationAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(true);
+        public Task<bool> HasOpenModelMigrationAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
 
         public Task<EmbeddingConfig> StartModelMigrationAsync(string provider, string? model, string? baseUrl,
             CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("Not exercised by PromotionTools.");
+            throw new NotSupportedException("Not exercised by PromotionCandidates.");
     }
 }

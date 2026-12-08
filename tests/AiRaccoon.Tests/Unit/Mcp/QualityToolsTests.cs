@@ -9,7 +9,7 @@ using Xunit;
 namespace AiRaccoon.Tests.Unit.Mcp;
 
 /// <summary>
-///     QualityTools stays thin: gate check, service call, envelope wrap — nothing else
+///     record_usage stays thin: gate check, service call, envelope wrap — nothing else
 ///     (mcp-thin). P4 pins the servedRank passthrough: the tool forwards the rank verbatim
 ///     and defaults it to null when the caller never saw one.
 /// </summary>
@@ -29,8 +29,7 @@ public sealed class QualityToolsTests
     [Fact]
     public async Task RecordFollowThrough_ForwardsServedRankVerbatim()
     {
-        await _tools.RecordFollowThrough("proj-a", "corr-1", "/file.md", servedRank: 3,
-            cancellationToken: TestContext.Current.CancellationToken);
+        await _tools.RecordUsage("proj-a", "corr-1", [new QualityTools.UsedItem("/file.md", 3)], cancellationToken: TestContext.Current.CancellationToken);
 
         _quality.LastCorrelationId.ShouldBe("corr-1");
         _quality.LastFilePath.ShouldBe("/file.md");
@@ -40,8 +39,7 @@ public sealed class QualityToolsTests
     [Fact]
     public async Task RecordFollowThrough_OmittedRank_PassesNull()
     {
-        await _tools.RecordFollowThrough("proj-a", "corr-1", "/file.md",
-            cancellationToken: TestContext.Current.CancellationToken);
+        await _tools.RecordUsage("proj-a", "corr-1", [new QualityTools.UsedItem("/file.md")], cancellationToken: TestContext.Current.CancellationToken);
 
         _quality.LastServedRank.ShouldBeNull();
     }
@@ -49,23 +47,33 @@ public sealed class QualityToolsTests
     [Fact]
     public async Task RecordFollowThrough_RequiresWriteAccess_ForTheCallingProject()
     {
-        await _tools.RecordFollowThrough("acme", "corr-1", "/file.md",
-            cancellationToken: TestContext.Current.CancellationToken);
+        await _tools.RecordUsage("acme", "corr-1", [new QualityTools.UsedItem("/file.md")], cancellationToken: TestContext.Current.CancellationToken);
 
         _gate.LastProjectId.ShouldBe("acme");
         _gate.LastRequirement.ShouldBe(AccessRequirement.Write);
-        _gate.LastToolName.ShouldBe("set_memory_usage_record");
+        _gate.LastToolName.ShouldBe("record_usage");
+    }
+
+    [Fact]
+    public async Task RecordUsage_BlankLaterItem_RecordsNothing()
+    {
+        await Should.ThrowAsync<ArgumentException>(() => _tools.RecordUsage("proj-a", "corr-1",
+            [new QualityTools.UsedItem("/valid.md"), new QualityTools.UsedItem("")], grade: 4,
+            cancellationToken: TestContext.Current.CancellationToken));
+
+        _quality.LastFilePath.ShouldBeNull("a refused call must not leave a partial usage record");
+        _quality.LastCorrelationId.ShouldBeNull("a refused call must not record the grade either");
     }
 
     [Fact]
     public async Task Grade_ServiceFalseThenTrue_RecordedFollowsTheService()
     {
         _quality.Result = false;
-        var refused = await _tools.RecordGrade("proj-a", "corr-1", 4,
+        var refused = await _tools.RecordUsage("proj-a", "corr-1", grade: 4,
             cancellationToken: TestContext.Current.CancellationToken);
 
         _quality.Result = true;
-        var recorded = await _tools.RecordGrade("proj-a", "corr-1", 4,
+        var recorded = await _tools.RecordUsage("proj-a", "corr-1", grade: 4,
             cancellationToken: TestContext.Current.CancellationToken);
 
         refused.Data.ShouldNotBeNull().Recorded.ShouldBeFalse("the service matched no row for this project");
@@ -76,12 +84,10 @@ public sealed class QualityToolsTests
     public async Task FollowThrough_ServiceFalseThenTrue_RecordedFollowsTheService()
     {
         _quality.Result = false;
-        var refused = await _tools.RecordFollowThrough("proj-a", "corr-1", "/file.md",
-            cancellationToken: TestContext.Current.CancellationToken);
+        var refused = await _tools.RecordUsage("proj-a", "corr-1", [new QualityTools.UsedItem("/file.md")], cancellationToken: TestContext.Current.CancellationToken);
 
         _quality.Result = true;
-        var recorded = await _tools.RecordFollowThrough("proj-a", "corr-1", "/file.md",
-            cancellationToken: TestContext.Current.CancellationToken);
+        var recorded = await _tools.RecordUsage("proj-a", "corr-1", [new QualityTools.UsedItem("/file.md")], cancellationToken: TestContext.Current.CancellationToken);
 
         refused.Data.ShouldNotBeNull().Recorded.ShouldBeFalse("the service matched no row for this project");
         recorded.Data.ShouldNotBeNull().Recorded.ShouldBeTrue();
@@ -92,8 +98,7 @@ public sealed class QualityToolsTests
     {
         _gate.Canonical = "winner";
 
-        await _tools.RecordFollowThrough("loser", "corr-1", "/file.md",
-            cancellationToken: TestContext.Current.CancellationToken);
+        await _tools.RecordUsage("loser", "corr-1", [new QualityTools.UsedItem("/file.md")], cancellationToken: TestContext.Current.CancellationToken);
 
         _quality.LastProjectId.ShouldBe("winner");
     }
@@ -103,9 +108,38 @@ public sealed class QualityToolsTests
     {
         _gate.Canonical = "winner";
 
-        await _tools.RecordGrade("loser", "corr-1", 4, cancellationToken: TestContext.Current.CancellationToken);
+        await _tools.RecordUsage("loser", "corr-1", grade: 4, cancellationToken: TestContext.Current.CancellationToken);
 
         _quality.LastProjectId.ShouldBe("winner");
+    }
+
+    [Fact]
+    public async Task RecordUsage_WithNeitherUsedNorGrade_IsRefused()
+    {
+        await Should.ThrowAsync<ArgumentException>(() =>
+            _tools.RecordUsage("proj-a", "corr-1", cancellationToken: TestContext.Current.CancellationToken));
+        _quality.LastCorrelationId.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task RecordUsage_WithUsedAndGrade_RecordsBoth()
+    {
+        await _tools.RecordUsage("proj-a", "corr-1", [new QualityTools.UsedItem("abc123", 2)], grade: 5,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        _quality.LastFilePath.ShouldBe("abc123");
+        _quality.LastServedRank.ShouldBe(2);
+        _quality.Grades.ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(6)]
+    public async Task RecordUsage_GradeOutsideOneToFive_IsRefused(int grade)
+    {
+        await Should.ThrowAsync<ArgumentException>(() =>
+            _tools.RecordUsage("proj-a", "corr-1", grade: grade, cancellationToken: TestContext.Current.CancellationToken));
+        _quality.Grades.ShouldBe(0);
     }
 
     private sealed class FakeToolGate : IToolGate
@@ -179,8 +213,11 @@ public sealed class QualityToolsTests
         {
             LastProjectId = projectId;
             LastCorrelationId = correlationId;
+            Grades++;
             return Task.FromResult(Result);
         }
+
+        public int Grades { get; private set; }
 
         public Task<SearchQualityMetrics> GetMetricsAsync(string? projectId, DateTimeOffset? from,
             CancellationToken cancellationToken = default) =>

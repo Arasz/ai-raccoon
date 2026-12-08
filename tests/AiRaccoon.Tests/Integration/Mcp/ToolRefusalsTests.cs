@@ -83,6 +83,36 @@ public sealed class ToolRefusalsTests : IAsyncLifetime
                 null
             },
             {
+                // A closed value set is an enum: a value outside it is refused at binding.
+                "trigger_maintenance",
+                new Dictionary<string, object?> { ["action"] = "memory_sharing", ["projectIds"] = new[] { "acme" }, ["mode"] = "auto" },
+                "invalid-argument",
+                null,
+                null
+            },
+            {
+                "query",
+                new Dictionary<string, object?> { ["projectId"] = "acme", ["query"] = "x", ["sessionId"] = "s", ["scope"] = "everything" },
+                "invalid-params",
+                null,
+                null
+            },
+            {
+                "get_entry",
+                new Dictionary<string, object?> { ["projectId"] = "acme", ["hash"] = new string('a', 64), ["entryType"] = "note" },
+                "invalid-params",
+                null,
+                null
+            },
+            {
+                // An argument the tool does not declare is refused on every tool, not dropped.
+                "get_index",
+                new Dictionary<string, object?> { ["projectId"] = "acme", ["bogus"] = 1 },
+                "invalid-argument",
+                null,
+                null
+            },
+            {
                 // Binding-time failure: 'value' isn't a declared parameter, so the required 'content'
                 // is missing and the SDK's reflection marshaller throws a plain ArgumentException.
                 "add_memory",
@@ -96,7 +126,7 @@ public sealed class ToolRefusalsTests : IAsyncLifetime
                 // MemoryTools.cs. Delete requires the "full" access mode, so the project is seeded
                 // that way — otherwise the access-denied check fires first and the guard clause is
                 // never reached.
-                "delete_entry",
+                "delete_memory",
                 new Dictionary<string, object?> { ["projectId"] = "acme-full", ["hash"] = "" },
                 "invalid-argument",
                 "acme-full",
@@ -128,7 +158,7 @@ public sealed class ToolRefusalsTests : IAsyncLifetime
             { new SyncNetworkException("timed out"), "sync-network" },
             { new SyncCorruptFileException("bad checksum"), "sync-corrupt-file" },
             { new SyncTamperedRemoteException("HMAC tag mismatch"), "sync-tampered-remote" },
-            { new AccessDeniedException("delete_entry requires mode full (current rw)"), "access-denied" },
+            { new AccessDeniedException("delete_memory requires mode full (current rw)"), "access-denied" },
             { new ValidationException("projectId is required"), "invalid-params" },
             { new JsonException("The JSON value could not be converted to System.String[]."), "invalid-argument" },
             { new ArgumentException("The arguments dictionary is missing a value for the required parameter 'content'."), "invalid-argument" },
@@ -174,7 +204,7 @@ public sealed class ToolRefusalsTests : IAsyncLifetime
 
     [RetryFact]
     public Task IngestFile_OutsideScope_ReturnsRefusal_WithoutAnSdkErrorLog() =>
-        AssertRefusalOverRealServerAsync(_dataRoot, "ingest_file",
+        AssertRefusalOverRealServerAsync(_dataRoot, "ingest",
             new Dictionary<string, object?> { ["projectId"] = "acme", ["path"] = "/etc/passwd" },
             "path-outside-scope");
 

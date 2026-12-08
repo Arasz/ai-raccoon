@@ -33,8 +33,6 @@ public sealed class WatchDigestExecutor(
     private const string SetAsideHash = MemorySql.SkippedFileHashPrefix + "failed";
     private static readonly FileSniffer Sniffer = new();
 
-    private readonly ISharedProjectScope _scope = scope;
-
     public async Task<WatchDigestOutcome> DigestAsync(string projectId, string watchPath, string filePath, WatchEventKind kind,
         string? oldPath, CancellationToken cancellationToken = default)
     {
@@ -43,7 +41,7 @@ public sealed class WatchDigestExecutor(
         // Marker-gated like the ToolGate choke: unmigrated banks pass through verbatim.
         projectId = await FoldAsync(projectId, cancellationToken);
 
-        if (_scope.IsReserved(projectId))
+        if (scope.IsReserved(projectId))
         {
             if (store is not IProjectRegistry registry)
             {

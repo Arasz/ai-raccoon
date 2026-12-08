@@ -140,19 +140,19 @@ public class MemoryToolsInstrumentationTests
         using var invocationCollector = new MetricCollector<long>(metrics.Meter, OtlpNames.ToolInvocations);
 
         var store = new SimpleFakeStore();
-        var tools = new SyncTools(new SimpleFakeSyncService { Exception = new SyncNotConfiguredException() },
+        var tools = MaintenanceCalls.ForSync(new SimpleFakeSyncService { Exception = new SyncNotConfiguredException() },
             new SyncCloudStoreFactory(store, NullLoggerFactory.Instance),
             new ToolGate(new MemoryAccessGuard(store), new FakePromotionQueue(), new NeverMigratingStore(), new AllowingRegistrationGuard(), TestData.ScopeCheck));
 
         var ex = await Should.ThrowAsync<SyncNotConfiguredException>(() =>
-            ThroughFilterAsync(metrics, "sync_to_cloud", token => tools.Sync("acme", token)));
+            ThroughFilterAsync(metrics, "trigger_maintenance", token => tools.Sync("acme", token)));
 
         ex.Message.ShouldContain("not configured");
 
         var invocations = invocationCollector.GetMeasurementSnapshot();
         invocations.Count.ShouldBe(1);
         invocations[0].Tags["result"].ShouldBe("error");
-        invocations[0].Tags["tool"].ShouldBe("sync_to_cloud");
+        invocations[0].Tags["tool"].ShouldBe("trigger_maintenance");
         invocations[0].Tags["error.type"].ShouldNotBeNull();
     }
 
@@ -183,11 +183,11 @@ public class MemoryToolsInstrumentationTests
         var store = new SimpleFakeStore();
         var tools = CreateTools(store);
 
-        await ThroughFilterAsync(metrics, "get_store_statistics", token => tools.Stats("acme", token));
+        await ThroughFilterAsync(metrics, "get_index", token => tools.List("acme", token));
 
         var invocations = invocationCollector.GetMeasurementSnapshot();
         invocations.Count.ShouldBe(1);
-        invocations[0].Tags["tool"].ShouldBe("get_store_statistics");
+        invocations[0].Tags["tool"].ShouldBe("get_index");
         invocations[0].Tags["result"].ShouldBe("success");
     }
 

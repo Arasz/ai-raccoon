@@ -27,12 +27,11 @@ public sealed class CwdProjectIdResolver(
     ISharedProjectScope scope) : IProjectIdResolver
 {
     private static readonly string ScopePrefix = IngestScopeKeys.ScopeProject("");
-    private readonly ISharedProjectScope _scope = scope;
 
     public async Task<ProjectIdResolution> ResolveAsync(CancellationToken cancellationToken = default)
     {
         var cwd = cwdProbe.CurrentDirectory;
-        Dictionary<string, string> candidates = new(StringComparer.Ordinal);
+        Dictionary<string, string> candidates = [with(StringComparer.Ordinal)];
 
         var scopes = await settings.GetSettingsByPrefixAsync(ScopePrefix, cancellationToken);
         foreach (var (key, value) in scopes)
@@ -42,8 +41,6 @@ public sealed class CwdProjectIdResolver(
                 continue;
             }
 
-            // Malformed stored values are skipped, never fatal — a broken row must not take the
-            // whole default-resolution surface down.
             var paths = IngestScopeKeys.Parse(value);
             if (paths is null)
             {
@@ -58,7 +55,7 @@ public sealed class CwdProjectIdResolver(
 
         foreach (var watch in await watches.ListWatchesAsync(cancellationToken))
         {
-            if (!_scope.IsReserved(watch.ProjectId) && IngestPath.IsWithinScope(cwd, watch.Path))
+            if (!scope.IsReserved(watch.ProjectId) && IngestPath.IsWithinScope(cwd, watch.Path))
             {
                 AddCandidate(candidates, watch.ProjectId);
             }

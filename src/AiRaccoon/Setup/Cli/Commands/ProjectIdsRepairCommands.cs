@@ -93,14 +93,15 @@ public sealed class ProjectIdsRepairCommands
         var plan = ProjectIdsFoldPlan.FromCensus(report, map);
         await WriteScoreboardAsync(report, plan, apply, streams);
         await WriteBucketsAsync(report, plan, streams);
-        if (mapPath is null && !mapLoaded && !apply)
+        switch (mapPath)
         {
-            await WriteTemplateNoteAsync(dataRoot, report, plan, streams);
-        }
-        else if (mapPath is null && !mapLoaded)
-        {
-            await streams.WriteOutputLineAsync(
-                $"project-ids repair: no --map supplied and no default map at '{DefaultMapPathFor(dataRoot)}' — planned with the empty map (no folds). Pass --map or save a reviewed map as '{DefaultMapFileName}' beside the bank.");
+            case null when !mapLoaded && !apply:
+                await WriteTemplateNoteAsync(dataRoot, report, plan, streams);
+                break;
+            case null when !mapLoaded:
+                await streams.WriteOutputLineAsync(
+                    $"project-ids repair: no --map supplied and no default map at '{DefaultMapPathFor(dataRoot)}' — planned with the empty map (no folds). Pass --map or save a reviewed map as '{DefaultMapFileName}' beside the bank.");
+                break;
         }
 
         if (plan.Unresolved.Count > 0)
@@ -132,7 +133,7 @@ public sealed class ProjectIdsRepairCommands
     {
         try
         {
-            var mapJson = File.ReadAllText(mapPath);
+            var mapJson = await File.ReadAllTextAsync(mapPath);
             return (ProjectIdAliasMap.FromJson(mapJson), mapJson, true);
         }
         catch (Exception ex) when (isDefaultMap && ex is FileNotFoundException or DirectoryNotFoundException)
@@ -319,7 +320,7 @@ public sealed class ProjectIdsRepairCommands
         }
 
         var signature = ActionableSignature(plan);
-        if (previous is not null && string.Equals(signature, previous.Signature, StringComparison.Ordinal) && previous.Moved == 0 && !previous.Grew)
+        if (previous is not null && string.Equals(signature, previous.Signature, StringComparison.Ordinal) && previous is { Moved: 0, Grew: false })
         {
             await streams.WriteOutputLineAsync(
                 $"project-ids repair: stuck — identical actionable set across 2 passes with zero rows moved (actionable: {signature}); quiesce writers under folded ids and check the server log for the job receipt, then re-run 'repair project-ids'.");

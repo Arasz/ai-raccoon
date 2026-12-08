@@ -1,6 +1,6 @@
-using AiRaccoon.Core.Setup;
 using System.Globalization;
 using AiRaccoon.Core.Projects;
+using AiRaccoon.Core.Setup;
 using Shouldly;
 using Xunit;
 
@@ -37,7 +37,7 @@ public sealed class UnregisteredProjectExceptionTests
     }
 
     [Theory]
-    [InlineData("bad\u001bname")]
+    [InlineData("bad\ename")]
     [InlineData("bad\r\nname")]
     [InlineData("bad\u202ename")]
     [InlineData("bad\uE000name")]

@@ -6,7 +6,6 @@ using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Setup;
 using AiRaccoon.Tests.Integration.Setup;
-using AiRaccoon.Tests.TestHelpers;
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -14,8 +13,8 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using NSubstitute;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Logging;
 
@@ -32,8 +31,7 @@ public sealed class RefusalLogProjectIdTests : IAsyncLifetime
 
     private IAsyncDisposable? _envGate;
 
-    public async ValueTask InitializeAsync() =>
-        _envGate = await TestData.HoldEnvGateAsync(TestContext.Current.CancellationToken);
+    public async ValueTask InitializeAsync() => _envGate = await TestData.HoldEnvGateAsync(TestContext.Current.CancellationToken);
 
     public async ValueTask DisposeAsync()
     {
@@ -60,7 +58,7 @@ public sealed class RefusalLogProjectIdTests : IAsyncLifetime
         await cancelled.CancelAsync();
         await CallAsync(host.Services, "query", """{"projectId":"proj-timed-out","query":"q"}""",
             new OperationCanceledException(cancelled.Token), cancelled.Token);
-        await CallAsync(host.Services, "trigger_memory_sharing", """{"projectIds":["proj-a","proj-b"]}""",
+        await CallAsync(host.Services, "trigger_maintenance", """{"action":"memory_sharing","projectIds":["proj-a","proj-b"]}""",
             new InvalidOperationException("boom"), ct);
 
         await ActivatorUtilities.CreateInstance<LogFlusher>(host.Services).FlushOnceAsync(ct);

@@ -9,6 +9,7 @@ using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -31,6 +32,7 @@ public sealed class RefusedQueryRedactionTests
 {
     // The measured canary shape (security review): a machine-output query whose payload carries a secret.
     private const string CanarySecret = "hunter2";
+
     private static readonly string Canary =
         "[IMPORTANT: Background process LANEJ-REFUSE-CANARY completed normally (exit code 0).\n"
         + "Command: LANEJ-SECRET-ARG --password hunter2\n]";
@@ -145,7 +147,7 @@ public sealed class RefusedQueryRedactionTests
             new MemoryWriteService(store, new FakePromotionQueue(), TestData.SharedScope),
             new NoOpMeasurementRecorder(),
             store,
-            logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<MemoryTools>.Instance,
+            logger ?? NullLogger<MemoryTools>.Instance,
             new CountingEmbeddingService());
     }
 
@@ -169,8 +171,7 @@ public sealed class RefusedQueryRedactionTests
             .. activity.Events.SelectMany(e => e.Tags ?? []).Select(tag => $"{tag.Key}={tag.Value}")
         ]);
 
-    private static string TextOf(CallToolResult result) =>
-        string.Concat(result.Content.OfType<TextContentBlock>().Select(b => b.Text));
+    private static string TextOf(CallToolResult result) => string.Concat(result.Content.OfType<TextContentBlock>().Select(b => b.Text));
 
     /// <summary>Captures the query text a successful search must keep — the search_quality row grading reads back.</summary>
     private sealed class CapturingSearchQualityService : ISearchQualityService
@@ -180,7 +181,7 @@ public sealed class RefusedQueryRedactionTests
         public Task RecordSearchAsync(string correlationId, string query, string? scope, string? projectId,
             string kind, string sessionId, int resultCount, IReadOnlyList<string> topSourceFiles,
             CancellationToken ct = default, IReadOnlyList<RetrievalEvidence>? evidence = null,
-        AiRaccoon.Core.Memory.EntryType? entryTypes = null)
+            EntryType? entryTypes = null)
         {
             Queries.Add(query);
             return Task.CompletedTask;
@@ -189,34 +190,36 @@ public sealed class RefusedQueryRedactionTests
         public Task RecordSearchSafeAsync(string correlationId, string query, string? scope, string? projectId,
             string kind, string sessionId, int resultCount, IReadOnlyList<string> topSourceFiles,
             CancellationToken ct = default, IReadOnlyList<RetrievalEvidence>? evidence = null,
-        AiRaccoon.Core.Memory.EntryType? entryTypes = null)
+            EntryType? entryTypes = null)
         {
             Queries.Add(query);
             return Task.CompletedTask;
         }
 
         public Task<bool> RecordFollowThroughAsync(string projectId, string correlationId, string filePath, int? servedRank = null,
-            CancellationToken ct = default) => Task.FromResult(true);
+            CancellationToken ct = default) =>
+            Task.FromResult(true);
 
         public Task<bool> RecordGradeAsync(string projectId, string correlationId, int grade, string? note,
-            CancellationToken ct = default) => Task.FromResult(true);
+            CancellationToken ct = default) =>
+            Task.FromResult(true);
 
         public Task<SearchQualityMetrics> GetMetricsAsync(string? projectId, DateTimeOffset? from,
-            CancellationToken cancellationToken = default) => Task.FromResult(new SearchQualityMetrics(0, 0, 0, 0, 0, 0, 0));
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SearchQualityMetrics(0, 0, 0, 0, 0, 0, 0));
 
         public Task<int> PurgeOlderThanAsync(long nowUnixSeconds, int retentionDays,
-            CancellationToken cancellationToken = default) => Task.FromResult(0);
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(0);
     }
 
     private sealed class FakeStore : FakeMemoryStore
     {
-        public Dictionary<string, string> Settings { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Settings { get; } = [with(StringComparer.Ordinal)];
 
-        public override Task<SearchResults> SearchAsync(SearchQuery query, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new SearchResults([], SearchTimings.Empty));
+        public override Task<SearchResults> SearchAsync(SearchQuery query, CancellationToken cancellationToken = default) => Task.FromResult(new SearchResults([], SearchTimings.Empty));
 
-        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Settings.TryGetValue(key, out var value) ? value : null);
+        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult(Settings.TryGetValue(key, out var value) ? value : null);
 
         public override Task<IReadOnlyDictionary<string, string>> GetSettingsByPrefixAsync(string prefix,
             CancellationToken cancellationToken = default) =>
@@ -224,5 +227,4 @@ public sealed class RefusedQueryRedactionTests
                 Settings.Where(kv => kv.Key.StartsWith(prefix, StringComparison.Ordinal))
                     .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal));
     }
-
 }

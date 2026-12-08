@@ -93,7 +93,7 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
             ["projectIds"] = JsonSerializer.SerializeToElement(new[] { "a,b", "c" })
         };
 
-        await ToolTelemetry.RecordAsync(new ToolCallMetrics(SharedTraceContext.Current), "trigger_memory_sharing", arguments,
+        await ToolTelemetry.RecordAsync(new ToolCallMetrics(SharedTraceContext.Current), "trigger_maintenance", arguments,
             _ =>
             {
                 logger.LogWarning("multi-project call");
@@ -127,7 +127,7 @@ public sealed class BankLogLoggerProviderTests : IAsyncLifetime
 
     [RetryTheory]
     [InlineData("query")]
-    [InlineData("trigger_memory_sharing")]
+    [InlineData("trigger_maintenance")]
     public async Task Log_ThroughToolCallWithoutProject_HasNoProjectId(string toolName)
     {
         var buffer = new LogBuffer(16);

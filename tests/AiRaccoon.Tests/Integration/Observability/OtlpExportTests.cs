@@ -133,7 +133,7 @@ public sealed class OtlpExportTests : IDisposable
                 .RegisterAsync("wp4-probe", null, TestContext.Current.CancellationToken);
             var tools = ActivatorUtilities.CreateInstance<MemoryTools>(host.Services);
 
-            var envelope = await tools.Stats("wp4-probe", TestContext.Current.CancellationToken);
+            var envelope = await tools.List("wp4-probe", TestContext.Current.CancellationToken);
 
             envelope.Data.ShouldNotBeNull();
         }

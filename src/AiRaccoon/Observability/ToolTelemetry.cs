@@ -20,9 +20,6 @@ internal static class ToolTelemetry
     /// <summary>Counter project id for the one tool that names several projects at once.</summary>
     internal const string MultiProjectId = "multi";
 
-    /// <summary>Span and counter project id for the one tool whose project id is optional.</summary>
-    internal const string AllProjectsId = "all";
-
     /// <summary>Counter and span project id for the tools that mint or look up an id — the caller names no project.</summary>
     internal const string NoProjectId = "none";
 
@@ -37,8 +34,10 @@ internal static class ToolTelemetry
     internal static readonly IReadOnlyDictionary<string, Func<IDictionary<string, JsonElement>?, ToolProject>>
         Projections = new Dictionary<string, Func<IDictionary<string, JsonElement>?, ToolProject>>(StringComparer.Ordinal)
         {
-            [ToolNames.GetMemoriesSharingRanking] = static arguments => new ToolProject(Text(arguments, ProjectIdArgument) ?? AllProjectsId, null),
-            [ToolNames.TriggerMemorySharing] = static arguments => new ToolProject(JoinedText(arguments, ProjectIdsArgument), MultiProjectId),
+            // memory_sharing names several projects in projectIds; the other actions name one in projectId.
+            [ToolNames.TriggerMaintenance] = static arguments => arguments?.ContainsKey(ProjectIdsArgument) == true
+                ? new ToolProject(JoinedText(arguments, ProjectIdsArgument), MultiProjectId)
+                : new ToolProject(Text(arguments, ProjectIdArgument) ?? "", null),
             [ToolNames.SaveProjectIdToken] = static _ => new ToolProject(NoProjectId, null),
             [ToolNames.GetProjectId] = static _ => new ToolProject(NoProjectId, null)
         };

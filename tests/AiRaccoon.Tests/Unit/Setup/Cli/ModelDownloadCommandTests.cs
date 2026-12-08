@@ -17,8 +17,8 @@ namespace AiRaccoon.Tests.Unit.Setup.Cli;
 [Trait(TestCategories.Speed, TestCategories.Fast)]
 public class ModelDownloadCommandTests : IDisposable
 {
-    private readonly FakeHfServer _server = FakeHfServer.Start();
     private readonly string _dataRoot = Path.Combine(Path.GetTempPath(), "ai-raccoon-cli-tests", Guid.NewGuid().ToString("N"));
+    private readonly FakeHfServer _server = FakeHfServer.Start();
 
     public void Dispose()
     {
@@ -211,7 +211,7 @@ public class ModelDownloadCommandTests : IDisposable
         var (exit, _, _) = await CliRun.RunAsync(["model", "download", repo.RepoId, "--dir", Path.Combine(_dataRoot, "m")],
             (parsed, streams, _) => commands.RunAsync(parsed, streams, cts.Token));
 
-        exit.ShouldBe(ErrorCode.Ok.SIGC);
+        exit.ShouldBe(ErrorCode.Ok.Sigc);
     }
 
     [Fact]

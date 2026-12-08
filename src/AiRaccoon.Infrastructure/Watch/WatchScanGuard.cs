@@ -9,7 +9,7 @@ namespace AiRaccoon.Infrastructure.Watch;
 /// </summary>
 public sealed class WatchScanGuard : IWatchScanGuard
 {
-    private readonly Dictionary<WatchKey, Entry> _entries = new();
+    private readonly Dictionary<WatchKey, Entry> _entries = [];
     private readonly Lock _gate = new();
 
     public int StartedScans { get; private set; }

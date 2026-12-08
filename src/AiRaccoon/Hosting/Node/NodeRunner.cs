@@ -1,5 +1,5 @@
-using AiRaccoon.Core.Setup;
 using System.Net.Sockets;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Proxy;
 using AiRaccoon.Infrastructure.Embedding;
@@ -13,6 +13,7 @@ using AiRaccoon.Setup.Cli.Render;
 using AiRaccoon.Setup.Extensions;
 using AiRaccoon.Setup.Models;
 using CommunityToolkit.Diagnostics;
+using JetBrains.Annotations;
 using Microsoft.AspNetCore.Connections;
 
 namespace AiRaccoon.Hosting.Node;
@@ -20,18 +21,17 @@ namespace AiRaccoon.Hosting.Node;
 /// <summary>
 ///     Starts the HTTP/S based MCP service
 /// </summary>
+[UsedImplicitly]
 internal partial class NodeRunner(
     IServerRestart serverRestart,
     IServerProbe serverProbe,
     IIdentityProver identityProver,
     ISqliteConnectionFactory connectionFactory,
     IEncryptionKeyResolver encryptionKeyResolver,
-    IEmbeddingAvailability
-        embeddingAvailability,
+    IEmbeddingAvailability embeddingAvailability,
     IEntryEmbedder entryEmbedder,
     ICodeEmbedder codeEmbedder,
-    ILogger<NodeRunner>
-        logger) : INodeRunner
+    ILogger<NodeRunner> logger) : INodeRunner
 {
     public async Task<int> RunAsync(CliInput cliInput, StandardStreams streams, CancellationToken ctx)
     {
@@ -61,8 +61,6 @@ internal partial class NodeRunner(
             return tokenFile.NotOwnerOnly ? ErrorCode.Environment.SecretNotPrivate : ErrorCode.Environment.TokenUnavailable;
         }
 
-        // The identity key is the trust anchor a client verifies before it hands over the token; only
-        // serve mints it, in the same state directory, before the listener binds (ADR-0106 D1).
         var identityKeyFile = new IdentityKeyFile(cliInput.ServerConfig.Options);
         if (await identityKeyFile.EnsureAsync(ctx) is null)
         {
@@ -100,8 +98,6 @@ internal partial class NodeRunner(
 
         if (!descriptor.Restarting)
         {
-            // ADR-0106: an ai-raccoon server owns the port. A plain `serve` attaches to it only
-            // after the proof; one that cannot prove is refused with the manual-stop remedy.
             return PreBind.ExitWith(await AttachOrRefuseAsync(descriptor, streams, ctx));
         }
 
@@ -170,15 +166,9 @@ internal partial class NodeRunner(
 
         await embeddingAvailability.EnsureEmbeddingAvailabilityAsync(ctx);
 
-        // D3: vec0 must match the configured engine's dimension before the first tool call —
-        // a serverless `model embedding set` (no server around to drain it) leaves vec0 stale otherwise.
-        // Server-only by construction (`cli-asks-the-server-acts`): NodeRunner is the one path
-        // that becomes the server, never a CLI verb.
-        await using (var connection = await connectionFactory.OpenBankAsync(ctx))
-        {
-            await entryEmbedder.ReconcileVecDimensionsAsync(connection, ctx);
-            await codeEmbedder.ReconcileVecCodeDimensionsAsync(connection, ctx);
-        }
+        await using var connection = await connectionFactory.OpenBankAsync(ctx);
+        await entryEmbedder.ReconcileVecDimensionsAsync(connection, ctx);
+        await codeEmbedder.ReconcileVecCodeDimensionsAsync(connection, ctx);
 
         return null;
     }
@@ -359,7 +349,7 @@ internal partial class NodeRunner(
         public string Url => $"http://127.0.0.1:{Port}/mcp";
         public required NodeCliOptions Source { get; init; }
         public required int Port { get; init; }
-        public required TimeSpan IdleTimeout { get; set; }
+        public required TimeSpan IdleTimeout { get; init; }
         public required bool Restarting { get; init; }
         public required McpTokenFile TokenFile { get; init; }
         public string Token { get; init; } = "";

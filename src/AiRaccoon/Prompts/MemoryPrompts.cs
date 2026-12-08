@@ -26,11 +26,11 @@ public sealed class MemoryPrompts
                 - Plain writes (add_memory without a workspace_id) land in the project's committed memory (project:<id>).
                 - When a workspace is active, write with its workspace_id so notes stay in the isolated workspace outbox; consolidate when you finish.
                 - Promote durable, cross-project knowledge with share_memory — shared entries are curated and never swept. Operator-selected shared document ingestion/watches publish directly; ordinary project notes require explicit promotion. The shared tier holds the FIRST chunk promoted per source file (queue order) — later chunks of the same file are reported `absorbed`, not promoted, and the queue drops them; re-propose can recover them from the project rows.
-                - Proposals wait in the propose tier: trigger_memory_sharing (project_id(s), propose) ranks candidates and QUEUES them; get_memories_sharing_ranking shows what is waiting (the queue is capacity-capped — over it, the weakest candidate of the biggest occupier is evicted). Review the queue, promote the keepers with trigger_memory_sharing (mode=promote, drains the queue), drop the rest with delete_memory_from_ranking. autoPromote exists but stays OFF by default and requires confirm=true — it shares data between projects.
+                - Proposals wait in the propose tier: trigger_maintenance (action=memory_sharing, projectIds, mode=propose) ranks candidates and QUEUES them; the operator reviews the queue with `{ToolName.Command} share candidates list` (the queue is capacity-capped — over it, the weakest candidate of the biggest occupier is evicted). Promote the keepers with trigger_maintenance (action=memory_sharing, mode=promote, drains the queue); the operator drops the rest with `{ToolName.Command} share candidates reject`. autoPromote exists but stays OFF by default and requires confirm=true — it shares data between projects.
                 - Search with scope=all (default) to see shared + project memory; scope=project narrows to the project; scope=shared searches shared documents and promoted knowledge.
                 - Write durable facts, not raw chatter: one entry per fact, source included, so entries stay verifiable.
-                - Degradation (trigger_memory_cleanup) removes old, low-rated project entries; shared entries are exempt.
-                - Bulk-load corpora with ingest_file / ingest_directory; get_store_statistics shows bank size; sync_to_cloud exchanges snapshots with cloud storage when configured.
+                - Degradation (trigger_maintenance action=memory_cleanup) removes old, low-rated project entries; shared entries are exempt.
+                - Bulk-load corpora with ingest (a file or a directory); get_statistics shows bank size; trigger_maintenance (action=cloud_sync) exchanges snapshots with cloud storage when configured.
                 """;
     }
 

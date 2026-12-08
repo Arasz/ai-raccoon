@@ -18,8 +18,8 @@ using Microsoft.Extensions.Time.Testing;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Server;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 using IdleWatchdog = AiRaccoon.Hosting.Watchdog.IdleWatchdog;
 
 namespace AiRaccoon.Tests.Integration.Setup;
@@ -41,8 +41,7 @@ public class McpServerSetupHostTests : IAsyncLifetime
     ///     Holds the env gate as a reader: this class opens a bank through the real host, so an
     ///     encryption test's window would make it open a plain bank with a key (docs/adr/0066).
     /// </summary>
-    public async ValueTask InitializeAsync() =>
-        _envGate = await TestData.HoldEnvGateAsync(TestContext.Current.CancellationToken);
+    public async ValueTask InitializeAsync() => _envGate = await TestData.HoldEnvGateAsync(TestContext.Current.CancellationToken);
 
     public async ValueTask DisposeAsync()
     {
@@ -192,7 +191,7 @@ public class McpServerSetupHostTests : IAsyncLifetime
         var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
 
         lease.ReleaseForBind();
-        var runTask = host.RunAsync(config, TestContext.Current.CancellationToken);
+        var runTask = HostExtensions.RunAsync(host, TestContext.Current.CancellationToken);
 
         // Wait on the lifetime signal, not on a sleep: a slow machine used to decide this.
         await WaitForAsync(lifetime.ApplicationStarted, TestContext.Current.CancellationToken);

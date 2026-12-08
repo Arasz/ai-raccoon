@@ -32,4 +32,8 @@ public interface IDecisionService
     Task<DecisionResult<DecisionImportReport>> PreviewSemanticaImportAsync(string projectId, byte[] source, byte[] mapping, CancellationToken cancellationToken = default);
     Task<DecisionResult<DecisionImportOutcome>> ApplySemanticaImportAsync(string projectId, DecisionImportCommand command, CancellationToken cancellationToken = default);
     Task<DecisionResult<DecisionGraph>> GraphAsync(string projectId, DecisionGraphRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>The decision and the graph around it from one read transaction, so both carry one project revision.</summary>
+    Task<DecisionResult<DecisionDetailsWithGraph>> GetWithGraphAsync(string projectId, string decisionId, int? version, bool includeHistory,
+        DecisionGraphRequest graph, CancellationToken cancellationToken = default);
 }

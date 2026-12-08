@@ -125,12 +125,12 @@ public sealed class ToolRefusalsCancellationTests
         await cts.CancelAsync();
 
         await ToolRefusals.Filter(Throwing(new OperationCanceledException()))(
-            Request("sync_to_cloud", null, logger), cts.Token);
+            Request("trigger_maintenance", null, logger), cts.Token);
 
         var record = logger.Collector.LatestRecord;
         record.ShouldNotBeNull();
         record.Id.Id.ShouldBe(915);
-        record.Message.ShouldContain("sync_to_cloud");
+        record.Message.ShouldContain("trigger_maintenance");
         record.Message.ShouldNotContain("query");
         record.StructuredState!.ShouldNotContain(kv => kv.Key == "QueryLength");
     }

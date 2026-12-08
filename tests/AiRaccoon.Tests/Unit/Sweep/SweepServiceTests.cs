@@ -118,7 +118,7 @@ public class SweepServiceTests
 
         public List<string> ListedContexts { get; } = [];
 
-        public HashSet<string> SharedHashes { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> SharedHashes { get; } = [with(StringComparer.Ordinal)];
 
         public override Task<int> DeleteAsync(string projectId, string hash,
             CancellationToken cancellationToken = default)

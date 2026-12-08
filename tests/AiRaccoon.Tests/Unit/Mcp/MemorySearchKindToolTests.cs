@@ -1,3 +1,4 @@
+using System.Reflection;
 using AiRaccoon.Access;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Memory.Code;
@@ -40,8 +41,8 @@ public sealed class MemorySearchKindToolTests
 
     private readonly SpyCodeSearchService _codeSearch = new();
     private readonly SpySearchQualityService _quality = new();
-    private readonly FakeStore _store = new();
     private readonly InMemorySettings _settings = new();
+    private readonly FakeStore _store = new();
     private readonly MemoryTools _tools;
 
     public MemorySearchKindToolTests()
@@ -98,7 +99,7 @@ public sealed class MemorySearchKindToolTests
     public void Search_EntryTypeParameter_DefaultsToAllTypes()
     {
         var parameter = typeof(MemoryTools)
-            .GetMethod(nameof(MemoryTools.Search), System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .GetMethod(nameof(MemoryTools.Search), BindingFlags.Public | BindingFlags.Instance)
             .ShouldNotBeNull()
             .GetParameters()
             .SingleOrDefault(p => p.Name == "entryType");
@@ -529,6 +530,7 @@ public sealed class MemorySearchKindToolTests
         {
             _store.LastQuery.ShouldNotBeNull().EntryTypes.ShouldBe((EntryType)mask);
         }
+
         _quality.LastEntryTypes.ShouldBe((EntryType)mask);
         _quality.RecordedCorrelationIds.ShouldBe([envelope.Meta.CorrelationId!]);
     }
@@ -551,7 +553,7 @@ public sealed class MemorySearchKindToolTests
     /// <summary>Permits every guarded call; only SearchAsync is exercised by this suite.</summary>
     private sealed class FakeStore : FakeMemoryStore
     {
-        public Dictionary<string, string> Settings { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Settings { get; } = [with(StringComparer.Ordinal)];
 
         public IReadOnlyList<MemorySearchResult> StubResults { get; set; } = [];
 
@@ -566,8 +568,7 @@ public sealed class MemorySearchKindToolTests
             return Task.FromResult(new SearchResults(StubResults, SearchTimings.Empty));
         }
 
-        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Settings.GetValueOrDefault(key));
+        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult(Settings.GetValueOrDefault(key));
 
         public override Task SetSettingAsync(string key, string value, CancellationToken cancellationToken = default)
         {
@@ -596,8 +597,7 @@ public sealed class MemorySearchKindToolTests
             return Task.FromResult(new CodeSearchResults(StubResults, StubWarning));
         }
 
-        public Task<CodeEntry?> GetAsync(string projectId, string hash, CancellationToken cancellationToken = default) =>
-            Task.FromResult<CodeEntry?>(null);
+        public Task<CodeEntry?> GetAsync(string projectId, string hash, CancellationToken cancellationToken = default) => Task.FromResult<CodeEntry?>(null);
     }
 
     private sealed class SpyMeasurementRecorder : IMeasurementRecorder
@@ -632,7 +632,7 @@ public sealed class MemorySearchKindToolTests
         public Task RecordSearchAsync(string correlationId, string query, string? scope, string? projectId,
             string kind, string sessionId, int resultCount, IReadOnlyList<string> topSourceFiles, CancellationToken ct = default,
             IReadOnlyList<RetrievalEvidence>? evidence = null,
-        AiRaccoon.Core.Memory.EntryType? entryTypes = null)
+            EntryType? entryTypes = null)
         {
             RecordedCorrelationIds.Add(correlationId);
             LastQuery = query;
@@ -648,7 +648,7 @@ public sealed class MemorySearchKindToolTests
         public Task RecordSearchSafeAsync(string correlationId, string query, string? scope, string? projectId,
             string kind, string sessionId, int resultCount, IReadOnlyList<string> topSourceFiles, CancellationToken ct = default,
             IReadOnlyList<RetrievalEvidence>? evidence = null,
-        AiRaccoon.Core.Memory.EntryType? entryTypes = null)
+            EntryType? entryTypes = null)
         {
             RecordedCorrelationIds.Add(correlationId);
             LastQuery = query;
@@ -680,26 +680,20 @@ public sealed class MemorySearchKindToolTests
     {
         public string BankPath => ":throwing:";
 
-        public Task<SqliteConnection> OpenBankAsync(CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("boom");
+        public Task<SqliteConnection> OpenBankAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException("boom");
 
-        public Task<bool> MigrateLegacyKeyAsync(CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("boom");
+        public Task<bool> MigrateLegacyKeyAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException("boom");
 
         public Task<SqliteConnection> OpenBankWithResolvedKeyAsync(ResolvedKey resolvedKey,
             CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("boom");
 
-        public Task RekeyBankAsync(string newKey, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("boom");
+        public Task RekeyBankAsync(string newKey, CancellationToken cancellationToken = default) => throw new InvalidOperationException("boom");
 
-        public Task RekeyBankAsync(string newKey, string? currentKey, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("boom");
+        public Task RekeyBankAsync(string newKey, string? currentKey, CancellationToken cancellationToken = default) => throw new InvalidOperationException("boom");
 
-        public Task<SqliteConnection> OpenBankWithKeyAsync(string? key, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("boom");
+        public Task<SqliteConnection> OpenBankWithKeyAsync(string? key, CancellationToken cancellationToken = default) => throw new InvalidOperationException("boom");
 
-        public Task<SqliteConnection> OpenBankSkippingEnsureAsync(CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("boom");
+        public Task<SqliteConnection> OpenBankSkippingEnsureAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException("boom");
     }
 }

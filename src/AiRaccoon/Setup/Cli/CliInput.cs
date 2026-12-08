@@ -23,7 +23,7 @@ public sealed record CliInput(
     ///     The argv does not fit the command grammar — an unknown or misplaced token, a missing
     ///     subcommand — as opposed to a missing or invalid value for a slot it does fit.
     /// </summary>
-    public bool IsUnparseable => ParsedCliArgs.Errors.Any(error => error.SymbolResult is CommandResult);
+    private bool IsUnparseable => ParsedCliArgs.Errors.Any(static error => error.SymbolResult is CommandResult);
 
     /// <summary>True when --transport names a removed value (stdio, https).</summary>
     public bool NamesRemovedTransport { get; init; }
@@ -42,9 +42,9 @@ public sealed record CliInput(
             ? ErrorCode.Usage.Unparseable
             : NamesRemovedTransport
                 ? ErrorCode.Usage.RemovedTransport
-                : ParsedCliArgs.Errors.Any(error => error.SymbolResult is ArgumentResult { Tokens.Count: 0 })
+                : ParsedCliArgs.Errors.Any(static error => error.SymbolResult is ArgumentResult { Tokens.Count: 0 })
                     ? ErrorCode.Usage.MissingValue
-                    : ParsedCliArgs.Errors.Any(error => error.SymbolResult is OptionResult { Option: var option } && option == CliCommandTree.ObservabilityPortOption)
+                    : ParsedCliArgs.Errors.Any(static error => error.SymbolResult is OptionResult { Option: var option } && option == CliCommandTree.ObservabilityPortOption)
                         ? ErrorCode.Usage.UndialablePort
                         : ErrorCode.Usage.InvalidValue;
 

@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace AiRaccoon.Core.Decisions;
 
 /// <summary>Task and retry provenance for one committed decision command.</summary>
@@ -25,11 +27,18 @@ public sealed record DecisionWrite
     public string Actor { get; }
 }
 
-public sealed record DecisionResult<T>(string ProjectId, long ProjectRevision, T Value, bool Replayed = false);
+public sealed record DecisionResult<T>(
+    [property: Description("Project id that owns this decision result.")] string ProjectId,
+    [property: Description("Project revision at which this result was committed.")] long ProjectRevision,
+    [property: Description("Result of the decision operation.")] T Value,
+    [property: Description("True when the server replayed an earlier result for this request id.")] bool Replayed = false);
 
 public sealed record DecisionDetails(DecisionRecord Record, IReadOnlyList<DecisionVersion> Versions, int SelectedVersion = 0);
 
-public sealed record DecisionSupersession(DecisionVersion Replacement, DecisionVersion Replaced, DecisionEdge Edge);
+public sealed record DecisionSupersession(
+    [property: Description("The new decision version that replaces the prior version.")] DecisionVersion Replacement,
+    [property: Description("The prior decision version being replaced.")] DecisionVersion Replaced,
+    [property: Description("Relationship edge that records the supersession.")] DecisionEdge Edge);
 
 /// <summary>A decision command refusal with a stable machine-readable kind.</summary>
 public sealed class DecisionException(string kind, string message, int? currentVersion = null, long? currentProjectRevision = null) : Exception(message)

@@ -1,5 +1,5 @@
-using AiRaccoon.Core.Setup;
 using System.CommandLine;
+using AiRaccoon.Core.Setup;
 
 namespace AiRaccoon.Setup.Cli.Render;
 
@@ -112,8 +112,8 @@ internal static class CliRendering
     private static IReadOnlySet<string> CurrentDirectoryEntries() =>
         Directory.GetFileSystemEntries(".")
             .Select(Path.GetFileName)
-            .Where(n => n is not null)
-            .Select(n => n!)
+            .Where(static n => n is not null)
+            .Select(static n => n!)
             .ToHashSet(StringComparer.Ordinal);
 
     private static bool TryUnrecognizedToken(string message, out string token)

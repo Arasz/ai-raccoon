@@ -1,8 +1,8 @@
 using AiRaccoon.Core.Decisions;
 using AiRaccoon.Infrastructure.Decisions;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Decisions;
 
@@ -39,9 +39,13 @@ public sealed partial class DecisionServiceTests
         var ct = TestContext.Current.CancellationToken;
         var service = Service();
         await service.RegisterTaskAsync("a", new DecisionWrite("first", "session", "register-first"), "First", cancellationToken: ct);
-        var accepted = await service.RecordAsync("a", new DecisionWrite("first", "session", "accepted"), new DecisionContent("Bank", "architecture", "persistence", "bank", "encryption persistence"), DecisionStatus.Accepted, ct);
-        await service.RecordAsync("a", new DecisionWrite("first", "session", "proposed"), new DecisionContent("Draft", "architecture", "persistence", "bank", "encryption persistence"), cancellationToken: ct);
-        await service.RecordAsync("a", new DecisionWrite("first", "session", "expired"), new DecisionContent("Expired", "architecture", "persistence", "bank", "encryption persistence", validUntil: new DateTimeOffset(2026, 10, 25, 0, 0, 0, TimeSpan.Zero)), DecisionStatus.Accepted, ct);
+        var accepted = await service.RecordAsync("a", new DecisionWrite("first", "session", "accepted"), new DecisionContent("Bank", "architecture", "persistence", "bank", "encryption persistence"),
+            DecisionStatus.Accepted, ct);
+        await service.RecordAsync("a", new DecisionWrite("first", "session", "proposed"), new DecisionContent("Draft", "architecture", "persistence", "bank", "encryption persistence"),
+            cancellationToken: ct);
+        await service.RecordAsync("a", new DecisionWrite("first", "session", "expired"),
+            new DecisionContent("Expired", "architecture", "persistence", "bank", "encryption persistence", validUntil: new DateTimeOffset(2026, 10, 25, 0, 0, 0, TimeSpan.Zero)),
+            DecisionStatus.Accepted, ct);
         await service.RegisterTaskAsync("a", new DecisionWrite("empty", "session", "register-empty"), "Empty", cancellationToken: ct);
         var queried = (await service.QueryAsync("a", new DecisionQuery(Query: "persistence", Limit: 1), ct)).Value;
         queried.TotalMatched.ShouldBe(3);
@@ -185,6 +189,7 @@ public sealed partial class DecisionServiceTests
         graph.OmittedNodes.ShouldBe(0);
         graph.OmittedEdges.ShouldBe(1);
     }
+
     [RetryFact]
     public async Task Preview_abbreviates_by_unicode_scalars_and_sanitizes_terminal_controls()
     {
@@ -192,10 +197,10 @@ public sealed partial class DecisionServiceTests
         var service = Service();
         await service.RegisterTaskAsync("a", new DecisionWrite("task", "s", "register"), "Task", cancellationToken: ct);
         var longText = string.Concat(Enumerable.Repeat("🐾", 500));
-        await service.RecordAsync("a", new DecisionWrite("task", "s", "record"), new DecisionContent("Title\u001b[31m", "c", "s", longText, longText), cancellationToken: ct);
+        await service.RecordAsync("a", new DecisionWrite("task", "s", "record"), new DecisionContent("Title\e[31m", "c", "s", longText, longText), cancellationToken: ct);
         var preview = (await service.PreviewAsync("a", new DecisionPreviewOptions(MaxChars: 2000), ct)).Value;
         preview.AbbreviatedFields.ShouldBe(2);
-        preview.Text.ShouldNotContain("\u001b");
+        preview.Text.ShouldNotContain("\e");
         preview.Text.ShouldNotContain("\uFFFD");
         var outcome = preview.Text.Split('\n').Single(line => line.StartsWith("  Outcome:", StringComparison.Ordinal))[11..];
         outcome.EnumerateRunes().Count().ShouldBe(240);

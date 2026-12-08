@@ -8,6 +8,7 @@ using NSubstitute;
 using Shouldly;
 using AiRaccoon.Tests.Unit.Projects;
 using Xunit;
+using AiRaccoon.Tests.TestHelpers;
 
 namespace AiRaccoon.Tests.Unit.Mcp;
 
@@ -31,12 +32,12 @@ namespace AiRaccoon.Tests.Unit.Mcp;
 [Collection(ProjectIdAliasDefaultCollection.Name)]
 public sealed class ShareToolsTests
 {
-    private static (RecordingShareExtractService Service, ShareTools Tools) NewStack()
+    private static (RecordingShareExtractService Service, MaintenanceTools Tools) NewStack()
     {
         var service = new RecordingShareExtractService();
         var gate = new ToolGate(new AllowingGuard(), new FakePromotionQueue(), new NeverMigratingStore(),
             new AllowingRegistrationGuard(), TestData.ScopeCheck);
-        return (service, new ShareTools(Substitute.For<IMemoryStore>(), gate, service));
+        return (service, MaintenanceCalls.ForSharing(service, gate));
     }
 
     [Fact]
@@ -80,7 +81,7 @@ public sealed class ShareToolsTests
         var service = new RecordingShareExtractService();
         var gate = new ToolGate(guard, new FakePromotionQueue(), new NeverMigratingStore(),
             new AllowingRegistrationGuard(), TestData.ScopeCheck);
-        var tools = new ShareTools(Substitute.For<IMemoryStore>(), gate, service);
+        var tools = MaintenanceCalls.ForSharing(service, gate);
 
         var ex = await Should.ThrowAsync<McpException>(() =>
             tools.ShareExtract([blank], cancellationToken: TestContext.Current.CancellationToken));
@@ -91,22 +92,20 @@ public sealed class ShareToolsTests
     }
 
     [Fact]
-    public async Task ShareExtract_NullProjectIds_FailsTheValidator_NotTheGate()
+    public async Task ShareExtract_NullProjectIds_IsRefusedBeforeTheGate()
     {
-        // Ledger — null-coalesces-to-empty : --filter ShareExtract_NullProjectIds_FailsTheValidator_NotTheGate : null array, real service.
-        // The ""-vs-null contrast: null coalesces to [] and fails the request validator
-        // (ValidationException, 1..8 rule) while [""] fails the tool pre-check above
-        // (McpException, blank-element rule) — never the twain, never the gate.
+        // null projectIds is refused by the tool as a missing argument (ArgumentException), while
+        // [""] fails the blank-element pre-check above (McpException) — neither reaches the gate.
         var service = new ShareExtractService(Substitute.For<IMemoryStore>(),
             Substitute.For<ISharedExtractionRunner>(), new FakePromotionQueue());
-        var gate = new ToolGate(new AllowingGuard(), new FakePromotionQueue(), new NeverMigratingStore(),
-            new AllowingRegistrationGuard(), TestData.ScopeCheck);
-        var tools = new ShareTools(Substitute.For<IMemoryStore>(), gate, service);
+        var gate = Substitute.For<IToolGate>();
+        var tools = MaintenanceCalls.ForSharing(service, gate);
 
-        var ex = await Should.ThrowAsync<ValidationException>(() =>
+        var ex = await Should.ThrowAsync<ArgumentException>(() =>
             tools.ShareExtract(null!, cancellationToken: TestContext.Current.CancellationToken));
 
-        ex.Message.ShouldContain("projectIds must contain 1..8 project ids");
+        ex.Message.ShouldContain("projectIds is required for action=memory_sharing");
+        await gate.DidNotReceiveWithAnyArgs().RequireAsync(default!, default, default!, TestContext.Current.CancellationToken);
     }
 
     [Fact]

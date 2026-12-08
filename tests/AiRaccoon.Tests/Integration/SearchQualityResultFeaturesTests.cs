@@ -4,14 +4,15 @@ using AiRaccoon.Core.Memory.Code;
 using AiRaccoon.Core.Memory.Fusion;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
+using AiRaccoon.Infrastructure.Sqlite.Encryption;
 using AiRaccoon.Tests.TestHelpers;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
 using SQLitePCL;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration;
 
@@ -54,9 +55,9 @@ public sealed class SearchQualityResultFeaturesTests : IDisposable
 
     private static IReadOnlyList<RetrievalEvidence> TwoRowEvidence() =>
     [
-        new RetrievalEvidence("hash-a", 1.0,
+        new("hash-a", 1.0,
             [new LegRank("fts", 1), new LegRank("vector", 1)], 0.82),
-        new RetrievalEvidence("hash-b", 0.5, [new LegRank("fts", 2)], null)
+        new("hash-b", 0.5, [new LegRank("fts", 2)], null)
     ];
 
     [RetryFact]
@@ -237,8 +238,10 @@ public sealed class SearchQualityResultFeaturesTests : IDisposable
         }
 
         var store = new StubSearchStore(
-            [new MemorySearchResult("hash-a", 0.9, "a.md", "first"),
-             new MemorySearchResult("hash-b", 0.8, "b.md", "second")],
+            [
+                new MemorySearchResult("hash-a", 0.9, "a.md", "first"),
+                new MemorySearchResult("hash-b", 0.8, "b.md", "second")
+            ],
             TwoRowEvidence());
         var dispatcher = new SearchDispatcher(store, new StubCodeSearch(), _sut, TestData.SharedScope);
 
@@ -272,9 +275,9 @@ public sealed class SearchQualityResultFeaturesTests : IDisposable
         var served = new MemorySearchResult("hash-a", 0.9, "a.md", "served");
         var evidence = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["hash-a"] = new RetrievalEvidence("hash-a", 1.0, [new LegRank("fts", 1)], null),
+            ["hash-a"] = new("hash-a", 1.0, [new LegRank("fts", 1)], null),
             // Fused but floored out upstream: joined by the dispatcher only over served rows.
-            ["hash-dropped"] = new RetrievalEvidence("hash-dropped", 0.99, [new LegRank("vector", 1)], 0.9)
+            ["hash-dropped"] = new("hash-dropped", 0.99, [new LegRank("vector", 1)], 0.9)
         };
         var dispatcher = new SearchDispatcher(new StubSearchStore([served], null, evidence),
             new StubCodeSearch(), _sut, TestData.SharedScope);
@@ -309,7 +312,7 @@ public sealed class SearchQualityResultFeaturesTests : IDisposable
             DateTimeOffset.UtcNow.AddDays(8).ToUnixTimeSeconds(), 7, TestContext.Current.CancellationToken);
 
         deleted.ShouldBe(1, "retention is the scheduled whole-row purge (BankMaintenanceHostedService " +
-            "RunPassAsync -> PurgeExpiredRetentionAsync -> PurgeOlderThanAsync) — the new column rides along, no new code");
+                            "RunPassAsync -> PurgeExpiredRetentionAsync -> PurgeOlderThanAsync) — the new column rides along, no new code");
         var metrics = await _sut.GetMetricsAsync("proj-a", DateTimeOffset.MinValue, TestContext.Current.CancellationToken);
         metrics.TotalSearches.ShouldBe(0);
     }
@@ -351,11 +354,9 @@ public sealed class SearchQualityResultFeaturesTests : IDisposable
     {
         private readonly IReadOnlyList<CodeSearchResult> _results = results ?? [];
 
-        public Task<CodeSearchResults> SearchAsync(CodeSearchQuery query, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new CodeSearchResults(_results));
+        public Task<CodeSearchResults> SearchAsync(CodeSearchQuery query, CancellationToken cancellationToken = default) => Task.FromResult(new CodeSearchResults(_results));
 
-        public Task<CodeEntry?> GetAsync(string projectId, string hash, CancellationToken cancellationToken = default) =>
-            Task.FromResult<CodeEntry?>(null);
+        public Task<CodeEntry?> GetAsync(string projectId, string hash, CancellationToken cancellationToken = default) => Task.FromResult<CodeEntry?>(null);
     }
 
     /// <summary>
@@ -367,27 +368,21 @@ public sealed class SearchQualityResultFeaturesTests : IDisposable
     {
         public string BankPath => inner.BankPath;
 
-        public Task<SqliteConnection> OpenBankAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(shared);
+        public Task<SqliteConnection> OpenBankAsync(CancellationToken cancellationToken = default) => Task.FromResult(shared);
 
-        public Task<bool> MigrateLegacyKeyAsync(CancellationToken cancellationToken = default) =>
-            inner.MigrateLegacyKeyAsync(cancellationToken);
+        public Task<bool> MigrateLegacyKeyAsync(CancellationToken cancellationToken = default) => inner.MigrateLegacyKeyAsync(cancellationToken);
 
         public Task<SqliteConnection> OpenBankWithResolvedKeyAsync(
-            AiRaccoon.Infrastructure.Sqlite.Encryption.ResolvedKey resolvedKey,
+            ResolvedKey resolvedKey,
             CancellationToken cancellationToken = default) =>
             inner.OpenBankWithResolvedKeyAsync(resolvedKey, cancellationToken);
 
-        public Task RekeyBankAsync(string newKey, CancellationToken cancellationToken = default) =>
-            inner.RekeyBankAsync(newKey, cancellationToken);
+        public Task RekeyBankAsync(string newKey, CancellationToken cancellationToken = default) => inner.RekeyBankAsync(newKey, cancellationToken);
 
-        public Task RekeyBankAsync(string newKey, string? currentKey, CancellationToken cancellationToken = default) =>
-            inner.RekeyBankAsync(newKey, currentKey, cancellationToken);
+        public Task RekeyBankAsync(string newKey, string? currentKey, CancellationToken cancellationToken = default) => inner.RekeyBankAsync(newKey, currentKey, cancellationToken);
 
-        public Task<SqliteConnection> OpenBankWithKeyAsync(string? key, CancellationToken cancellationToken = default) =>
-            inner.OpenBankWithKeyAsync(key, cancellationToken);
+        public Task<SqliteConnection> OpenBankWithKeyAsync(string? key, CancellationToken cancellationToken = default) => inner.OpenBankWithKeyAsync(key, cancellationToken);
 
-        public Task<SqliteConnection> OpenBankSkippingEnsureAsync(CancellationToken cancellationToken = default) =>
-            inner.OpenBankSkippingEnsureAsync(cancellationToken);
+        public Task<SqliteConnection> OpenBankSkippingEnsureAsync(CancellationToken cancellationToken = default) => inner.OpenBankSkippingEnsureAsync(cancellationToken);
     }
 }

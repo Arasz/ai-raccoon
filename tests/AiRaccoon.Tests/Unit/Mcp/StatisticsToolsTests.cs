@@ -2,45 +2,48 @@ using AiRaccoon.Core.Metrics;
 using System.Text.Json;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.Memory;
+using AiRaccoon.Core.SearchQuality;
+using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tools;
+using NSubstitute;
 using Shouldly;
 using Xunit;
 
 namespace AiRaccoon.Tests.Unit.Mcp;
 
 /// <summary>
-///     PerformanceTools stays thin: gate check, service call, envelope wrap — nothing else
+///     get_statistics section=engine stays thin: gate check, service call, envelope wrap — nothing else
 ///     (ADR-0065, mcp-thin; docs/plans/2026-08-15-performance-metrics-implementation.md, WP6). A
 ///     fake IToolGate/IMetricsReportService keeps this a true unit test of the mapping, not a
 ///     re-test of ToolGate's own access-mode resolution (already covered elsewhere).
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Unit)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]
-public sealed class PerformanceToolsTests
+public sealed class StatisticsToolsTests
 {
     private readonly FakeToolGate _gate = new();
     private readonly FakeMetricsReportService _reportService = new();
-    private readonly PerformanceTools _tools;
+    private readonly StatisticsTools _tools;
 
-    public PerformanceToolsTests()
+    public StatisticsToolsTests()
     {
-        _tools = new PerformanceTools(_reportService, _gate);
+        _tools = new StatisticsTools(new FakeMemoryStore(), _reportService, Substitute.For<ISearchQualityService>(), _gate);
     }
 
     [Fact]
     public async Task Performance_RequiresReadAccess_ForTheCallingProject()
     {
-        await _tools.Performance("acme", cancellationToken: TestContext.Current.CancellationToken);
+        await _tools.GetStatistics("acme", StatisticsTools.StatisticsSection.Engine, cancellationToken: TestContext.Current.CancellationToken);
 
         _gate.LastProjectId.ShouldBe("acme");
         _gate.LastRequirement.ShouldBe(AccessRequirement.Read);
-        _gate.LastToolName.ShouldBe("get_engine_statistics");
+        _gate.LastToolName.ShouldBe("get_statistics");
     }
 
     [Fact]
     public async Task Performance_PassesTheDerivedToolInventory_ToTheService()
     {
-        await _tools.Performance("acme", cancellationToken: TestContext.Current.CancellationToken);
+        await _tools.GetStatistics("acme", StatisticsTools.StatisticsSection.Engine, cancellationToken: TestContext.Current.CancellationToken);
 
         _reportService.LastToolNames.ShouldBe(McpToolInventory.Names());
     }
@@ -48,7 +51,7 @@ public sealed class PerformanceToolsTests
     [Fact]
     public async Task Performance_NoWindowOrBucket_PassesNullsThrough()
     {
-        await _tools.Performance("acme", cancellationToken: TestContext.Current.CancellationToken);
+        await _tools.GetStatistics("acme", StatisticsTools.StatisticsSection.Engine, cancellationToken: TestContext.Current.CancellationToken);
 
         _reportService.LastWindow.ShouldBeNull();
         _reportService.LastBucket.ShouldBeNull();
@@ -57,7 +60,7 @@ public sealed class PerformanceToolsTests
     [Fact]
     public async Task Performance_WindowAndBucketMinutes_ConvertToTimeSpans()
     {
-        await _tools.Performance("acme", windowMinutes: 60, bucketMinutes: 5,
+        await _tools.GetStatistics("acme", StatisticsTools.StatisticsSection.Engine, windowMinutes: 60, bucketMinutes: 5,
             cancellationToken: TestContext.Current.CancellationToken);
 
         _reportService.LastWindow.ShouldBe(TimeSpan.FromMinutes(60));
@@ -67,9 +70,9 @@ public sealed class PerformanceToolsTests
     [Fact]
     public async Task Performance_WrapsTheReportInTheEnvelope()
     {
-        var result = await _tools.Performance("acme", cancellationToken: TestContext.Current.CancellationToken);
+        var result = await _tools.GetStatistics("acme", StatisticsTools.StatisticsSection.Engine, cancellationToken: TestContext.Current.CancellationToken);
 
-        result.Data.ShouldBe(_reportService.ReportToReturn);
+        result.Data!.Engine.ShouldBe(_reportService.ReportToReturn);
     }
 
     /// <summary>
@@ -83,16 +86,16 @@ public sealed class PerformanceToolsTests
         _reportService.ReportToReturn = new PerformanceReport(DateTimeOffset.UtcNow, TimeSpan.FromHours(3),
             TimeSpan.FromMinutes(1), 180, [new ToolPerformanceSeries("add_memory", 0, null, null, null, null, null, [])]);
 
-        var result = await _tools.Performance("acme", cancellationToken: TestContext.Current.CancellationToken);
+        var result = await _tools.GetStatistics("acme", StatisticsTools.StatisticsSection.Engine, cancellationToken: TestContext.Current.CancellationToken);
 
         var json = JsonSerializer.Serialize(result);
         using var parsed = JsonDocument.Parse(json);
 
         // Plain JsonSerializer.Serialize (no options) uses the record's own PascalCase property
         // names, not the SDK wire's camelCase (McpToolContractTests exercises that path instead).
-        parsed.RootElement.GetProperty("Data").GetProperty("Series").GetArrayLength()
+        parsed.RootElement.GetProperty("Data").GetProperty("Engine").GetProperty("Series").GetArrayLength()
             .ShouldBe(_reportService.ReportToReturn.Series.Count);
-        parsed.RootElement.GetProperty("Data").GetProperty("Series")[0].GetProperty("Tool").GetString()
+        parsed.RootElement.GetProperty("Data").GetProperty("Engine").GetProperty("Series")[0].GetProperty("Tool").GetString()
             .ShouldBe("add_memory");
     }
 
@@ -135,5 +138,21 @@ public sealed class PerformanceToolsTests
             LastBucket = bucket;
             return Task.FromResult(ReportToReturn);
         }
+    }
+
+    [Theory]
+    [InlineData(StatisticsTools.StatisticsSection.Store)]
+    [InlineData(StatisticsTools.StatisticsSection.Quality)]
+    public async Task EngineParameters_OnAnotherSection_AreRefused(StatisticsTools.StatisticsSection section)
+    {
+        await Should.ThrowAsync<ArgumentException>(() => _tools.GetStatistics("acme", section, windowMinutes: 5,
+            cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task From_OnTheEngineSection_IsRefused()
+    {
+        await Should.ThrowAsync<ArgumentException>(() => _tools.GetStatistics("acme", StatisticsTools.StatisticsSection.Engine,
+            from: DateTimeOffset.UnixEpoch, cancellationToken: TestContext.Current.CancellationToken));
     }
 }

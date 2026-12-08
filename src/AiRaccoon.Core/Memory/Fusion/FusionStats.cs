@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace AiRaccoon.Core.Memory.Fusion;
 
 /// <summary>
@@ -6,9 +8,13 @@ namespace AiRaccoon.Core.Memory.Fusion;
 ///     results exist to define it.
 /// </summary>
 public sealed record FusionStats(
+    [property: Description("Difference between the two highest pre-normalization result scores, when available.")]
     double? TopMargin,
+    [property: Description("Difference between the highest score and the median pre-normalization score, when available.")]
     double? TopVsMedian,
+    [property: Description("Maximum fusion score possible for this query.")]
     double MaxPossible,
+    [property: Description("Names of the search legs that contributed results.")]
     IReadOnlyList<string> ParticipatingLegs)
 {
     /// <summary>

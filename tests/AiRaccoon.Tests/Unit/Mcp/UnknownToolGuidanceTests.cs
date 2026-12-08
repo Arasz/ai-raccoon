@@ -49,19 +49,89 @@ public sealed class UnknownToolGuidanceTests
     }
 
     /// <summary>
-    ///     Every name the map points at is a tool this server has — a target that left the surface
-    ///     would send the caller to a tool that does not exist.
+    ///     Every name the 2.0.0 map points at is a tool this server has, or a name 5.0.0 replaced —
+    ///     a target that left the surface with no replacement would send the caller nowhere.
     /// </summary>
     [Fact]
-    public void RenameTargets_AreOnTheCurrentSurface()
+    public void RenameTargets_AreOnTheCurrentSurfaceOrReplaced()
     {
         var surface = McpToolInventory.Names().ToHashSet(StringComparer.Ordinal);
 
         var missing = RenamedToolNames.Map.Values.Distinct(StringComparer.Ordinal)
-            .Where(name => !surface.Contains(name)).Order(StringComparer.Ordinal).ToList();
+            .Where(name => !surface.Contains(name) && !RemovedToolNames.Map.ContainsKey(name))
+            .Order(StringComparer.Ordinal).ToList();
 
         missing.ShouldBeEmpty(
             $"the rename map points at tools this server does not have: {string.Join(", ", missing)}");
+    }
+
+    public static TheoryData<string, string> RemovedNames() => new()
+    {
+        { "close_workspace", "" },
+        { "discard_workspace", "'close_workspace'" },
+        { "delete_entry", "'delete_memory'" },
+        { "delete_context", "'delete_memory'" },
+        { "ingest_file", "'ingest'" },
+        { "ingest_directory", "'ingest'" },
+        { "get_store_statistics", "'get_statistics'" },
+        { "get_engine_statistics", "'get_statistics'" },
+        { "get_quality_report", "'get_statistics'" },
+        { "set_memory_usage_record", "'record_usage'" },
+        { "set_query_result_grade", "'record_usage'" },
+        { "get_decision_graph", "'get_decision'" },
+        { "export_decisions", "decisions export" },
+        { "preview_decisions", "decisions preview" },
+        { "get_memories_sharing_ranking", "share candidates list" },
+        { "delete_memory_from_ranking", "share candidates reject" },
+        { "embed_deferred_entries", "background" },
+        { "set_memory_ttl", "'update_memory'" },
+        { "trigger_memory_cleanup", "'trigger_maintenance' with action=memory_cleanup" },
+        { "trigger_memory_sharing", "'trigger_maintenance' with action=memory_sharing" },
+        { "sync_to_cloud", "'trigger_maintenance' with action=cloud_sync" }
+    };
+
+    /// <summary>Each name 5.0.0 removed answers with what to do instead: the tool to call, or the command to run.</summary>
+    [Theory]
+    [MemberData(nameof(RemovedNames))]
+    public void Message_ForANameRemovedIn500_SaysWhatToDoInstead(string name, string instead)
+    {
+        if (instead.Length == 0)
+        {
+            RemovedToolNames.Map.ShouldNotContainKey(name);
+            return;
+        }
+
+        var message = UnknownToolGuidance.Message(name);
+
+        message.ShouldStartWith($"{ToolRefusals.UnknownToolPrefix}:");
+        message.ShouldContain("5.0.0");
+        message.ShouldContain(instead);
+    }
+
+    [Fact]
+    public void Message_ForANameRenamedIn200AndReplacedIn500_NamesTheCurrentTool()
+    {
+        var message = UnknownToolGuidance.Message("memory_stats");
+
+        message.ShouldContain("'get_statistics'");
+        message.ShouldContain("section");
+    }
+
+    [Fact]
+    public void RemovedNames_AreNotOnTheCurrentSurface()
+    {
+        var surface = McpToolInventory.Names().ToHashSet(StringComparer.Ordinal);
+
+        RemovedToolNames.Map.Keys.Where(surface.Contains).ShouldBeEmpty();
+    }
+
+    /// <summary>A replacement named as a tool is one this server has.</summary>
+    [Fact]
+    public void Replacements_AreOnTheCurrentSurface()
+    {
+        var surface = McpToolInventory.Names().ToHashSet(StringComparer.Ordinal);
+
+        RemovedToolNames.Map.Values.Select(r => r.Tool).OfType<string>().Where(tool => !surface.Contains(tool)).ShouldBeEmpty();
     }
 
     /// <summary>

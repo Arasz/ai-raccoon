@@ -1,6 +1,6 @@
-using AiRaccoon.Core.Setup;
 using System.Runtime.InteropServices;
 using AiRaccoon.Core.Embedding;
+using AiRaccoon.Core.Setup;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.ML.OnnxRuntime;
@@ -71,7 +71,7 @@ internal sealed partial class OnnxEmbeddingGenerator : ILocalEmbeddingGenerator
     private static readonly Lock RegistrationGate = new();
 
     /// <summary>Plugin libraries registered with the process-wide <see cref="OrtEnv" />, by registration name.</summary>
-    private static readonly Dictionary<string, string> RegisteredLibraries = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string> RegisteredLibraries = [with(StringComparer.Ordinal)];
 
     private static readonly string[] MlxPluginFiles =
         [MlxPluginLibraryFileName, "libmlx.dylib", "libmlxc.dylib", "mlx.metallib"];
@@ -520,7 +520,7 @@ internal sealed partial class OnnxEmbeddingGenerator : ILocalEmbeddingGenerator
                 options.AddSessionConfigEntry(key, value);
             }
 
-            options.AppendExecutionProvider(WebGpuProvider, new Dictionary<string, string>());
+            options.AppendExecutionProvider(WebGpuProvider, []);
             InferenceSession session;
             lock (GpuGate)
             {

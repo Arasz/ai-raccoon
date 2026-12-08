@@ -1,5 +1,4 @@
 using AiRaccoon.Core.Ingestion;
-using AiRaccoon.Infrastructure.Ingestion;
 
 namespace AiRaccoon.Infrastructure.Watch;
 
@@ -11,10 +10,10 @@ internal sealed class WatchFileFailures
 {
     public const int Limit = 3;
 
-    private readonly Dictionary<WatchKey, Failures> _files = new();
+    private readonly Dictionary<WatchKey, Failures> _files = [];
     private readonly Lock _gate = new();
-    private readonly Dictionary<WatchKey, Streak> _streaks = new();
-    private readonly Dictionary<WatchKey, long> _successes = new();
+    private readonly Dictionary<WatchKey, Streak> _streaks = [];
+    private readonly Dictionary<WatchKey, long> _successes = [];
 
     /// <summary>Records a failure; true when the file is at fault.</summary>
     public bool RecordFailure(WatchKey watch, WatchKey file)

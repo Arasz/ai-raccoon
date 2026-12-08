@@ -248,7 +248,7 @@ public sealed class QuietLoggingTests : IAsyncLifetime
             await host.Services.GetRequiredService<IProjectRegistry>()
                 .RegisterAsync("quiet-unwritable-probe", null, TestContext.Current.CancellationToken);
             var tools = ActivatorUtilities.CreateInstance<MemoryTools>(host.Services);
-            var envelope = await tools.Stats("quiet-unwritable-probe", TestContext.Current.CancellationToken);
+            var envelope = await tools.List("quiet-unwritable-probe", TestContext.Current.CancellationToken);
 
             envelope.Data.ShouldNotBeNull();
         }

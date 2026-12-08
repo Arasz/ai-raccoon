@@ -22,16 +22,43 @@ public sealed class FileWatcherSteps(ScenarioContext scenarioContext)
 {
     private const string DefaultProject = "proj-a";
 
+    // ── Rule: A project-ids repair folds watch registrations without resurrecting the loser ──
+    // WatchRenameBDD (air-merge P3+P4): guid/multi-id fixture, digest_claims seeding,
+    // multi-event post-repair digest, no-resurrect-loser asserts, UPDATE-preserved leases.
+    // Ledger — skip-watch-rewrite : WatchRenameBDD scenario : loser+UPPER+guid watches with
+    // claims, leases, scope rows and ingested files; skip-settings-rename : same : loser scope
+    // rows; delete-insert-instead-of-update : same : rowid-stability asserts; unchanged-file-stays-put :
+    // same : g.md is asserted searchable after the fold moves its NULL rows (D1) and again after
+    // a post-repair change (mirrors fold byte-identical under the winner — asserting stay fails).
+
+    private const string RenameLoser = "job-search-ai-assistant";
+    private const string RenameWinner = "jsaa";
+    private const string RenameLoserUpper = "AI-RACCOON";
+    private const string RenameWinnerLower = "ai-raccoon";
+    private const string RenameGuidLoser = "01a062f4-0000-7000-8000-000000000001";
+
+    private static readonly Dictionary<string, string> LoserToWinner = new(StringComparer.Ordinal)
+    {
+        [RenameLoser] = RenameWinner,
+        [RenameLoserUpper] = RenameWinnerLower,
+        // The guid folds via its registered pre-guid name (job-search-ai-assistant), like live 01a062f4.
+        [RenameGuidLoser] = RenameWinner,
+    };
+
     /// <summary>Real path → latest content token (assertion payload for "the file").</summary>
-    private readonly Dictionary<string, string> _contentByPath = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _contentByPath = [with(StringComparer.Ordinal)];
 
     /// <summary>Real path → every content token ever written (for "no intermediate save ever searchable").</summary>
-    private readonly Dictionary<string, List<string>> _contentsByPath = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<string>> _contentsByPath = [with(StringComparer.Ordinal)];
 
-    private readonly ScenarioContext _scenarioContext = scenarioContext;
+    private readonly Dictionary<string, long> _nullContextBefore = [];
+    private readonly Dictionary<string, List<(string Hash, string Path)>> _nullKeysBefore = [];
+    private readonly Dictionary<string, HashSet<(string Hash, string Path)>> _nullWinnerKeysBefore = [];
 
     /// <summary>(project, path, token) triples for multi-file assertions.</summary>
     private readonly List<(string Project, string Path, string Token)> _searchables = [];
+
+    private readonly Dictionary<(string Project, string Path), long> _watchRowIds = [];
 
     private IReadOnlyList<MemorySearchResult>? _beforeSearch;
 
@@ -42,6 +69,8 @@ public sealed class FileWatcherSteps(ScenarioContext scenarioContext)
     private FileWatcherFeatureContext? _ctx;
 
     private string? _displacedContent;
+
+    private long _expectedLease;
     private string? _lastCliError;
     private string? _lastCliMessage;
 
@@ -49,6 +78,7 @@ public sealed class FileWatcherSteps(ScenarioContext scenarioContext)
     private string? _lastFile;
     private string? _lastFileContent;
     private WatchTools.WatchStatusResult? _lastStatusDataData;
+    private bool _mirrorsAssertedOnce;
     private string? _removedPath;
 
     /// <summary>True once a scope was configured explicitly (the add step may then create a missing target dir).</summary>
@@ -56,7 +86,7 @@ public sealed class FileWatcherSteps(ScenarioContext scenarioContext)
 
     private int _tokenSeq;
 
-    private FileWatcherFeatureContext Ctx => _ctx ??= _scenarioContext.ScenarioContainer.Resolve<FileWatcherFeatureContext>();
+    private FileWatcherFeatureContext Ctx => _ctx ??= scenarioContext.ScenarioContainer.Resolve<FileWatcherFeatureContext>();
 
     private static bool IsUnreadableSupported => !OperatingSystem.IsWindows();
 
@@ -643,7 +673,7 @@ public sealed class FileWatcherSteps(ScenarioContext scenarioContext)
             _lastError = ex;
             // Bridges to NativeMemorySteps.ThenAccessDenied, the shared "the tool errors with
             // access-denied" binding for the ro-agent-add scenario below.
-            _scenarioContext["LastError"] = ex;
+            scenarioContext["LastError"] = ex;
         }
     }
 
@@ -1533,35 +1563,6 @@ public sealed class FileWatcherSteps(ScenarioContext scenarioContext)
         }
     }
 
-    // ── Rule: A project-ids repair folds watch registrations without resurrecting the loser ──
-    // WatchRenameBDD (air-merge P3+P4): guid/multi-id fixture, digest_claims seeding,
-    // multi-event post-repair digest, no-resurrect-loser asserts, UPDATE-preserved leases.
-    // Ledger — skip-watch-rewrite : WatchRenameBDD scenario : loser+UPPER+guid watches with
-    // claims, leases, scope rows and ingested files; skip-settings-rename : same : loser scope
-    // rows; delete-insert-instead-of-update : same : rowid-stability asserts; unchanged-file-stays-put :
-    // same : g.md is asserted searchable after the fold moves its NULL rows (D1) and again after
-    // a post-repair change (mirrors fold byte-identical under the winner — asserting stay fails).
-
-    private const string RenameLoser = "job-search-ai-assistant";
-    private const string RenameWinner = "jsaa";
-    private const string RenameLoserUpper = "AI-RACCOON";
-    private const string RenameWinnerLower = "ai-raccoon";
-    private const string RenameGuidLoser = "01a062f4-0000-7000-8000-000000000001";
-
-    private readonly Dictionary<(string Project, string Path), long> _watchRowIds = new();
-    private readonly Dictionary<string, long> _nullContextBefore = new();
-    private readonly Dictionary<string, List<(string Hash, string Path)>> _nullKeysBefore = new();
-    private readonly Dictionary<string, HashSet<(string Hash, string Path)>> _nullWinnerKeysBefore = new();
-    private bool _mirrorsAssertedOnce;
-    private static readonly Dictionary<string, string> LoserToWinner = new(StringComparer.Ordinal)
-    {
-        [RenameLoser] = RenameWinner,
-        [RenameLoserUpper] = RenameWinnerLower,
-        // The guid folds via its registered pre-guid name (job-search-ai-assistant), like live 01a062f4.
-        [RenameGuidLoser] = RenameWinner,
-    };
-    private long _expectedLease;
-
     [Given("^a digest claim for \"([^\"]*)\" at \"([^\"]*)\" with scan owner \"([^\"]*)\"$")]
     public async Task GivenDigestClaimWithScanOwner(string projectId, string virtualPath, string owner)
     {
@@ -1630,6 +1631,7 @@ public sealed class FileWatcherSteps(ScenarioContext scenarioContext)
                 "SELECT hash AS Hash, path AS Path FROM entries WHERE project_id = @loser AND scope = 'project' AND context_label IS NULL",
                 new { loser }))).ToList();
         }
+
         foreach (var winner in new[] { RenameWinner, RenameWinnerLower })
         {
             _nullWinnerKeysBefore[winner] = (await connection.QueryAsync<(string Hash, string Path)>(new CommandDefinition(
@@ -1718,6 +1720,7 @@ public sealed class FileWatcherSteps(ScenarioContext scenarioContext)
                 }
             }
         }
+
         // Mirror-key asserts run only on the first invocation: post-repair file changes are
         // re-ingested with new hashes by design, so pre-repair keys legitimately vanish after
         // edits. The second invocation keeps the no-resurrection core (loser-zero everywhere).
@@ -1733,6 +1736,7 @@ public sealed class FileWatcherSteps(ScenarioContext scenarioContext)
                 {
                     expected.Add(key);
                 }
+
                 var actual = (await connection.QueryAsync<(string Hash, string Path)>(new CommandDefinition(
                     "SELECT hash AS Hash, path AS Path FROM entries WHERE project_id = @winner AND scope = 'project' AND context_label IS NULL",
                     new { winner }))).ToHashSet();
@@ -1740,6 +1744,7 @@ public sealed class FileWatcherSteps(ScenarioContext scenarioContext)
                     $"folded mirrors land under {winner} with their content intact (expected {expected.Count} distinct keys, found {actual.Count})");
             }
         }
+
         _mirrorsAssertedOnce = true;
 
         (await connection.ExecuteScalarAsync<long>(new CommandDefinition(

@@ -30,6 +30,7 @@ internal sealed class ConfigCommands(
     ProjectIdCommands projectIds,
     WatchRegistrationCommands watchRegistrations,
     DecisionCommands decisions,
+    ShareCommands share,
     LogCommands logs)
 {
     public async Task<int> RunAsync(CliInput cliInput,
@@ -122,6 +123,8 @@ internal sealed class ConfigCommands(
                 ["settings", "extract", "exclude", "remove"] => await extract.ExcludeRemoveAsync(parsedCliArgs, store, streams, ctx),
                 ["settings", "extract", "exclude", "list"] => await extract.ExcludeListAsync(store, streams, ctx),
                 ["extract", "prune"] => await extract.PruneAsync(parsedCliArgs, streams, ctx),
+                ["share", "candidates", "list"] => await share.ListCandidatesAsync(parsedCliArgs, streams, ctx),
+                ["share", "candidates", "reject"] => await share.RejectCandidatesAsync(parsedCliArgs, streams, ctx),
                 ["repair", "chunk-index"] => await chunkIndexRepair.RunAsync(parsedCliArgs, streams, ctx),
                 ["repair", "reingest"] => await reingestRepair.RunAsync(parsedCliArgs, streams, ctx),
                 ["repair", "project-ids"] => await projectIdsRepair.RunAsync(parsedCliArgs, cliInput.Options.DataRoot, streams, ctx),
@@ -195,7 +198,7 @@ internal sealed class ConfigCommands(
             // OperationCanceledException raised with a live token (a timeout) takes the catch-all below.
             await streams.WriteErrorLineAsync(
                 "ai-raccoon: cancelled before it finished; the command changed nothing");
-            return ErrorCode.Ok.SIGC;
+            return ErrorCode.Ok.Sigc;
         }
         catch (Exception ex)
         {

@@ -303,7 +303,7 @@ public sealed class SharedProjectTests : IDisposable
         var before = await connection.ExecuteScalarAsync<int>(
             "SELECT count(*) FROM entries WHERE project_id = 'shared'");
 
-        var outcome = await Record.ExceptionAsync(() => MemoryTool().Delete("shared", hash, ct));
+        var outcome = await Record.ExceptionAsync(() => MemoryTool().DeleteMemory("shared", hash: hash, cancellationToken: ct));
 
         (outcome?.Message ?? "no refusal").ShouldContain("shared-project-unsupported");
         var after = await connection.ExecuteScalarAsync<int>(

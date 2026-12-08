@@ -13,7 +13,7 @@ namespace AiRaccoon.Hosting.Common;
 public abstract class OwnerOnlySecretFile<T> where T : class
 {
     /// <summary>How long a file holding no secret is given to fill in before it counts as a crash's debris.</summary>
-    public static readonly TimeSpan HealAfter = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan HealAfter = TimeSpan.FromSeconds(5);
 
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(50);
 

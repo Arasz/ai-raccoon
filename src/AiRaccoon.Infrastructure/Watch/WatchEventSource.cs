@@ -20,15 +20,15 @@ public sealed partial class WatchEventSource(
 {
     // File-mode registrations: WatchKey(projectId, registeredPath) → the watched file. FileSystemWatcher
     // requires a directory, so the watcher sits on the parent; Translate filters to this file.
-    private readonly Dictionary<WatchKey, string> _fileTargets = new();
+    private readonly Dictionary<WatchKey, string> _fileTargets = [];
 
     private readonly object _gate = new();
 
-    private readonly Dictionary<WatchKey, OverflowWindow> _overflows = new();
+    private readonly Dictionary<WatchKey, OverflowWindow> _overflows = [];
 
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
 
-    private readonly Dictionary<WatchKey, FileSystemWatcher> _watchers = new();
+    private readonly Dictionary<WatchKey, FileSystemWatcher> _watchers = [];
     /// <summary>
     ///     How long a watch's buffer overflows are gathered before they trigger one rescan and one log
     ///     line. The window opens on the first overflow and is not extended by later ones (ADR-0143).

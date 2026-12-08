@@ -104,7 +104,7 @@ and identity key under a stray directory (F39, ADR-0106). The default root keeps
 **The token now also authorises stopping the server (ADR-0022).** `serve --restart` cycles
 the running backend by asking it to stop over `POST /shutdown`, so a token holder can shut
 memory down as well as call tools. That is a small addition to an already-large authority:
-the same token already reaches `memory_delete` and `memory_sweep` across the whole bank, and
+the same token already reaches `delete_memory` and `trigger_maintenance(action=memory_cleanup)` across the whole bank, and
 the proxy starts a new backend on the next call. The endpoint is POST-only, and — the part
 that actually keeps a browser out — it requires the `X-AiRaccoon-Token` header: a
 cross-origin `POST` can be a CORS *simple request* and reach the port unpreflighted, but it
@@ -130,18 +130,21 @@ with the data (ADR-0106 residual 7).
 content*; `rw` (default) adds writes; `full` enables destructive operations (delete, sweep,
 forget). Per-project modes override the global setting, stored in the bank's `settings` table.
 
-**`ro` is not literally read-only.** `memory_search` is gated `Read`, and it updates
+**`ro` is not literally read-only.** `query` is gated `Read`, and it updates
 `access_count`, `last_accessed_at` and `rating` on the rows it returns — including rows in the
 shared tier, which belong to no single project. `rating` is the sweep's deletion input, so search
 traffic from a project pinned to `ro` still influences what the sweep later removes. Treat `ro` as
-"cannot add or destroy content", not as "writes nothing".
+"cannot add or destroy content", not as "writes nothing". The same holds for the MCP
+`readOnlyHint` that `query` and `get_entry` declare: it states that the call cannot change memory
+content, scope, TTL or integration state, and it does not cover these usage fields (ADR-0162,
+amended 2026-12-07).
 
 **Access mode is a per-project setting, not a per-caller permission.** It resolves the mode of the
 project the caller *names*; nothing in the tool surface carries caller identity. It limits what a
 cooperating client can do by accident, not what a hostile one can do on purpose.
 
-**Path-reading tools are contained by the declared scope.** `memory_ingest_file`,
-`memory_ingest_directory` and `memory_watch_add` all take a caller-supplied path, and the
+**Path-reading tools are contained by the declared scope.** `ingest` and `add_watch` take
+a caller-supplied path, and the
 server reads it with its own privileges — without containment, a malicious client could
 read any file the process can and turn it into searchable memory that cloud sync may then
 push. All three refuse a path outside `ingest.scope.<project>` (falling back to

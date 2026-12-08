@@ -3,8 +3,8 @@ using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
 using Dapper;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Retrieval;
 
@@ -20,7 +20,7 @@ namespace AiRaccoon.Tests.Integration.Retrieval;
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Retrieval)]
 [Trait(TestCategories.Speed, TestCategories.Slow)]
-public sealed class Vec0PartitionKeyProbe : IDisposable
+public sealed class Vec0PartitionKeyProbe(ITestOutputHelper output) : IDisposable
 {
     internal const string RunEnvVar = "AIRACCOON_VEC0_PARTITION_PROBE";
 
@@ -29,9 +29,6 @@ public sealed class Vec0PartitionKeyProbe : IDisposable
     private const int K = 10;
 
     private readonly string _dataRoot = TestData.CreateTempRoot("vec0-partition-probe");
-    private readonly ITestOutputHelper _output;
-
-    public Vec0PartitionKeyProbe(ITestOutputHelper output) => _output = output;
 
     public void Dispose() => TestData.DeleteTempRoot(_dataRoot);
 
@@ -40,7 +37,7 @@ public sealed class Vec0PartitionKeyProbe : IDisposable
     {
         if (Environment.GetEnvironmentVariable(RunEnvVar) is null)
         {
-            _output.WriteLine(
+            output.WriteLine(
                 $"{RunEnvVar} not set — this probe measures vec0 chunk allocation and KNN latency for three partition shapes (WP5). It asserts nothing about the product; set the variable to run it.");
             return;
         }
@@ -101,7 +98,7 @@ public sealed class Vec0PartitionKeyProbe : IDisposable
             ("metadata-ctx", "ctx TEXT, embedding float[384] distance_metric=cosine", row => row.Item2)
         };
 
-        _output.WriteLine($"corpus: {vectors.Count} vectors, {vectors.Select(v => v.Ctx).Distinct().Count()} distinct ctx, {vectors.Select(v => v.Scope).Distinct().Count()} distinct scope");
+        output.WriteLine($"corpus: {vectors.Count} vectors, {vectors.Select(v => v.Ctx).Distinct().Count()} distinct ctx, {vectors.Select(v => v.Scope).Distinct().Count()} distinct scope");
 
         foreach (var (name, ddl, key) in shapes)
         {
@@ -143,7 +140,7 @@ public sealed class Vec0PartitionKeyProbe : IDisposable
             }
 
             watch.Stop();
-            _output.WriteLine(
+            output.WriteLine(
                 $"{name,-26} chunks={chunks,4}  chunkBytes={bytes,12:N0}  knn={watch.Elapsed.TotalMilliseconds / Runs,7:F3} ms");
         }
     }

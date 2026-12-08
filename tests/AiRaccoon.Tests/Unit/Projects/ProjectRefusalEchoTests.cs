@@ -16,7 +16,7 @@ public sealed class ProjectRefusalEchoTests
     [Fact]
     public void Retired_IsEscaped()
     {
-        var message = new RetiredProjectException("qa\u001bnoise").Message;
+        var message = new RetiredProjectException("qa\enoise").Message;
 
         message.ShouldContain("\\u001B");
         message.Any(IsUnsafe).ShouldBeFalse(message);
@@ -34,7 +34,7 @@ public sealed class ProjectRefusalEchoTests
     [Fact]
     public void Ambiguous_IsEscapedInTheNameAndEveryListedId()
     {
-        var message = new ProjectNameAmbiguousException("ac\u001bme", ["bad\u000did", "good"]).Message;
+        var message = new ProjectNameAmbiguousException("ac\eme", ["bad\rid", "good"]).Message;
 
         message.ShouldContain("\\u001B");
         message.ShouldContain("\\u000D");

@@ -18,9 +18,9 @@ namespace AiRaccoon.Tests.Unit.Ingestion;
 [Trait(TestCategories.Speed, TestCategories.Fast)]
 public sealed class IgnoreRulesProviderTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "ignore-rules-provider-tests", Guid.NewGuid().ToString("N"));
     private readonly FakeProviders _fakes = new();
     private readonly List<IgnoreRulesProvider> _owned = [];
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "ignore-rules-provider-tests", Guid.NewGuid().ToString("N"));
 
     public IgnoreRulesProviderTests() => Directory.CreateDirectory(_root);
 
@@ -238,7 +238,7 @@ public sealed class IgnoreRulesProviderTests : IDisposable
 
     private sealed class FakeProviders
     {
-        private readonly Dictionary<string, FakeFileProvider> _byRoot = new(IngestPath.PathComparer);
+        private readonly Dictionary<string, FakeFileProvider> _byRoot = [with(IngestPath.PathComparer)];
 
         public List<FakeFileProvider> All { get; } = [];
 
@@ -273,13 +273,6 @@ public sealed class IgnoreRulesProviderTests : IDisposable
 
         public bool Disposed { get; private set; }
 
-        public void FireChange()
-        {
-            var fired = _changed;
-            _changed = new CancellationTokenSource();
-            fired.Cancel();
-        }
-
         public void Dispose() => Disposed = true;
 
         public IChangeToken Watch(string filter) => new CancellationChangeToken(_changed.Token);
@@ -287,6 +280,13 @@ public sealed class IgnoreRulesProviderTests : IDisposable
         public IFileInfo GetFileInfo(string subpath) => new FakeFileInfo(this);
 
         public IDirectoryContents GetDirectoryContents(string subpath) => NotFoundDirectoryContents.Singleton;
+
+        public void FireChange()
+        {
+            var fired = _changed;
+            _changed = new CancellationTokenSource();
+            fired.Cancel();
+        }
 
         private sealed class FakeFileInfo(FakeFileProvider owner) : IFileInfo
         {
@@ -312,7 +312,7 @@ public sealed class IgnoreRulesProviderTests : IDisposable
                     throw new FileNotFoundException();
                 }
 
-                return new MemoryStream(Encoding.UTF8.GetBytes(text ?? string.Empty));
+                return new MemoryStream(Encoding.UTF8.GetBytes(text ?? ""));
             }
         }
     }

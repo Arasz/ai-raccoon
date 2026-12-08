@@ -9,6 +9,7 @@ using AiRaccoon.Core.Watch;
 using AiRaccoon.Decisions;
 using AiRaccoon.Decisions.Client;
 using CommunityToolkit.Diagnostics;
+using AiRaccoon.Sharing;
 
 namespace AiRaccoon.Settings;
 
@@ -20,7 +21,7 @@ namespace AiRaccoon.Settings;
 ///     instance; a failed acquire is not cached and is retried on the next call.
 /// </summary>
 internal sealed class LazyServerSettingsStore : ISettingsStore, IModelMigrationStore, ICodeEngineStore, IRepairStore,
-    IPromotionQueuePruneStore, IMaintenanceStatsStore, INoiseSummaryStore, IWatchRegisteredStore, IProjectDirectory, IWatchControl, IDecisionClient
+    IPromotionQueuePruneStore, IMaintenanceStatsStore, INoiseSummaryStore, IWatchRegisteredStore, IProjectDirectory, IWatchControl, IDecisionClient, IPromotionCandidates
 {
     private readonly Func<CancellationToken, Task<ISettingsStore>> _acquire;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -198,6 +199,19 @@ internal sealed class LazyServerSettingsStore : ISettingsStore, IModelMigrationS
             $"ai-raccoon: {store.GetType().Name} does not support the project directory");
 
     /// <summary>Same reasoning as <see cref="AsMigrationStore" />, for watch registration.</summary>
+    /// <inheritdoc />
+    public async Task<PromotionCandidateList> ListAsync(string? projectId, int limit, bool includeFullValue, bool allProjects,
+        CancellationToken ct = default) =>
+        await AsCandidates(await InnerAsync(ct)).ListAsync(projectId, limit, includeFullValue, allProjects, ct);
+
+    /// <inheritdoc />
+    public async Task<PromotionRejectResult> RejectAsync(string projectId, string? hash, CancellationToken ct = default) =>
+        await AsCandidates(await InnerAsync(ct)).RejectAsync(projectId, hash, ct);
+
+    private static IPromotionCandidates AsCandidates(ISettingsStore store) =>
+        store as IPromotionCandidates ?? throw new NotSupportedException(
+            $"ai-raccoon: {store.GetType().Name} does not serve the sharing candidates");
+
     private static IWatchControl AsWatchControl(ISettingsStore store) =>
         store as IWatchControl ?? throw new NotSupportedException(
             $"ai-raccoon: {store.GetType().Name} does not support watch registration");

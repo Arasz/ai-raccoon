@@ -10,8 +10,8 @@ using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tests.Unit.Setup.Cli;
 using Dapper;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup;
 
@@ -45,6 +45,10 @@ namespace AiRaccoon.Tests.Integration.Setup;
 [Trait(TestCategories.Speed, TestCategories.Nightly)]
 public sealed class CliBankWriteTests : IAsyncLifetime
 {
+    /// <summary>A registered project the fixture seeds, so `project id get` and `check` have something to find.</summary>
+    private const string SeededProjectId = "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70";
+
+    private const string SeededProjectName = "cli-writes-repo";
     private static readonly TimeSpan HardCap = TimeSpan.FromSeconds(60);
 
     /// <summary>
@@ -71,47 +75,6 @@ public sealed class CliBankWriteTests : IAsyncLifetime
         CodeReindexJob.JobName
     ];
 
-    /// <summary>A registered project the fixture seeds, so `project id get` and `check` have something to find.</summary>
-    private const string SeededProjectId = "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70";
-
-    private const string SeededProjectName = "cli-writes-repo";
-
-    private readonly string _dataRoot = TestData.CreateTempRoot("ai-raccoon-cli-writes");
-
-    /// <summary>
-    ///     Alias map for the project-ids apply case (written by <see cref="SeedProjectIdsLoserRowAsync" />):
-    ///     post-#603/ADR-0099 a map-less derive reports every id unattributed (0 folds) and --apply
-    ///     commits nothing, so the gate would pass vacuously. The map makes loser→winner actionable.
-    /// </summary>
-    private string _projectIdsMapPath = "";
-    private ISqliteConnectionFactory _factory = null!;
-    private LoopbackPort _portLease = null!;
-    private int _port;
-
-    /// <summary>Commands that only report; none of them has any business writing the bank.</summary>
-    public static TheoryData<string, string[]> ReadCommands()
-    {
-        var data = new TheoryData<string, string[]>();
-        foreach (var (path, argv) in SettingsCommandTreeTests.SettingsLeaves)
-        {
-            if (path.EndsWith(" show", StringComparison.Ordinal) || path.EndsWith(" list", StringComparison.Ordinal))
-            {
-                data.Add(path, argv);
-            }
-        }
-
-        data.Add("noise entries", ["noise", "entries"]);
-        data.Add("watch registered", ["watch", "registered"]);
-        data.Add("watch status", ["watch", "status"]);
-        data.Add("extract prune", ["extract", "prune"]);
-        data.Add("repair chunk-index", ["repair", "chunk-index"]);
-        data.Add("repair reingest", ["repair", "reingest"]);
-        data.Add("repair project-ids", ["repair", "project-ids"]);
-        data.Add("project id get", ["project", "id", "get", "--name", SeededProjectName]);
-        data.Add("project id check", ["project", "id", "check", SeededProjectId]);
-        return data;
-    }
-
     /// <summary>
     ///     Every leaf CliCommandTree exposes with an --apply option, derived and cross-checked
     ///     against <c>SettingsCommandTreeTests.ApplyLeaves_MatchCliBankWriteTestsCoverage</c> — a new
@@ -120,22 +83,18 @@ public sealed class CliBankWriteTests : IAsyncLifetime
     /// </summary>
     public static readonly string[] ApplyCommandPaths = ["extract prune", "repair chunk-index", "repair reingest", "repair project-ids"];
 
+    private readonly string _dataRoot = TestData.CreateTempRoot("ai-raccoon-cli-writes");
+
+    private ISqliteConnectionFactory _factory = null!;
+    private int _port;
+    private LoopbackPort _portLease = null!;
+
     /// <summary>
-    ///     The --apply form of each leaf above, paired with the outbox table its request must (and
-    ///     must only) land in. Asserted via <see cref="BankContent.Changed" /> table digests, not
-    ///     <c>PRAGMA data_version</c> (<see cref="BankCommitObserver" />) — a data_version read
-    ///     cannot distinguish "the CLI's request landed in the outbox table" (correct) from "the CLI
-    ///     synchronously mutated the domain table itself" (the ADR-0075 violation this gate exists to
-    ///     catch), because both commit a write to the same file.
+    ///     Alias map for the project-ids apply case (written by <see cref="SeedProjectIdsLoserRowAsync" />):
+    ///     post-#603/ADR-0099 a map-less derive reports every id unattributed (0 folds) and --apply
+    ///     commits nothing, so the gate would pass vacuously. The map makes loser→winner actionable.
     /// </summary>
-    public static TheoryData<string, string[], string> ApplyCommands() => new()
-    {
-        { "extract prune --apply", ["extract", "prune", "--apply"], "promotion_queue_prune_requests" },
-        { "repair chunk-index --apply", ["repair", "chunk-index", "--apply"], "repair_requests" },
-        { "repair reingest --apply", ["repair", "reingest", "--apply"], "repair_requests" },
-        // Ledger — project-ids-apply-unlisted : --filter ApplyCommand_OnlyCommitsAnOutboxRequest : jsaa-cluster seed below.
-        { "repair project-ids --apply", ["repair", "project-ids", "--apply"], "repair_requests" }
-    };
+    private string _projectIdsMapPath = "";
 
     public async ValueTask InitializeAsync()
     {
@@ -188,6 +147,54 @@ public sealed class CliBankWriteTests : IAsyncLifetime
         await WaitForBankToSettleAsync(TestContext.Current.CancellationToken);
     }
 
+    public async ValueTask DisposeAsync()
+    {
+        await RaccoonBackendCleanup.ShutdownIfRunningAsync(_dataRoot, _port, CancellationToken.None);
+        TestData.DeleteTempRoot(_dataRoot);
+    }
+
+    /// <summary>Commands that only report; none of them has any business writing the bank.</summary>
+    public static TheoryData<string, string[]> ReadCommands()
+    {
+        var data = new TheoryData<string, string[]>();
+        foreach (var (path, argv) in SettingsCommandTreeTests.SettingsLeaves)
+        {
+            if (path.EndsWith(" show", StringComparison.Ordinal) || path.EndsWith(" list", StringComparison.Ordinal))
+            {
+                data.Add(path, argv);
+            }
+        }
+
+        data.Add("noise entries", ["noise", "entries"]);
+        data.Add("watch registered", ["watch", "registered"]);
+        data.Add("watch status", ["watch", "status"]);
+        data.Add("extract prune", ["extract", "prune"]);
+        data.Add("repair chunk-index", ["repair", "chunk-index"]);
+        data.Add("repair reingest", ["repair", "reingest"]);
+        data.Add("repair project-ids", ["repair", "project-ids"]);
+        data.Add("project id get", ["project", "id", "get", "--name", SeededProjectName]);
+        data.Add("project id check", ["project", "id", "check", SeededProjectId]);
+        return data;
+    }
+
+    /// <summary>
+    ///     The --apply form of each leaf above, paired with the outbox table its request must (and
+    ///     must only) land in. Asserted via <see cref="BankContent.Changed" /> table digests, not
+    ///     <c>PRAGMA data_version</c> (<see cref="BankCommitObserver" />) — a data_version read
+    ///     cannot distinguish "the CLI's request landed in the outbox table" (correct) from "the CLI
+    ///     synchronously mutated the domain table itself" (the ADR-0075 violation this gate exists to
+    ///     catch), because both commit a write to the same file.
+    /// </summary>
+    public static TheoryData<string, string[], string> ApplyCommands() =>
+        new()
+        {
+            { "extract prune --apply", ["extract", "prune", "--apply"], "promotion_queue_prune_requests" },
+            { "repair chunk-index --apply", ["repair", "chunk-index", "--apply"], "repair_requests" },
+            { "repair reingest --apply", ["repair", "reingest", "--apply"], "repair_requests" },
+            // Ledger — project-ids-apply-unlisted : --filter ApplyCommand_OnlyCommitsAnOutboxRequest : jsaa-cluster seed below.
+            { "repair project-ids --apply", ["repair", "project-ids", "--apply"], "repair_requests" }
+        };
+
     /// <summary>Polls until two consecutive snapshots match, so the startup maintenance pass's own
     /// write (racy relative to the server answering its first request) is not still in flight.</summary>
     private async Task WaitForBankToSettleAsync(CancellationToken cancellationToken)
@@ -204,12 +211,6 @@ public sealed class CliBankWriteTests : IAsyncLifetime
 
             previous = current;
         }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await RaccoonBackendCleanup.ShutdownIfRunningAsync(_dataRoot, _port, CancellationToken.None);
-        TestData.DeleteTempRoot(_dataRoot);
     }
 
     [RetryTheory]
@@ -246,8 +247,10 @@ public sealed class CliBankWriteTests : IAsyncLifetime
         await using var observer = await BankCommitObserver.OpenAsync(_factory, TestContext.Current.CancellationToken);
 
         var run = await RaccoonProcess.RunAsync(
-            ["--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture),
-                "settings", "sweep", "threshold", "set", "0.42"],
+            [
+                "--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture),
+                "settings", "sweep", "threshold", "set", "0.42"
+            ],
             HardCap, TestContext.Current.CancellationToken);
         run.ExitCode.ShouldBe(0, $"the writer must exit cleanly; stderr: {run.Stderr}");
 
@@ -281,6 +284,7 @@ public sealed class CliBankWriteTests : IAsyncLifetime
         {
             argv = [.. argv, "--map", _projectIdsMapPath];
         }
+
         var before = await BankContent.SnapshotAsync(_factory, TestContext.Current.CancellationToken);
 
         var run = await RaccoonProcess.RunAsync(
@@ -319,23 +323,19 @@ public sealed class CliBankWriteTests : IAsyncLifetime
             .ShouldBeFalse("a direct domain write with no outbox request must fail the composite");
     }
 
-    private static IReadOnlySet<string> TargetDomainTablesFor(string label) => label switch
-    {
-        "extract prune --apply" => new HashSet<string> { "promotion_queue" },
-        "repair chunk-index --apply" => new HashSet<string> { "entries" },
-        "repair reingest --apply" => new HashSet<string> { "entries" },
-        // Every id-keyed surface the fold rewrites (ProjectIdsRepair step order): an in-window
-        // relay drain may legitimately touch any of them plus its maintenance_jobs stamp.
-        // project_id_aliases: a --map apply persists the one-shot map to the durable table.
-        // Ledger — dropped-surface-omitted : --filter ApplyCommand_OnlyCommitsAnOutboxRequest : recipe lists every surface the fold writes.
-        "repair project-ids --apply" => new HashSet<string>
+    private static HashSet<string> TargetDomainTablesFor(string label) =>
+        label switch
         {
-            "entries", "code_entries", "promotion_queue", "promotion_discards", "search_quality",
-            "watches", "watch_files", "watch_digest_claims", "settings", "projects", "sync_tombstones",
-            "project_id_aliases"
-        },
-        _ => throw new ArgumentOutOfRangeException(nameof(label), label, "no target-table recipe for this --apply leaf")
-    };
+            "extract prune --apply" => ["promotion_queue"],
+            "repair chunk-index --apply" or "repair reingest --apply" => ["entries"],
+            "repair project-ids --apply" =>
+            [
+                "entries", "code_entries", "promotion_queue", "promotion_discards", "search_quality",
+                "watches", "watch_files", "watch_digest_claims", "settings", "projects", "sync_tombstones",
+                "project_id_aliases"
+            ],
+            _ => throw new ArgumentOutOfRangeException(nameof(label), label, "no target-table recipe for this --apply leaf")
+        };
 
     /// <summary>
     ///     Whether the CLI's outbox request row exists. The request rows persist after the relay
@@ -349,29 +349,30 @@ public sealed class CliBankWriteTests : IAsyncLifetime
         return label switch
         {
             "extract prune --apply" => await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-                    "SELECT count(*) FROM promotion_queue_prune_requests WHERE id = 1",
-                    cancellationToken: cancellationToken)) > 0,
+                "SELECT count(*) FROM promotion_queue_prune_requests WHERE id = 1",
+                cancellationToken: cancellationToken)) > 0,
             "repair chunk-index --apply" => await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-                    "SELECT count(*) FROM repair_requests WHERE kind = 'chunk-index'",
-                    cancellationToken: cancellationToken)) > 0,
+                "SELECT count(*) FROM repair_requests WHERE kind = 'chunk-index'",
+                cancellationToken: cancellationToken)) > 0,
             "repair reingest --apply" => await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-                    "SELECT count(*) FROM repair_requests WHERE kind = 'reingest'",
-                    cancellationToken: cancellationToken)) > 0,
+                "SELECT count(*) FROM repair_requests WHERE kind = 'reingest'",
+                cancellationToken: cancellationToken)) > 0,
             "repair project-ids --apply" => await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-                    "SELECT count(*) FROM repair_requests WHERE kind = 'project-ids'",
-                    cancellationToken: cancellationToken)) > 0,
+                "SELECT count(*) FROM repair_requests WHERE kind = 'project-ids'",
+                cancellationToken: cancellationToken)) > 0,
             _ => throw new ArgumentOutOfRangeException(nameof(label), label, "no request-row recipe for this --apply leaf")
         };
     }
 
-    private Task SeedForAsync(string label, CancellationToken cancellationToken) => label switch
-    {
-        "extract prune --apply" => SeedOrphanedPromotionQueueRowAsync(cancellationToken),
-        "repair chunk-index --apply" => SeedMisorderedChunkIndexSourceAsync(cancellationToken),
-        "repair reingest --apply" => SeedStaleReingestSourceAsync(cancellationToken),
-        "repair project-ids --apply" => SeedProjectIdsLoserRowAsync(cancellationToken),
-        _ => throw new ArgumentOutOfRangeException(nameof(label), label, "no seeding recipe for this --apply leaf")
-    };
+    private Task SeedForAsync(string label, CancellationToken cancellationToken) =>
+        label switch
+        {
+            "extract prune --apply" => SeedOrphanedPromotionQueueRowAsync(cancellationToken),
+            "repair chunk-index --apply" => SeedMisorderedChunkIndexSourceAsync(cancellationToken),
+            "repair reingest --apply" => SeedStaleReingestSourceAsync(cancellationToken),
+            "repair project-ids --apply" => SeedProjectIdsLoserRowAsync(cancellationToken),
+            _ => throw new ArgumentOutOfRangeException(nameof(label), label, "no seeding recipe for this --apply leaf")
+        };
 
     /// <summary>A promotion_queue row whose hash has no backing entries row — the same "orphan" shape PromotionQueueInvalidationTests uses.</summary>
     private async Task SeedOrphanedPromotionQueueRowAsync(CancellationToken cancellationToken)

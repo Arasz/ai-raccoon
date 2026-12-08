@@ -20,11 +20,11 @@ public sealed class DecisionWriteCancellationTests : IDisposable
 
     public void Dispose() => TestData.DeleteTempRoot(_root);
 
-    public static TheoryData<string[]> Writes() => new()
-    {
+    public static TheoryData<string[]> Writes() =>
+    [
         new[] { "decisions", "task", "register", "--project-id", Project, "--task-id", "t", "--title", "T" },
         new[] { "decisions", "record", "--project-id", Project, "--task-id", "t", "--input", "{input}" }
-    };
+    ];
 
     [Theory]
     [MemberData(nameof(Writes))]
@@ -44,7 +44,7 @@ public sealed class DecisionWriteCancellationTests : IDisposable
 
         var (exit, stdout, stderr) = await Run([.. argv.Select(a => a == "{input}" ? input : a), "--session-id", "s-9", "--request-id", "r-9"], client, cts.Token);
 
-        exit.ShouldBe(ErrorCode.Ok.SIGC);
+        exit.ShouldBe(ErrorCode.Ok.Sigc);
         stdout.ShouldBeEmpty();
         stderr.ShouldNotContain("changed nothing");
         stderr.ShouldContain("outcome is unknown");
@@ -61,7 +61,7 @@ public sealed class DecisionWriteCancellationTests : IDisposable
 
         var (exit, _, stderr) = await Run(["decisions", "record", "--project-id", Project, "--task-id", "t", "--input", input], client, cts.Token);
 
-        exit.ShouldBe(ErrorCode.Ok.SIGC);
+        exit.ShouldBe(ErrorCode.Ok.Sigc);
         client.Calls.ShouldBeEmpty();
         stderr.ShouldContain("changed nothing");
     }

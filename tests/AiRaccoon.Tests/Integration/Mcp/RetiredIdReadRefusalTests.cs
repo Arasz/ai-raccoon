@@ -45,7 +45,7 @@ public sealed class RetiredIdReadRefusalTests : IAsyncLifetime
         (await RefusalAsync(client, "query",
                 new() { ["projectId"] = Dropped, ["query"] = "x", ["sessionId"] = "sess-retired" }))
             .ShouldStartWith("project-retired:");
-        (await RefusalAsync(client, "get_store_statistics", new() { ["projectId"] = Dropped }))
+        (await RefusalAsync(client, "get_statistics", new() { ["projectId"] = Dropped }))
             .ShouldStartWith("project-retired:");
     }
 

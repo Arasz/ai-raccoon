@@ -1,4 +1,3 @@
-using AiRaccoon.Infrastructure.Embedding.Manifest;
 using System.Security.Cryptography;
 using System.Text;
 using AiRaccoon.Core.Access;
@@ -19,6 +18,7 @@ using AiRaccoon.Infrastructure.Assets;
 using AiRaccoon.Infrastructure.Chunking;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Embedding.Download;
+using AiRaccoon.Infrastructure.Embedding.Manifest;
 using AiRaccoon.Infrastructure.Ingestion;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
@@ -28,6 +28,7 @@ using AiRaccoon.Setup.Cli.Commands;
 using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tools;
 using JetBrains.Annotations;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -40,10 +41,20 @@ public static class TestData
 {
     private const int DeleteTempRootMaxAttempts = 5;
 
+    /// <summary>File name of <see cref="MiniLmModelPath" />.</summary>
+    public const string MiniLmModelFileName = "model_qint8_arm64.onnx";
+
+    public const string SentencePieceFixtureUrl =
+        "https://huggingface.co/BAAI/bge-m3/resolve/main/onnx/sentencepiece.bpe.model";
+
+    public const string SentencePieceFixtureSha256 =
+        "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865";
+
     /// <summary>The reserved shared target's scope, for the components a test builds by hand. One
     /// instance for the whole suite: the scope holds no state.</summary>
     public static readonly ISharedProjectScope SharedScope = new SharedProjectScope();
-    public static readonly AiRaccoon.Tools.IScopeCheck ScopeCheck = new AiRaccoon.Tools.ScopeCheck(new AiRaccoon.Tools.ToolNameScope(), SharedScope);
+
+    public static readonly IScopeCheck ScopeCheck = new ScopeCheck(new ToolNameScope(), SharedScope);
 
     /// <summary>Serializes tests that mutate the process-global AIRACCOON_DB_PASSPHRASE (shared by CliCommandRunnerTests and ConfigCommandsEncryptionTests).</summary>
     public static readonly SemaphoreSlim EnvVarGate = new(1, 1);
@@ -86,8 +97,10 @@ public static class TestData
         jsonChunker ??= RealJsonChunker(markdownChunker);
         var embedder = CreateEntryEmbedder(embeddings, modelMigrationLease ?? ModelMigrationLease, timeProvider, new VecDimensionReconciler());
         var matcher = new FileTypeMatcher(
-            [new MarkdownFileTypeHandler(markdownChunker), new PlainTextFileTypeHandler(new PlainTextChunker(new O200kTokenizer().CountTokens)),
-             new JsonFileTypeHandler(jsonChunker), new NotebookFileTypeHandler(new NotebookChunker(markdownChunker))]);
+        [
+            new MarkdownFileTypeHandler(markdownChunker), new PlainTextFileTypeHandler(new PlainTextChunker(new O200kTokenizer().CountTokens)),
+            new JsonFileTypeHandler(jsonChunker), new NotebookFileTypeHandler(new NotebookChunker(markdownChunker))
+        ]);
         // This helper's own documented contract is "omitted, the store behaves as a memory-only
         // bank" — a fixed no-op pump, never a caller override; a test that needs a real one
         // constructs FileIngestor/SqliteMemoryStore directly instead of through this convenience.
@@ -189,9 +202,11 @@ public static class TestData
     {
         var noteChunker = markdown ?? RealMarkdownChunker();
         return new FileTypeMatcher(
-            [new MarkdownFileTypeHandler(noteChunker), new PlainTextFileTypeHandler(RealPlainTextChunker()),
-             new JsonFileTypeHandler(RealJsonChunker(noteChunker)),
-             new NotebookFileTypeHandler(new NotebookChunker(noteChunker))]);
+        [
+            new MarkdownFileTypeHandler(noteChunker), new PlainTextFileTypeHandler(RealPlainTextChunker()),
+            new JsonFileTypeHandler(RealJsonChunker(noteChunker)),
+            new NotebookFileTypeHandler(new NotebookChunker(noteChunker))
+        ]);
     }
 
     /// <summary>Builds a <see cref="ConfigCommands"/> with only the sub-command(s) a test needs; unused sub-commands
@@ -217,14 +232,13 @@ public static class TestData
         ProjectIdCommands? projectIds = null,
         WatchRegistrationCommands? watchRegistrations = null,
         DecisionCommands? decisions = null,
+        ShareCommands? share = null,
         LogCommands? logs = null) =>
-        new(store, modelMigrations!, codeEngine!, settings!, sync!, watch!, encryptionCommands!, extract!, maintenance!, performance!, serve!, noiseEntries!, chunkIndexRepair!, reingestRepair!, projectIdsRepair!, doctor!, modelDownload!, projectIds!, watchRegistrations!, decisions!, logs!);
+        new(store, modelMigrations!, codeEngine!, settings!, sync!, watch!, encryptionCommands!, extract!, maintenance!, performance!, serve!, noiseEntries!, chunkIndexRepair!, reingestRepair!,
+            projectIdsRepair!, doctor!, modelDownload!, projectIds!, watchRegistrations!, decisions!, share!, logs!);
 
     /// <summary>A <see cref="ServerProbe"/> backed by a plain loopback HttpClient (the pre-DI-refactor ForLoopback shape).</summary>
     public static ServerProbe CreateServerProbe() => new(new LoopbackHttpClientFactory());
-
-    /// <summary>Unreachable <see cref="IPromotionQueueStore"/> for command tests that never touch the queue (extract settings keys).</summary>
-    internal static IPromotionQueueStore UnusedPromotionQueueStore() => new UnreachablePromotionQueueStore();
 
     /// <summary>Unreachable <see cref="IPromotionQueuePruneStore"/> for command tests that never touch prune (extract settings keys).</summary>
     internal static IPromotionQueuePruneStore UnusedPromotionQueuePruneStore() => new UnreachablePromotionQueuePruneStore();
@@ -243,7 +257,7 @@ public static class TestData
     public static IObservabilityRunner CreateObservabilityRunner()
     {
         var services = new ServiceCollection();
-        services.AddLogging(b => b.SetMinimumLevel(LogLevel.Warning));
+        services.AddLogging(static b => b.SetMinimumLevel(LogLevel.Warning));
         services.RegisterNodeServices();
         return services.BuildServiceProvider().GetRequiredService<IObservabilityRunner>();
     }
@@ -274,8 +288,7 @@ public static class TestData
     }
 
     /// <summary>A project-scope install: the bank state directory is &lt;dataRoot&gt;/.ai-raccoon (F49).</summary>
-    public static InfrastructureOptions CreateProjectOptions(string dataRoot, string rid = "osx-arm64") =>
-        new() { DataRoot = dataRoot, Rid = rid, Scope = InstallScope.Project };
+    public static InfrastructureOptions CreateProjectOptions(string dataRoot, string rid = "osx-arm64") => new() { DataRoot = dataRoot, Rid = rid, Scope = InstallScope.Project };
 
     /// <summary>
     ///     Seeds a real bank at the resolved path through the production factory/schema path (F39
@@ -304,7 +317,7 @@ public static class TestData
     public static void DeleteTempRoot(string path)
     {
         var delay = DeleteTempRootFirstDelay;
-        for (var attempt = 1; ; attempt++)
+        for (var attempt = 1;; attempt++)
         {
             try
             {
@@ -328,8 +341,7 @@ public static class TestData
 
     /// <summary>The embed topic's pump, built with production's own shape (WP11-B2) — a fresh
     /// instance per test so pump counters never leak between tests.</summary>
-    public static IEventPump<EmbedDrainRequest> NewEmbedDrainPump() =>
-        new EventPump<EmbedDrainRequest>(new PumpTopic(EmbedDrainService.PumpCeiling, EmbedDrainService.PumpCapacity, Coalesce: true));
+    public static IEventPump<EmbedDrainRequest> NewEmbedDrainPump() => new EventPump<EmbedDrainRequest>(new PumpTopic(EmbedDrainService.PumpCeiling, EmbedDrainService.PumpCapacity, Coalesce: true));
 
     /// <summary>BundledModel with a null logger and a factory that never opens real connections; the model copy beside the test host makes EnsureAsync return all-present.</summary>
     /// <summary>The int8 all-MiniLM-L6-v2 the product bundled before ADR-0108, kept as a test asset for engine-mechanics tests.</summary>
@@ -343,7 +355,7 @@ public static class TestData
     public static void CopyMiniLmCorpusBank(string source, string destination)
     {
         File.Copy(source, destination);
-        using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={destination};Pooling=False");
+        using var connection = new SqliteConnection($"Data Source={destination};Pooling=False");
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = "INSERT INTO settings (key, value) VALUES ($key, $value) ON CONFLICT(key) DO UPDATE SET value = excluded.value";
@@ -352,22 +364,19 @@ public static class TestData
         command.ExecuteNonQuery();
     }
 
-    /// <summary>File name of <see cref="MiniLmModelPath" />.</summary>
-    public const string MiniLmModelFileName = "model_qint8_arm64.onnx";
-
     /// <summary>code-daemon-embed-v1's sentencepiece model, the code counting tokenizer before ADR-0108.</summary>
     public static string CodeDaemonSentencePiecePath() => RepoFile("tests/AiRaccoon.Tests/TestData/Models/code-sentencepiece.bpe.model");
 
     public static BundledModel CreateBundledModel() => new(NullLogger<BundledModel>.Instance, new NoopHttpClientFactory());
 
     /// <summary>EmbeddingService with a null logger — the constructor requires a real <see cref="ILogger{TCategoryName}"/> now that it is DI-registered, so tests that don't care about logging use this.</summary>
-    public static EmbeddingService CreateEmbeddingService() => new(NullLogger<EmbeddingService>.Instance, new LocalTokenizer(),
-        new EmbeddingTokenizerFactory(), new EmbeddingManifestLoader(new EmbeddingManifestSerializer(), new EmbeddingManifestValidator()),
-        NoOpMeasurementRecorder.Instance, TimeProvider.System, EmbeddingOptions());
+    public static EmbeddingService CreateEmbeddingService() =>
+        new(NullLogger<EmbeddingService>.Instance, new LocalTokenizer(),
+            new EmbeddingTokenizerFactory(), new EmbeddingManifestLoader(new EmbeddingManifestSerializer(), new EmbeddingManifestValidator()),
+            NoOpMeasurementRecorder.Instance, TimeProvider.System, EmbeddingOptions());
 
     /// <summary>Options for an EmbeddingService whose data root is never written: only <c>device coreml</c> uses it.</summary>
-    public static InfrastructureOptions EmbeddingOptions() =>
-        new() { DataRoot = Path.Combine(Path.GetTempPath(), "ai-raccoon-tests-embedding"), Scope = InstallScope.User };
+    public static InfrastructureOptions EmbeddingOptions() => new() { DataRoot = Path.Combine(Path.GetTempPath(), "ai-raccoon-tests-embedding"), Scope = InstallScope.User };
 
     /// <summary>The bundled manifest's chunkTokens — the shipped chunk budget (config D), read from the
     /// manifest so a budget-sized fixture follows it wherever it is set.</summary>
@@ -442,12 +451,6 @@ public static class TestData
         return target;
     }
 
-    public const string SentencePieceFixtureUrl =
-        "https://huggingface.co/BAAI/bge-m3/resolve/main/onnx/sentencepiece.bpe.model";
-
-    public const string SentencePieceFixtureSha256 =
-        "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865";
-
     /// <summary>Returns the p-th percentile (0–1) of the samples.</summary>
     public static double Percentile(IReadOnlyList<double> samples, double quantile)
     {
@@ -477,8 +480,7 @@ public static class TestData
 
     /// <summary>A real <see cref="IEmbeddingManifestLoader" /> — no fake: the B1 activation gate
     /// (§3.3 D-E9) depends on the loader's own validation, not a stand-in.</summary>
-    public static IEmbeddingManifestLoader CreateManifestLoader() =>
-        new EmbeddingManifestLoader(new EmbeddingManifestSerializer(), new EmbeddingManifestValidator());
+    public static IEmbeddingManifestLoader CreateManifestLoader() => new EmbeddingManifestLoader(new EmbeddingManifestSerializer(), new EmbeddingManifestValidator());
 
     /// <summary>Stages the code-daemon-embed-v1 fixture manifest (768-dim, 128-ctx) into
     /// <paramref name="dir" /> with stub tokenizer/onnx files, so a real
@@ -526,13 +528,7 @@ public static class TestData
 
     /// <summary>An ONNX graph that loads and declares the given output ranks — the injectable half
     /// of every rank-driven decision (#470), so no test needs a real multi-hundred-MB graph.</summary>
-    public static IOnnxSmokeTester GraphWithOutputRanks(params (string Output, int Rank)[] ranks) =>
-        new FakeGraph(ranks.ToDictionary(r => r.Output, r => r.Rank, StringComparer.Ordinal));
-
-    private sealed class FakeGraph(IReadOnlyDictionary<string, int> ranks) : IOnnxSmokeTester
-    {
-        public IReadOnlyDictionary<string, int> Verify(string onnxPath) => ranks;
-    }
+    public static IOnnxSmokeTester GraphWithOutputRanks(params (string Output, int Rank)[] ranks) => new FakeGraph(ranks.ToDictionary(r => r.Output, r => r.Rank, StringComparer.Ordinal));
 
     /// <summary>Locates a repo-relative file by walking up from the test output directory.</summary>
     public static string RepoFile(string relative)
@@ -547,6 +543,11 @@ public static class TestData
         }
 
         throw new InvalidOperationException($"Could not locate {relative} from the test output directory.");
+    }
+
+    private sealed class FakeGraph(IReadOnlyDictionary<string, int> ranks) : IOnnxSmokeTester
+    {
+        public IReadOnlyDictionary<string, int> Verify(string onnxPath) => ranks;
     }
 
     private sealed class EnvGateHold : IAsyncDisposable
@@ -699,8 +700,7 @@ public sealed class FakePromotionQueue : IPromotionQueue
 /// <summary>Stub <see cref="IModelMigrationStore"/> for tests that construct a <see cref="ToolGate"/> directly and do not exercise ADR-0076's migration lock.</summary>
 public sealed class NeverMigratingStore : IModelMigrationStore
 {
-    public Task<bool> HasOpenModelMigrationAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(false);
+    public Task<bool> HasOpenModelMigrationAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
 
     public Task<EmbeddingConfig> StartModelMigrationAsync(string provider, string? model, string? baseUrl,
         CancellationToken cancellationToken = default) =>
@@ -710,8 +710,7 @@ public sealed class NeverMigratingStore : IModelMigrationStore
 /// <summary>Stub <see cref="IProjectRegistrationGuard"/> for tests that construct a <see cref="ToolGate"/> directly and do not exercise ADR-0089's registration refusal.</summary>
 public sealed class AllowingRegistrationGuard : IProjectRegistrationGuard
 {
-    public Task EnsureAsync(string projectId, AccessRequirement requirement, CancellationToken cancellationToken = default) =>
-        Task.CompletedTask;
+    public Task EnsureAsync(string projectId, AccessRequirement requirement, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
 /// <summary>
@@ -719,10 +718,9 @@ public sealed class AllowingRegistrationGuard : IProjectRegistrationGuard
 ///     a <see cref="AiRaccoon.Projects.ProjectRegistrationGuard"/> built with it still
 ///     auto-registers a raw-text id on its first write.
 /// </summary>
-public sealed class NeverMigratedGate : Core.Projects.IProjectIdsMigrationGate
+public sealed class NeverMigratedGate : IProjectIdsMigrationGate
 {
-    public Task<bool> IsMigratedAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(false);
+    public Task<bool> IsMigratedAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
 }
 
 /// <summary>No-op implementation of <see cref="ISearchQualityService"/> for unit tests that construct <see cref="MemoryTools"/> directly.</summary>
@@ -735,17 +733,18 @@ public sealed class NoOpSearchQualityService : ISearchQualityService
     public Task RecordSearchAsync(string correlationId, string query, string? scope, string? projectId,
         string kind, string sessionId, int resultCount, IReadOnlyList<string> topSourceFiles, CancellationToken ct = default,
         IReadOnlyList<RetrievalEvidence>? evidence = null,
-        AiRaccoon.Core.Memory.EntryType? entryTypes = null) =>
+        EntryType? entryTypes = null) =>
         Task.CompletedTask;
 
     public Task RecordSearchSafeAsync(string correlationId, string query, string? scope, string? projectId,
         string kind, string sessionId, int resultCount, IReadOnlyList<string> topSourceFiles, CancellationToken ct = default,
         IReadOnlyList<RetrievalEvidence>? evidence = null,
-        AiRaccoon.Core.Memory.EntryType? entryTypes = null) =>
+        EntryType? entryTypes = null) =>
         Task.CompletedTask;
 
     public Task<bool> RecordFollowThroughAsync(string projectId, string correlationId, string filePath, int? servedRank = null,
-        CancellationToken ct = default) => Task.FromResult(true);
+        CancellationToken ct = default) =>
+        Task.FromResult(true);
 
     public Task<bool> RecordGradeAsync(string projectId, string correlationId, int grade, string? note,
         CancellationToken ct = default) =>
@@ -759,11 +758,9 @@ public sealed class NoOpSearchQualityService : ISearchQualityService
 /// <summary>Empty-results implementation of <see cref="ICodeSearchService"/> for unit tests that construct <see cref="MemoryTools"/> directly and do not exercise kind=code/both.</summary>
 public sealed class NoOpCodeSearchService : ICodeSearchService
 {
-    public Task<CodeSearchResults> SearchAsync(CodeSearchQuery query, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new CodeSearchResults([]));
+    public Task<CodeSearchResults> SearchAsync(CodeSearchQuery query, CancellationToken cancellationToken = default) => Task.FromResult(new CodeSearchResults([]));
 
-    public Task<CodeEntry?> GetAsync(string projectId, string hash, CancellationToken cancellationToken = default) =>
-        Task.FromResult<CodeEntry?>(null);
+    public Task<CodeEntry?> GetAsync(string projectId, string hash, CancellationToken cancellationToken = default) => Task.FromResult<CodeEntry?>(null);
 }
 
 /// <summary>Discards every measurement — for tests that need an <see cref="IMeasurementRecorder" /> but do not assert on it.</summary>
@@ -802,11 +799,11 @@ public sealed class RecordingMeasurementRecorder : IMeasurementRecorder
 public sealed class FakeExtractionStore : FakeMemoryStore
 {
     private int _intervalReads;
-    public Dictionary<string, string?> Settings { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, string?> Settings { get; } = [with(StringComparer.Ordinal)];
 
     public List<string> Projects { get; } = ["acme", "beta"];
 
-    public Dictionary<string, List<ExtractionCandidateRow>> Candidates { get; } = new();
+    public Dictionary<string, List<ExtractionCandidateRow>> Candidates { get; } = [];
 
     public SharedIndex Index { get; set; } = new([], []);
 
@@ -820,9 +817,6 @@ public sealed class FakeExtractionStore : FakeMemoryStore
 
     /// <summary>Fails the whole pass rather than one project — the loop's own failure path.</summary>
     public Exception? ProjectListError { get; set; }
-
-    /// <summary>Interval reads seen — the loop reads it once before creating its timer.</summary>
-    public int IntervalReads => _intervalReads;
 
     public override Task<IReadOnlyList<string>> GetProjectIdsAsync(CancellationToken cancellationToken = default) =>
         ProjectListError is not null

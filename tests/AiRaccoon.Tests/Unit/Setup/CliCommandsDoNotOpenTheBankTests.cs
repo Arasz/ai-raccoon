@@ -88,6 +88,14 @@ public sealed class CliCommandsDoNotOpenTheBankTests : IDisposable
             $"the CLI must never construct a command holding a live bank connection outside {nameof(BankCapableCliCommandAllowlist)}; offenders:\n{string.Join('\n', violations)}");
     }
 
+    [Fact]
+    public void DirectWriterOptOutGraph_ResolvesWithoutServerBinding()
+    {
+        using var provider = BuildCliServiceProvider(bindToServer: false);
+
+        provider.GetRequiredService<ConfigCommands>().ShouldNotBeNull();
+    }
+
     /// <summary>
     ///     "The command registration" is <see cref="ConfigCommands" />'s own constructor: every
     ///     parameter whose type name ends in "Commands" is a command the dispatcher was handed by
@@ -111,7 +119,7 @@ public sealed class CliCommandsDoNotOpenTheBankTests : IDisposable
     }
 
     /// <summary>Exactly the graph AppRunner.RunCliCommand builds for a command path CliWriteOptOuts does not opt out — RegisterCoreMemoryServices + RegisterCommands, then the same override the CLI applies. The acquire delegate here must never run: the walk below stops at delegates rather than invoking them.</summary>
-    private ServiceProvider BuildCliServiceProvider()
+    private ServiceProvider BuildCliServiceProvider(bool bindToServer = true)
     {
         var services = new ServiceCollection();
         var options = new InfrastructureOptions { DataRoot = _dataRoot, Scope = InstallScope.User };
@@ -119,9 +127,12 @@ public sealed class CliCommandsDoNotOpenTheBankTests : IDisposable
         services.RegisterCoreMemoryServices(options);
         services.RegisterCommands();
 
-        services.BindCliToServer(new LazyServerSettingsStore(_ =>
-            throw new InvalidOperationException(
-                "ai-raccoon: the acquire delegate must never run while this test only constructs commands")));
+        if (bindToServer)
+        {
+            services.BindCliToServer(new LazyServerSettingsStore(_ =>
+                throw new InvalidOperationException(
+                    "ai-raccoon: the acquire delegate must never run while this test only constructs commands")));
+        }
 
         return services.BuildServiceProvider();
     }

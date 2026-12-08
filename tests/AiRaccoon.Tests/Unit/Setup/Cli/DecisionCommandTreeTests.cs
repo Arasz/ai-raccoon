@@ -1,3 +1,4 @@
+using System.Globalization;
 using AiRaccoon.Core.Decisions;
 using AiRaccoon.Setup.Cli;
 using AiRaccoon.Setup.Cli.Commands;
@@ -13,14 +14,14 @@ public sealed class DecisionCommandTreeTests
 {
     private const string Project = "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70";
 
-    public static TheoryData<string[]> MixedSelectors() => new()
-    {
+    public static TheoryData<string[]> MixedSelectors() =>
+    [
         new[] { "--all", "--tasks", "2" },
         new[] { "--tasks", "2", "--task-id", "a" },
         new[] { "--all", "--task-id", "a" },
         new[] { "--tasks", "0" },
         new[] { "--tasks", "1001" }
-    };
+    ];
 
     [Theory]
     [MemberData(nameof(MixedSelectors))]
@@ -65,7 +66,7 @@ public sealed class DecisionCommandTreeTests
             CliArgs.TryParse(["decisions", verb, "--project-id", Project, "--tasks", tasks], out var parsed);
 
             parsed!.Errors.ShouldBeEmpty($"{verb} --tasks {tasks}");
-            DecisionCommands.Selector(parsed.ParsedCliArgs).ShouldBe(new DecisionTaskSelector(last: int.Parse(tasks, System.Globalization.CultureInfo.InvariantCulture)));
+            DecisionCommands.Selector(parsed.ParsedCliArgs).ShouldBe(new DecisionTaskSelector(last: int.Parse(tasks, CultureInfo.InvariantCulture)));
         }
     }
 
@@ -78,8 +79,8 @@ public sealed class DecisionCommandTreeTests
         export.Description.ShouldNotBeNull().ShouldContain("plaintext");
     }
 
-    public static TheoryData<string[]> IncompleteVerbs() => new()
-    {
+    public static TheoryData<string[]> IncompleteVerbs() =>
+    [
         new[] { "record", "--project-id", Project, "--input", "d.json" },
         new[] { "record", "--project-id", Project, "--task-id", "t" },
         new[] { "record", "--task-id", "t", "--input", "d.json" },
@@ -87,7 +88,7 @@ public sealed class DecisionCommandTreeTests
         new[] { "get", "d1" },
         new[] { "get", "d1", "--project-id", Project, "--format", "text" },
         new[] { "query" }
-    };
+    ];
 
     [Theory]
     [MemberData(nameof(IncompleteVerbs))]

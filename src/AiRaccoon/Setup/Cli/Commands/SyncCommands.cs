@@ -108,9 +108,6 @@ public sealed class SyncCommands
         }
         else
         {
-            // Secrets are entered interactively (single-channel ruling; never on argv).
-            // Prompt + validate BEFORE any settings write: an abort must leave the current
-            // provider untouched (partial writes would spread via the settings merge).
             await streams.WriteErrorAsync("Azure Blob connection string (empty aborts): ");
             connectionString = (await streams.ReadLineAsync(cancellationToken))?.Trim();
             if (string.IsNullOrEmpty(connectionString))
@@ -120,8 +117,6 @@ public sealed class SyncCommands
             }
         }
 
-        // One active provider (docs/plans/azure-blob-sync-plan.md R1): drop the other backend's
-        // rows first so a crash between delete and write can't leave stale secrets behind.
         foreach (var key in new[]
                  {
                      SyncSettingsKeys.Endpoint, SyncSettingsKeys.Bucket, SyncSettingsKeys.Region,
@@ -164,8 +159,6 @@ public sealed class SyncCommands
     public async Task<int> RemoveAsync(IMemoryStore store, StandardStreams streams,
         CancellationToken cancellationToken)
     {
-        // Prefix-delete: "remove deletes ALL sync.* keys" holds by construction and can't drift
-        // when rows are added later (docs/plans/azure-blob-sync-plan.md R1).
         var rows = await store.GetSettingsByPrefixAsync("sync.", cancellationToken);
         foreach (var key in rows.Keys)
         {
@@ -186,8 +179,6 @@ public sealed class SyncCommands
             return 0;
         }
 
-        // This is the command an operator runs to FIND a typo, so it reports an unrecognised row
-        // rather than throwing the way the factory does (A-F8).
         var rawProvider = rows.GetValueOrDefault(SyncSettingsKeys.Provider) ?? "s3";
         var recognised = SyncProviderParser.TryParse(rawProvider, out var shownProvider);
         await streams.WriteOutputLineAsync(recognised

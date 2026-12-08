@@ -1,6 +1,6 @@
-using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Projects;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Sync;
 using AiRaccoon.Infrastructure.Ingestion;
 using AiRaccoon.Infrastructure.Sqlite;
@@ -38,7 +38,6 @@ public partial class SyncService(
         .. DecisionSchema.TableNames.Reverse()
     ];
 
-    private readonly ProjectIdAliasMap? _aliasMap = aliasMap;
     private readonly ISyncBlobAuthenticator _authenticator = blobAuthenticator ?? new SyncBlobAuthenticator();
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -74,7 +73,7 @@ public partial class SyncService(
     ///     cache — read per merge, never frozen at construction, so a reloaded Default applies to the
     ///     next sync without a restart.
     /// </summary>
-    private ProjectIdAliasMap ResolveAliasMap() => _aliasMap ?? ProjectIdAliasMap.Default;
+    private ProjectIdAliasMap ResolveAliasMap() => aliasMap ?? ProjectIdAliasMap.Default;
 
     /// <summary>
     ///     Pull-time id fold: resolves the remote id through the REMOTE projects-row name first — a

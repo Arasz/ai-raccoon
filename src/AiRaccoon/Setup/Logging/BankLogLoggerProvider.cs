@@ -19,21 +19,21 @@ internal sealed class BankLogLoggerProvider(
     IBuildStamp buildStamp,
     TimeProvider timeProvider) : ILoggerProvider, ISupportExternalScope
 {
-    private IExternalScopeProvider _scopes = new LoggerExternalScopeProvider();
-
     /// <summary>The log sink's own namespace: serving these categories to the bank is a feedback loop.</summary>
     internal const string SelfCategoryPrefix = "AiRaccoon.Infrastructure.Logging";
+
+    private IExternalScopeProvider _scopes = new LoggerExternalScopeProvider();
 
     public ILogger CreateLogger(string categoryName) =>
         categoryName.StartsWith(SelfCategoryPrefix, StringComparison.Ordinal)
             ? NullLogger.Instance
             : new BankLogLogger(this, categoryName, buffer, floor, buildStamp, timeProvider);
 
-    public void SetScopeProvider(IExternalScopeProvider scopeProvider) => _scopes = scopeProvider;
-
     public void Dispose()
     {
     }
+
+    public void SetScopeProvider(IExternalScopeProvider scopeProvider) => _scopes = scopeProvider;
 
     private sealed class BankLogLogger(
         BankLogLoggerProvider provider,
@@ -43,41 +43,9 @@ internal sealed class BankLogLoggerProvider(
         IBuildStamp buildStamp,
         TimeProvider timeProvider) : ILogger
     {
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => provider._scopes.Push(state);
+        public IDisposable BeginScope<TState>(TState state) where TState : notnull => provider._scopes.Push(state);
 
         public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None && logLevel >= LogLevel.Warning && logLevel >= floor.Level;
-
-        /// <summary>The enclosing tool call's project; a line logged under a child span still belongs to it.</summary>
-        private static string? BankProjectIdOf(Activity? activity)
-        {
-            for (; activity is not null; activity = activity.Parent)
-            {
-                if (activity.GetCustomProperty(ToolExecutionActivity.BankProjectIdsProperty) is IReadOnlyList<string> projectIds)
-                {
-                    return Stored(projectIds);
-                }
-            }
-
-            return null;
-        }
-
-        private string? ScopedProjectId()
-        {
-            var found = new StrongBox<IReadOnlyList<string>?>();
-            provider._scopes.ForEachScope(static (scope, box) =>
-            {
-                if (scope is LogProjectScope project)
-                {
-                    box.Value = project.ProjectIds;
-                }
-            }, found);
-            return found.Value is { } projectIds ? Stored(projectIds) : null;
-        }
-
-        private static string? Stored(IReadOnlyList<string> projectIds) =>
-            projectIds.Any(static id => !string.IsNullOrWhiteSpace(id))
-                ? JsonSerializer.Serialize(projectIds)
-                : null;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter)
@@ -111,5 +79,37 @@ internal sealed class BankLogLoggerProvider(
                 // counts its own refusals at capacity; this path is the pump itself being broken.
             }
         }
+
+        /// <summary>The enclosing tool call's project; a line logged under a child span still belongs to it.</summary>
+        private static string? BankProjectIdOf(Activity? activity)
+        {
+            for (; activity is not null; activity = activity.Parent)
+            {
+                if (activity.GetCustomProperty(ToolExecutionActivity.BankProjectIdsProperty) is IReadOnlyList<string> projectIds)
+                {
+                    return Stored(projectIds);
+                }
+            }
+
+            return null;
+        }
+
+        private string? ScopedProjectId()
+        {
+            var found = new StrongBox<IReadOnlyList<string>?>();
+            provider._scopes.ForEachScope(static (scope, box) =>
+            {
+                if (scope is LogProjectScope project)
+                {
+                    box.Value = project.ProjectIds;
+                }
+            }, found);
+            return found.Value is { } projectIds ? Stored(projectIds) : null;
+        }
+
+        private static string? Stored(IReadOnlyList<string> projectIds) =>
+            projectIds.Any(static id => !string.IsNullOrWhiteSpace(id))
+                ? JsonSerializer.Serialize(projectIds)
+                : null;
     }
 }

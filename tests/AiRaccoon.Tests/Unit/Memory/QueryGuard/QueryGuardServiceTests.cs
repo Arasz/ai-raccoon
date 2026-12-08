@@ -34,6 +34,16 @@ public class QueryGuardServiceTests
 
     private const string CleanQuery = "why did the auth build start failing";
 
+    public static TheoryData<string, bool, QueryGuardTier, QueryGuardTier?> VerdictCases =>
+        new()
+        {
+            { CleanQuery, false, QueryGuardTier.Clean, null },
+            { WarnQuery, false, QueryGuardTier.Warn, null },
+            { WarnQuery, true, QueryGuardTier.Clean, QueryGuardTier.Warn },
+            { RefuseQuery, false, QueryGuardTier.Refuse, null },
+            { RefuseQuery, true, QueryGuardTier.Clean, QueryGuardTier.Refuse }
+        };
+
     [Fact]
     public async Task EvaluateAsync_WhenDisabled_ReadsSettingsStoreOnce()
     {
@@ -116,16 +126,6 @@ public class QueryGuardServiceTests
         shadowedTier.ShouldBe(expectedShadowedTier);
     }
 
-    public static TheoryData<string, bool, QueryGuardTier, QueryGuardTier?> VerdictCases =>
-        new()
-        {
-            { CleanQuery, false, QueryGuardTier.Clean, null },
-            { WarnQuery, false, QueryGuardTier.Warn, null },
-            { WarnQuery, true, QueryGuardTier.Clean, QueryGuardTier.Warn },
-            { RefuseQuery, false, QueryGuardTier.Refuse, null },
-            { RefuseQuery, true, QueryGuardTier.Clean, QueryGuardTier.Refuse }
-        };
-
     [Fact]
     public async Task EvaluateAsync_ObservesASettingsChangeBetweenCalls()
     {
@@ -145,11 +145,9 @@ public class QueryGuardServiceTests
 
     private sealed class CountingSettingsStore : ISettingsStore
     {
-        private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _values = [with(StringComparer.Ordinal)];
 
         public int CallCount { get; private set; }
-
-        public void Set(string key, string value) => _values[key] = value;
 
         public Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default)
         {
@@ -178,5 +176,7 @@ public class QueryGuardServiceTests
             _values.Remove(key);
             return Task.CompletedTask;
         }
+
+        public void Set(string key, string value) => _values[key] = value;
     }
 }

@@ -72,7 +72,7 @@ public sealed class CodeCorpusFeatureContext : IDisposable
             new SearchDispatcher(Store, CodeSearch, SearchQuality, TestData.SharedScope),
             new QueryGuardService(Settings), new MemoryWriteService(Store, new FakePromotionQueue(), TestData.SharedScope),
             new NoOpMeasurementRecorder(), Settings, NullLogger<MemoryTools>.Instance, FakeEmbeddingService);
-        EntryTools = new EntryTools(Store, CodeSearch, gate, new EntryKindClassifier());
+        EntryTools = new EntryTools(Store, CodeSearch, gate, new EntryKindClassifier(), new NoOpSearchQualityService(), NullLogger<EntryTools>.Instance);
 
         ComposeWatchStack();
     }

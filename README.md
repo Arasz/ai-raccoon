@@ -6,7 +6,6 @@
 [![MCP Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0.1%2Fservers%2Fio.github.Arasz%252Fracmem%2Fversions%2Flatest&query=%24.server.version&label=MCP%20Registry&prefix=v)](https://registry.modelcontextprotocol.io/?q=racmem)
 [![M8ven Score](https://m8ven.ai/badge/mcp/arasz/racmem)](https://m8ven.ai/mcp/arasz/racmem)
 [![Glama](https://glama.ai/mcp/servers/Arasz/racmem/badges/score.svg)](https://glama.ai/mcp/servers/Arasz/racmem)
-[![io.github.Arasz/racmem — listed on Serverdex](https://serverdex.io/brand/badge.svg)](https://serverdex.io/server/io-github-arasz-racmem?utm_source=badge)
 
 An MCP server that gives AI agents persistent, project-scoped memory and a searchable index of the project's own code. It runs locally on .NET 11 and SQLite, with hybrid keyword and semantic search, workspace sandboxes, a shared
 cross-project tier, and optional cloud sync.
@@ -71,6 +70,7 @@ The full walkthrough, including indexing your code, is [Get started with racmem]
 
 ## What's new
 
+- The MCP surface drops from 43 tools to 29. Every tool declares input and output schemas; removed names have no aliases. [5.0.0 release notes](docs/changelog/5.0.0-smaller-tool-surface.md)
 - `racmem serve --restart` refuses to stop a newer server and exits with code 45, so an old binary cannot take down a newer one (4.0.0). [CLI reference](docs/reference/cli-reference.md#exit-codes)
 - The bank keeps its error log: warnings and errors persist with the stack and the settings in force, and join the metrics of the failing call on one trace id. Read it with `racmem logs dump`, shed it with `logs prune` (2.11.0). [Release notes](docs/changelog/2.11.0-error-log-sink-and-correlation.md)
 - `get_entry` reports `corpus`, and workspace consolidation, `share_memory` and re-ingest keep each row's declared kind (2.9.0). [Release notes](docs/changelog/2.9.0-declared-kind-survives-copies.md)
@@ -91,7 +91,7 @@ Older releases: [What's new history](docs/reference/whats-new-history.md). A rel
 
 ## Breaking changes
 
-Upgrading from an older version? Check [Breaking changes](docs/reference/breaking-changes.md) for what to do past each version. The latest one is 4.0.0: the package and the command are now `racmem`, so install it, change the `command` in your `.mcp.json`, and uninstall `ai-raccoon`. [Move from ai-raccoon to racmem](docs/how-to/move-from-ai-raccoon-to-racmem.md)
+Upgrading from an older version? Check [Breaking changes](docs/reference/breaking-changes.md) for what to do past each version. The latest one is 5.0.0: update the MCP tool names and schemas. [Old-to-new tool map](docs/changelog/5.0.0-smaller-tool-surface.md)
 
 ## Performance
 
@@ -143,10 +143,10 @@ Retrieval quality on a public dataset is a re-runnable script too: on LongMemEva
 | Workspace sandboxes   | Isolated in-progress notes that consolidate into the project or get discarded                                                                                                                                                                                                                | [Workspaces](docs/explanation/agent-memory-capabilities.md#workspace-sandbox-context-lifecycle)                                                             |
 | Shared tier           | Cross-project facts promoted by `share_memory`, exempt from decay                                                                                                                                                                                                                            | [Shared tier](docs/explanation/agent-memory-capabilities.md#propose-and-shared-promotion-tier)                                                              |
 | Rating and decay      | Retrieval raises a memory's rating; a background sweep expires what nobody uses                                                                                                                                                                                                              | [Degradation](docs/explanation/agent-memory-capabilities.md#memory-rating-and-degradation-sweep-reaper)                                                     |
-| Decision graph        | Versioned project decisions with status, typed links and per-task export, over MCP and `racmem decisions`; imports Semantica exports                                                                                                                                                     | [Record decisions](docs/how-to/record-project-decisions.md)                                                                                                 |
+| Decision graph        | Versioned project decisions with status and typed links; agents record and query over MCP, while bulk export and preview use `racmem decisions`                                                                                                                                          | [Record decisions](docs/how-to/record-project-decisions.md)                                                                                                 |
 | Cloud sync            | Optional S3 or Azure Blob snapshot sync with optimistic locking                                                                                                                                                                                                                              | [Architecture](docs/explanation/architecture.md#sync-cycle)                                                                                                 |
 | Encryption at rest    | Page-level ChaCha20 via `AIRACCOON_DB_PASSPHRASE`, rekeyable                                                                                                                                                                                                                                 | [Configure](docs/how-to/configure-ai-raccoon-server.md#manage-database-encryption) · [Rekey](docs/how-to/rekey-an-encrypted-bank.md)                        |
-| Telemetry             | OpenTelemetry metrics and traces, OTLP export, `get_engine_statistics`                                                                                                                                                                                                                       | [Monitor](docs/how-to/monitor-and-export-telemetry.md) · [Metrics](docs/how-to/read-performance-metrics.md)                                                 |
+| Telemetry             | OpenTelemetry metrics and traces, OTLP export, `get_statistics section=engine`                                                                                                                                                                                                                | [Monitor](docs/how-to/monitor-and-export-telemetry.md) · [Metrics](docs/how-to/read-performance-metrics.md)                                                 |
 
 Every MCP tool and its parameters are in the [tool reference](docs/reference/agent-memory-server.md); every command, option and exit code is in the [CLI reference](docs/reference/cli-reference.md).
 

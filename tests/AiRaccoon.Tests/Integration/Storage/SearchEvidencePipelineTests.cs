@@ -7,8 +7,9 @@ using AiRaccoon.Tests.Unit.Storage;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
-using Xunit;
+using SQLitePCL;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Storage;
 
@@ -26,70 +27,6 @@ public sealed class SearchEvidencePipelineTests(ITestOutputHelper output) : IDis
     private readonly string _dataRoot = TestData.CreateTempRoot("ai-raccoon-search-evidence");
 
     public void Dispose() => TestData.DeleteTempRoot(_dataRoot);
-
-    /// <summary>
-    ///     Counts every SQL statement executed on connections this factory hands out —
-    ///     an <c>sqlite3_trace</c> hook fires per executed statement, so the search path's
-    ///     query count is observed, not assumed (<c>SqliteConnection.Trace</c> does not exist
-    ///     on Microsoft.Data.Sqlite.Core 10, so the hook goes through SQLitePCLRaw directly).
-    ///     One hook per connection: the factory may pool, and double-hooking would double-count.
-    ///     The hook is O(1) per statement and never issues SQL itself.
-    /// </summary>
-    private sealed class CountingFactory(ISqliteConnectionFactory inner, Action<string> onStatement) : ISqliteConnectionFactory
-    {
-        private readonly object _gate = new();
-
-        private readonly Dictionary<SqliteConnection, SQLitePCL.strdelegate_trace> _hooks = new(ReferenceEqualityComparer.Instance);
-
-        public string BankPath => inner.BankPath;
-
-        public async Task<SqliteConnection> OpenBankAsync(CancellationToken cancellationToken = default)
-        {
-            var connection = await inner.OpenBankAsync(cancellationToken);
-            Trace(connection);
-            return connection;
-        }
-
-        public Task<bool> MigrateLegacyKeyAsync(CancellationToken cancellationToken = default) =>
-            inner.MigrateLegacyKeyAsync(cancellationToken);
-
-        public Task<SqliteConnection> OpenBankWithResolvedKeyAsync(ResolvedKey resolvedKey,
-            CancellationToken cancellationToken = default) =>
-            inner.OpenBankWithResolvedKeyAsync(resolvedKey, cancellationToken);
-
-        public Task RekeyBankAsync(string newKey, CancellationToken cancellationToken = default) =>
-            inner.RekeyBankAsync(newKey, cancellationToken);
-
-        public Task RekeyBankAsync(string newKey, string? currentKey, CancellationToken cancellationToken = default) =>
-            inner.RekeyBankAsync(newKey, currentKey, cancellationToken);
-
-        public async Task<SqliteConnection> OpenBankWithKeyAsync(string? key, CancellationToken cancellationToken = default)
-        {
-            var connection = await inner.OpenBankWithKeyAsync(key, cancellationToken);
-            Trace(connection);
-            return connection;
-        }
-
-        public Task<SqliteConnection> OpenBankSkippingEnsureAsync(CancellationToken cancellationToken = default) =>
-            inner.OpenBankSkippingEnsureAsync(cancellationToken);
-
-        private void Trace(SqliteConnection connection)
-        {
-            lock (_gate)
-            {
-                if (_hooks.ContainsKey(connection))
-                {
-                    return;
-                }
-
-                // Rooted in _hooks for the connection's lifetime: an unrooted delegate would
-                // be collected while native code still calls it.
-                SQLitePCL.strdelegate_trace hook = (_, sql) => onStatement(sql);
-                _hooks[connection] = hook;
-                SQLitePCL.raw.sqlite3_trace(connection.Handle, hook, null);
-            }
-        }
-    }
 
     private SqliteMemoryStore CreateStore(ISqliteConnectionFactory factory) =>
         SearchTimingsHarness.CreateStore(factory,
@@ -181,4 +118,63 @@ public sealed class SearchEvidencePipelineTests(ITestOutputHelper output) : IDis
         statements.Count.ShouldBe(SearchStatementPins.FtsOnly);
     }
 
+    /// <summary>
+    ///     Counts every SQL statement executed on connections this factory hands out —
+    ///     an <c>sqlite3_trace</c> hook fires per executed statement, so the search path's
+    ///     query count is observed, not assumed (<c>SqliteConnection.Trace</c> does not exist
+    ///     on Microsoft.Data.Sqlite.Core 10, so the hook goes through SQLitePCLRaw directly).
+    ///     One hook per connection: the factory may pool, and double-hooking would double-count.
+    ///     The hook is O(1) per statement and never issues SQL itself.
+    /// </summary>
+    private sealed class CountingFactory(ISqliteConnectionFactory inner, Action<string> onStatement) : ISqliteConnectionFactory
+    {
+        private readonly object _gate = new();
+
+        private readonly Dictionary<SqliteConnection, strdelegate_trace> _hooks = [with(ReferenceEqualityComparer.Instance)];
+
+        public string BankPath => inner.BankPath;
+
+        public async Task<SqliteConnection> OpenBankAsync(CancellationToken cancellationToken = default)
+        {
+            var connection = await inner.OpenBankAsync(cancellationToken);
+            Trace(connection);
+            return connection;
+        }
+
+        public Task<bool> MigrateLegacyKeyAsync(CancellationToken cancellationToken = default) => inner.MigrateLegacyKeyAsync(cancellationToken);
+
+        public Task<SqliteConnection> OpenBankWithResolvedKeyAsync(ResolvedKey resolvedKey,
+            CancellationToken cancellationToken = default) =>
+            inner.OpenBankWithResolvedKeyAsync(resolvedKey, cancellationToken);
+
+        public Task RekeyBankAsync(string newKey, CancellationToken cancellationToken = default) => inner.RekeyBankAsync(newKey, cancellationToken);
+
+        public Task RekeyBankAsync(string newKey, string? currentKey, CancellationToken cancellationToken = default) => inner.RekeyBankAsync(newKey, currentKey, cancellationToken);
+
+        public async Task<SqliteConnection> OpenBankWithKeyAsync(string? key, CancellationToken cancellationToken = default)
+        {
+            var connection = await inner.OpenBankWithKeyAsync(key, cancellationToken);
+            Trace(connection);
+            return connection;
+        }
+
+        public Task<SqliteConnection> OpenBankSkippingEnsureAsync(CancellationToken cancellationToken = default) => inner.OpenBankSkippingEnsureAsync(cancellationToken);
+
+        private void Trace(SqliteConnection connection)
+        {
+            lock (_gate)
+            {
+                if (_hooks.ContainsKey(connection))
+                {
+                    return;
+                }
+
+                // Rooted in _hooks for the connection's lifetime: an unrooted delegate would
+                // be collected while native code still calls it.
+                strdelegate_trace hook = (_, sql) => onStatement(sql);
+                _hooks[connection] = hook;
+                raw.sqlite3_trace(connection.Handle, hook, null);
+            }
+        }
+    }
 }

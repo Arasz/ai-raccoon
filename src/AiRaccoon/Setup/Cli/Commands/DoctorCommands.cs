@@ -1,7 +1,7 @@
-using AiRaccoon.Core.Setup;
 using System.Diagnostics;
 using System.Globalization;
 using AiRaccoon.Core.Memory;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Embedding.Manifest;
 using AiRaccoon.Infrastructure.Embedding.NeuralEngine;
@@ -240,8 +240,6 @@ public sealed partial class DoctorCommands(
                 return ErrorCode.Bank.SchemaNewerThanBinary;
 
             case SchemaDoctorStatus.Healthy:
-                // P1 §3 Decisions C/D/E: 24 is emitted only on a positively-read open row — a
-                // guard-tripped read stays HEALTHY — and the schema verdicts (19/20) outrank it.
                 if (migration.Result == MigrationRead.Open)
                 {
                     await streams.WriteOutputLineAsync(
@@ -287,19 +285,12 @@ public sealed partial class DoctorCommands(
             var baseUrl = probe.BaseUrlKey is null || !settingsExist || IsSecret(probe.BaseUrlKey)
                 ? null
                 : await connection.ReadSettingAsync(probe.BaseUrlKey, cancellationToken);
-            // Presence only for a key on the one secret list (ADR-0156 (h)): adding a key there stops
-            // doctor reading it, rather than relying on this call site to remember.
-            var apiKeySet = probe.ApiKeyKey is null || !settingsExist
-                ? true
-                : IsSecret(probe.ApiKeyKey)
-                    ? await SettingExistsAsync(connection, probe.ApiKeyKey, cancellationToken)
-                    : await connection.ReadSettingAsync(probe.ApiKeyKey, cancellationToken) is not null;
+
+            var apiKeySet = probe.ApiKeyKey is null || !settingsExist || (IsSecret(probe.ApiKeyKey)
+                ? await SettingExistsAsync(connection, probe.ApiKeyKey, cancellationToken)
+                : await connection.ReadSettingAsync(probe.ApiKeyKey, cancellationToken) is not null);
 
             var pending = await CountPendingRowsAsync(connection, probe, cancellationToken);
-
-            // P1 §1.3 / R1 S6: "not configured" is reserved for a positively absent settings row —
-            // a missing settings table is the unreadable arm; the pending count still reads off
-            // its own table, so it survives on the same state (R2 N4).
             if (!settingsExist)
             {
                 return new CorpusEngineState(null, null, null, pending, true);

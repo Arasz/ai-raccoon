@@ -9,8 +9,5 @@ namespace AiRaccoon.Tools;
 public sealed class ToolNameScope : IToolNameScope
 {
     /// <inheritdoc />
-    public ToolScope ScopeOf(string toolName) =>
-        McpToolScopeGenerated.ScopeByTool.TryGetValue(toolName, out var scope)
-            ? scope
-            : ToolScope.Project;
+    public ToolScope ScopeOf(string toolName) => McpToolScopeGenerated.ScopeByTool.GetValueOrDefault(toolName, ToolScope.Project);
 }

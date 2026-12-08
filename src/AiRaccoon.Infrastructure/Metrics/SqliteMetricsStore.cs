@@ -42,7 +42,7 @@ public sealed partial class SqliteMetricsStore(ISqliteConnectionFactory factory,
     ///     SqliteMetricsStoreTests), and its value must be one of SearchTimings' own series suffixes —
     ///     checked below, not just the key.
     /// </summary>
-    private static readonly HashSet<string> AllowedTagKeys = new(StringComparer.Ordinal) { "phase" };
+    private static readonly HashSet<string> AllowedTagKeys = [with(StringComparer.Ordinal), "phase"];
 
     /// <summary>The series suffixes "phase" may legitimately hold — derived from SearchTimings, not a second hand-kept list.</summary>
     private static readonly HashSet<string> AllowedPhaseValues =

@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AiRaccoon.Hosting.Common;
+using JetBrains.Annotations;
 
 namespace AiRaccoon.Setup.Identity;
 
@@ -112,9 +113,7 @@ internal static class IdentityProofEndpoint
 
     /// <summary>The frozen request shape: v 1, a 32-byte base64url nonce, a rootFp and a keyId.</summary>
     private static bool IsWellFormed(Challenge? challenge) =>
-        challenge is { V: 1, Nonce: not null, RootFp: not null, KeyId: not null }
-        && challenge.RootFp.Length > 0
-        && challenge.KeyId.Length > 0
+        challenge is { V: 1, Nonce: not null, RootFp.Length: > 0, KeyId.Length: > 0 }
         && Base64Url.IsValid(challenge.Nonce)
         && Base64Url.DecodeFromChars(challenge.Nonce).Length == IdentityProof.NonceBytes;
 
@@ -129,12 +128,14 @@ internal static class IdentityProofEndpoint
         [JsonPropertyName("keyId")] public string? KeyId { get; init; }
     }
 
+    [UsedImplicitly]
     private sealed record ProofBody(
         [property: JsonPropertyName("v")] int V,
         [property: JsonPropertyName("keyId")] string KeyId,
         [property: JsonPropertyName("signature")]
         string Signature);
 
+    [UsedImplicitly]
     private sealed record ErrorBody(
         [property: JsonPropertyName("error")] string Error);
 }

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Watch;
 using AiRaccoon.Infrastructure.Options;
@@ -12,8 +11,8 @@ using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 using SqliteMemoryStore = AiRaccoon.Infrastructure.Sqlite.Memory.SqliteMemoryStore;
 
 namespace AiRaccoon.Tests.E2E;
@@ -33,49 +32,35 @@ public class McpServerToolSurfaceE2ETests : IAsyncLifetime
 
     private static readonly IReadOnlyDictionary<string, ToolHints> ExpectedHints = new Dictionary<string, ToolHints>
     {
-        ["add_memory"] = new ToolHints(false, false, false, true),
-        ["add_watch"] = new ToolHints(false, true, true, true),
-        ["amend_decision"] = new ToolHints(false, false, true, false),
-        ["close_workspace"] = new ToolHints(false, true, true, true),
-        ["delete_context"] = new ToolHints(false, true, true, false),
-        ["delete_entry"] = new ToolHints(false, true, true, false),
-        ["delete_memory_from_ranking"] = new ToolHints(false, true, true, false),
-        ["discard_workspace"] = new ToolHints(false, true, true, false),
-        ["embed_deferred_entries"] = new ToolHints(false, false, false, true),
-        ["export_decisions"] = new ToolHints(true, false, true, false),
-        ["find_decision_precedents"] = new ToolHints(true, false, true, false),
-        ["get_decision"] = new ToolHints(true, false, true, false),
-        ["get_decision_graph"] = new ToolHints(true, false, true, false),
-        ["get_engine_statistics"] = new ToolHints(true, false, true, false),
-        ["get_entry"] = new ToolHints(true, false, true, false),
-        ["get_index"] = new ToolHints(true, false, true, false),
-        ["get_memories_sharing_ranking"] = new ToolHints(true, false, true, false),
-        ["get_project_id"] = new ToolHints(true, false, true, false),
-        ["get_quality_report"] = new ToolHints(true, false, true, false),
-        ["get_store_statistics"] = new ToolHints(true, false, true, false),
-        ["get_watch_status"] = new ToolHints(true, false, true, false),
-        ["get_workspace_status"] = new ToolHints(true, false, true, false),
-        ["ingest_directory"] = new ToolHints(false, false, false, true),
-        ["ingest_file"] = new ToolHints(false, false, false, true),
-        ["initialize_workspace"] = new ToolHints(false, false, false, false),
-        ["link_decisions"] = new ToolHints(false, false, true, false),
-        ["preview_decisions"] = new ToolHints(true, false, true, false),
-        ["query"] = new ToolHints(false, false, false, true),
-        ["query_decisions"] = new ToolHints(true, false, true, false),
-        ["record_decision"] = new ToolHints(false, false, true, false),
-        ["register_decision_task"] = new ToolHints(false, false, true, false),
-        ["remove_watch"] = new ToolHints(false, true, true, false),
-        ["save_project_id_token"] = new ToolHints(false, false, false, false),
-        ["set_memory_ttl"] = new ToolHints(false, true, true, false),
-        ["set_memory_usage_record"] = new ToolHints(false, false, true, false),
-        ["set_query_result_grade"] = new ToolHints(false, false, true, false),
-        ["share_memory"] = new ToolHints(false, true, true, true),
-        ["supersede_decision"] = new ToolHints(false, false, true, false),
-        ["sync_to_cloud"] = new ToolHints(false, true, false, true),
-        ["transition_decision"] = new ToolHints(false, false, true, false),
-        ["trigger_memory_cleanup"] = new ToolHints(false, true, false, false),
-        ["trigger_memory_sharing"] = new ToolHints(false, true, false, true),
-        ["unlink_decisions"] = new ToolHints(false, false, true, false)
+        ["add_memory"] = new(false, false, false, true),
+        ["record_usage"] = new(false, false, true, false),
+        ["ingest"] = new(false, false, false, true),
+        ["get_statistics"] = new(true, false, true, false),
+        ["delete_memory"] = new(false, true, true, false),
+        ["add_watch"] = new(false, true, true, true),
+        ["amend_decision"] = new(false, false, true, false),
+        ["close_workspace"] = new(false, true, true, true),
+        ["find_decision_precedents"] = new(true, false, true, false),
+        ["get_decision"] = new(true, false, true, false),
+        ["get_entry"] = new(true, false, true, false),
+        ["get_index"] = new(true, false, true, false),
+        ["get_project_id"] = new(true, false, true, false),
+        ["get_watch_status"] = new(true, false, true, false),
+        ["get_workspace_status"] = new(true, false, true, false),
+        ["initialize_workspace"] = new(false, false, false, false),
+        ["link_decisions"] = new(false, false, true, false),
+        ["query"] = new(true, false, true, true),
+        ["query_decisions"] = new(true, false, true, false),
+        ["record_decision"] = new(false, false, true, false),
+        ["register_decision_task"] = new(false, false, true, false),
+        ["remove_watch"] = new(false, true, true, false),
+        ["save_project_id_token"] = new(false, false, false, false),
+        ["share_memory"] = new(false, true, true, true),
+        ["supersede_decision"] = new(false, false, true, false),
+        ["transition_decision"] = new(false, false, true, false),
+        ["trigger_maintenance"] = new(false, true, false, true),
+        ["update_memory"] = new(false, true, true, false),
+        ["unlink_decisions"] = new(false, false, true, false)
     };
 
     private McpClient _client = null!;
@@ -104,6 +89,27 @@ public class McpServerToolSurfaceE2ETests : IAsyncLifetime
         var names = tools.Select(t => t.Name).ToArray();
 
         names.OrderBy(n => n, StringComparer.Ordinal).ShouldBe(RegisteredTools.Names());
+    }
+
+    [RetryFact]
+    public async Task ToolsList_DeclaresSchemasForAll29Tools()
+    {
+        var response = await _client.SendRequestAsync(
+            new JsonRpcRequest { Method = RequestMethods.ToolsList }, TestContext.Current.CancellationToken);
+        var tools = response.Result!["tools"]!.AsArray();
+
+        tools.Count.ShouldBe(29);
+        foreach (var tool in tools)
+        {
+            var name = (string)tool!["name"]!;
+            var inputSchema = tool["inputSchema"]?.AsObject();
+            var outputSchema = tool["outputSchema"]?.AsObject();
+
+            inputSchema.ShouldNotBeNull($"{name} omits inputSchema");
+            inputSchema!.ContainsKey("properties").ShouldBeTrue($"{name} inputSchema has no properties");
+            outputSchema.ShouldNotBeNull($"{name} omits outputSchema");
+            outputSchema!.ContainsKey("properties").ShouldBeTrue($"{name} outputSchema has no properties");
+        }
     }
 
     [RetryFact]
@@ -140,19 +146,21 @@ public class McpServerToolSurfaceE2ETests : IAsyncLifetime
         var write = await CallAsync("add_memory", ("projectId", ProjectId), ("content", "surface parity fact"));
         var hash = JsonDocument.Parse(Text(write)).RootElement.GetProperty("data").GetProperty("hash").GetString();
         hash.ShouldNotBeNullOrWhiteSpace();
-        var delete = await CallAsync("delete_entry", ("projectId", ProjectId), ("hash", hash));
+        var delete = await CallAsync("delete_memory", ("projectId", ProjectId), ("hash", hash));
         JsonDocument.Parse(Text(delete)).RootElement.GetProperty("data").GetProperty("deleted").GetInt32().ShouldBe(1);
 
         await CallAsync("add_memory", ("projectId", ProjectId), ("content", "context purge me"));
-        var deleteContext = await CallAsync("delete_context", ("projectId", ProjectId), ("context", $"project:{ProjectId}"));
+        var deleteContext = await CallAsync("delete_memory", ("projectId", ProjectId), ("context", $"project:{ProjectId}"));
         JsonDocument.Parse(Text(deleteContext)).RootElement.GetProperty("data").GetProperty("deleted").GetInt32().ShouldBe(1);
 
         var file = Path.Combine(Path.GetTempPath(), $"ai-raccoon-surface-{Guid.NewGuid():N}.txt");
         await File.WriteAllTextAsync(file, "ingested surface fact", TestContext.Current.CancellationToken);
         try
         {
-            var ingest = await CallAsync("ingest_file", ("projectId", ProjectId), ("path", file));
-            JsonDocument.Parse(Text(ingest)).RootElement.GetProperty("data").GetProperty("indexed").GetInt32().ShouldBe(1);
+            var ingest = await CallAsync("ingest", ("projectId", ProjectId), ("path", file));
+            using var ingestDoc = JsonDocument.Parse(Text(ingest));
+            ingestDoc.RootElement.GetProperty("data").GetProperty("target").GetString().ShouldBe("file");
+            ingestDoc.RootElement.GetProperty("data").GetProperty("count").GetInt32().ShouldBe(1);
         }
         finally
         {
@@ -163,34 +171,31 @@ public class McpServerToolSurfaceE2ETests : IAsyncLifetime
         await File.WriteAllTextAsync(Path.Combine(dir.FullName, "note.md"), "directory surface fact", TestContext.Current.CancellationToken);
         try
         {
-            var scanned = await CallAsync("ingest_directory", ("projectId", ProjectId), ("path", dir.FullName));
-            JsonDocument.Parse(Text(scanned)).RootElement.GetProperty("data").GetProperty("scanned").GetInt32().ShouldBe(1);
+            var scanned = await CallAsync("ingest", ("projectId", ProjectId), ("path", dir.FullName));
+            using var scannedDoc = JsonDocument.Parse(Text(scanned));
+            scannedDoc.RootElement.GetProperty("data").GetProperty("target").GetString().ShouldBe("directory");
+            scannedDoc.RootElement.GetProperty("data").GetProperty("count").GetInt32().ShouldBe(1);
         }
         finally
         {
             dir.Delete(true);
         }
 
-        // trigger_memory_cleanup: dry-run (default) reports the {candidates, deleted} shape.
-        var sweep = await CallAsync("trigger_memory_cleanup", ("projectId", ProjectId));
+        // trigger_maintenance memory_cleanup: dry-run (default) reports the {candidates, deleted} shape.
+        var sweep = await CallAsync("trigger_maintenance", ("action", "memory_cleanup"), ("projectId", ProjectId));
         using var sweepDoc = JsonDocument.Parse(Text(sweep));
-        sweepDoc.RootElement.GetProperty("data").GetProperty("candidates").ValueKind.ShouldBe(JsonValueKind.Array);
-        sweepDoc.RootElement.GetProperty("data").GetProperty("deleted").ValueKind.ShouldBe(JsonValueKind.Array);
+        var cleanup = sweepDoc.RootElement.GetProperty("data").GetProperty("memoryCleanup");
+        cleanup.GetProperty("candidates").ValueKind.ShouldBe(JsonValueKind.Array);
+        cleanup.GetProperty("deleted").ValueKind.ShouldBe(JsonValueKind.Array);
+        sweepDoc.RootElement.GetProperty("data").TryGetProperty("memorySharing", out _).ShouldBeFalse();
 
-        // trigger_memory_sharing: propose mode returns {candidates, promotedHashes} without sharing.
-        var extract = await CallAsync("trigger_memory_sharing",
+        // trigger_maintenance memory_sharing: propose mode returns {candidates, promotedHashes} without sharing.
+        var extract = await CallAsync("trigger_maintenance", ("action", "memory_sharing"),
             ("projectIds", new[] { ProjectId }), ("mode", "propose"));
         using var extractDoc = JsonDocument.Parse(Text(extract));
-        extractDoc.RootElement.GetProperty("data").GetProperty("candidates").ValueKind.ShouldBe(JsonValueKind.Array);
-        extractDoc.RootElement.GetProperty("data").GetProperty("promotedHashes").ValueKind.ShouldBe(JsonValueKind.Array);
-
-        // get_memories_sharing_ranking/discard: the propose tier on a fresh project is empty.
-        var promotionList = await CallAsync("get_memories_sharing_ranking", ("projectId", ProjectId));
-        using var promotionDoc = JsonDocument.Parse(Text(promotionList));
-        promotionDoc.RootElement.GetProperty("data").GetProperty("rows").ValueKind.ShouldBe(JsonValueKind.Array);
-        var promotionDiscard = await CallAsync("delete_memory_from_ranking", ("projectId", ProjectId));
-        JsonDocument.Parse(Text(promotionDiscard)).RootElement.GetProperty("data").GetProperty("discarded").GetInt32()
-            .ShouldBe(0);
+        var sharing = extractDoc.RootElement.GetProperty("data").GetProperty("memorySharing");
+        sharing.GetProperty("candidates").ValueKind.ShouldBe(JsonValueKind.Array);
+        sharing.GetProperty("promotedHashes").ValueKind.ShouldBe(JsonValueKind.Array);
 
         var watchDir = Directory.CreateTempSubdirectory("ai-raccoon-surface-watch-");
         try
@@ -224,7 +229,7 @@ public class McpServerToolSurfaceE2ETests : IAsyncLifetime
             }
         }
 
-        await CallAsync("delete_context", ("projectId", ProjectId), ("context", $"project:{ProjectId}"));
+        await CallAsync("delete_memory", ("projectId", ProjectId), ("context", $"project:{ProjectId}"));
     }
 
     private async Task SeedWatchConfigAsync(string tempDir)

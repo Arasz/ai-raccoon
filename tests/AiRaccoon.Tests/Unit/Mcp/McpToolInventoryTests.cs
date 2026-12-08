@@ -23,9 +23,9 @@ public sealed class McpToolInventoryTests
     }
 
     [Fact]
-    public void Names_ContainsMemoryPerformance()
+    public void Names_ContainsGetStatistics()
     {
-        McpToolInventory.Names().ShouldContain("get_engine_statistics");
+        McpToolInventory.Names().ShouldContain("get_statistics");
     }
 
     /// <summary>

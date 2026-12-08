@@ -31,6 +31,6 @@ internal static class HostLogging
             return;
         }
 
-        loggingBuilder.AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace);
+        loggingBuilder.AddConsole(static o => o.LogToStandardErrorThreshold = LogLevel.Trace);
     }
 }

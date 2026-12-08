@@ -1,6 +1,6 @@
-using AiRaccoon.Core.Setup;
 using System.Runtime.CompilerServices;
 using AiRaccoon.Core.Encryption;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite.Encryption;
 using CommunityToolkit.Diagnostics;
@@ -39,7 +39,7 @@ public sealed partial class SqliteConnectionFactory(
     ///     the schema pass dominated the idle reconcile loop's CPU. Weak keys: a handle the pool closes
     ///     drops out on its own.
     /// </summary>
-    private static readonly ConditionalWeakTable<sqlite3, StrongBox<BankState>> InitializedHandles = new();
+    private static readonly ConditionalWeakTable<sqlite3, StrongBox<BankState>> InitializedHandles = [];
 
     static SqliteConnectionFactory()
     {

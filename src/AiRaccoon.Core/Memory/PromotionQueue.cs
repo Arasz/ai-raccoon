@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace AiRaccoon.Core.Memory;
 
 /// <summary>
@@ -76,7 +78,10 @@ public sealed record ProposeOutcome(int Upserted, IReadOnlyList<EvictedRow> Evic
 public sealed record UpsertOutcome(int Inserted, IReadOnlyList<string> Refused);
 
 /// <summary>One candidate that could not be promoted: claimed from the queue but never shared.</summary>
-public sealed record PromoteFailure(string ProjectId, string Hash, string Reason);
+public sealed record PromoteFailure(
+    [property: Description("Project id that owned the failed candidate.")] string ProjectId,
+    [property: Description("Content hash of the candidate that was not promoted.")] string Hash,
+    [property: Description("Reason the candidate was not promoted.")] string Reason);
 
 /// <summary>
 ///     Outcome of promoting from the queue: shared hashes, duplicates skipped, chunks absorbed

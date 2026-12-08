@@ -31,7 +31,7 @@ public sealed class SearchDispatcherEvidenceTests
             {
                 ["h1"] = evidenceH1,
                 ["h2"] = evidenceH2,
-                ["unserved"] = new RetrievalEvidence("unserved", 0.1, [new LegRank("fts", 9)], null),
+                ["unserved"] = new("unserved", 0.1, [new LegRank("fts", 9)], null),
             });
         var quality = new CapturingQualityService();
         var dispatcher = new SearchDispatcher(store, new EmptyCodeSearchService(), quality, TestData.SharedScope);
@@ -66,9 +66,9 @@ public sealed class SearchDispatcherEvidenceTests
         var second = new MemorySearchResult("h2", 0.5, "b.md", "snippet b", SourceFile: "b.md");
         var sidecar = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["h1"] = new RetrievalEvidence("h1", 1.0, [new LegRank("fts", 1), new LegRank("vector", 1)], 0.9),
-            ["h2"] = new RetrievalEvidence("h2", 0.4, [new LegRank("fts", 2)], null),
-            ["unserved"] = new RetrievalEvidence("unserved", 0.1, [new LegRank("fts", 9)], null),
+            ["h1"] = new("h1", 1.0, [new LegRank("fts", 1), new LegRank("vector", 1)], 0.9),
+            ["h2"] = new("h2", 0.4, [new LegRank("fts", 2)], null),
+            ["unserved"] = new("unserved", 0.1, [new LegRank("fts", 9)], null),
         };
         // Served reversed against insertion order: affinity reordered between fuse and join.
         var store = new EvidenceStore([second, first], evidenceByHash: sidecar);
@@ -99,9 +99,9 @@ public sealed class SearchDispatcherEvidenceTests
         var second = new MemorySearchResult("h2", 0.5, "b.md", "snippet b", SourceFile: "b.md");
         var sidecar = new Dictionary<string, RetrievalEvidence>(StringComparer.Ordinal)
         {
-            ["unserved"] = new RetrievalEvidence("unserved", 0.1, [new LegRank("fts", 9)], null),
-            ["h1"] = new RetrievalEvidence("h1", 1.0, [new LegRank("fts", 1), new LegRank("vector", 1)], 0.9),
-            ["h2"] = new RetrievalEvidence("h2", 0.4, [new LegRank("fts", 2)], null),
+            ["unserved"] = new("unserved", 0.1, [new LegRank("fts", 9)], null),
+            ["h1"] = new("h1", 1.0, [new LegRank("fts", 1), new LegRank("vector", 1)], 0.9),
+            ["h2"] = new("h2", 0.4, [new LegRank("fts", 2)], null),
         };
         var store = new EvidenceStore([second, first], evidenceByHash: sidecar);
         var quality = new CapturingQualityService();
@@ -235,7 +235,7 @@ public sealed class SearchDispatcherEvidenceTests
             IReadOnlyList<string> topSourceFiles,
             CancellationToken ct = default,
             IReadOnlyList<RetrievalEvidence>? evidence = null,
-        AiRaccoon.Core.Memory.EntryType? entryTypes = null)
+            EntryType? entryTypes = null)
         {
             LastResultCount = resultCount;
             LastTopSourceFiles = topSourceFiles;
@@ -254,7 +254,7 @@ public sealed class SearchDispatcherEvidenceTests
             IReadOnlyList<string> topSourceFiles,
             CancellationToken ct = default,
             IReadOnlyList<RetrievalEvidence>? evidence = null,
-        AiRaccoon.Core.Memory.EntryType? entryTypes = null)
+            EntryType? entryTypes = null)
         {
             LastResultCount = resultCount;
             LastTopSourceFiles = topSourceFiles;

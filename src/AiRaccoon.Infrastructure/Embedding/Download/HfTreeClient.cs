@@ -20,7 +20,7 @@ public sealed class HfApiException(string message, Exception? inner = null, Http
 ///     per LFS file, which is captured BEFORE any download so the pin is never self-referential
 ///     (D8). Pagination follows the <c>Link: rel="next"</c> header past the 1000-entry default.
 /// </summary>
-public sealed class HfTreeClient
+public sealed class HfTreeClient(HttpClient http, string endpoint = "https://huggingface.co")
 {
     private static readonly Regex NextLinkPattern = new("<([^>]+)>;\\s*rel=\"next\"", RegexOptions.Compiled);
 
@@ -30,16 +30,10 @@ public sealed class HfTreeClient
         PropertyNameCaseInsensitive = true
     };
 
-    public HfTreeClient(HttpClient http, string endpoint = "https://huggingface.co")
-    {
-        Http = http;
-        Endpoint = endpoint.TrimEnd('/');
-    }
-
     /// <summary>The shared client (downloads and raw fetches go through the same handler).</summary>
-    internal HttpClient Http { get; }
+    internal HttpClient Http { get; } = http;
 
-    public string Endpoint { get; }
+    public string Endpoint { get; } = endpoint.TrimEnd('/');
 
     public async Task<IReadOnlyList<HfTreeEntry>> GetTreeAsync(string repoId, string revision, CancellationToken cancellationToken)
     {
@@ -51,7 +45,8 @@ public sealed class HfTreeClient
             if (!response.IsSuccessStatusCode)
             {
                 throw new HfApiException(
-                    $"could not resolve '{repoId}' at revision '{revision}' on Hugging Face (HTTP {(int)response.StatusCode}). Check the repo id and revision, then retry.", statusCode: response.StatusCode);
+                    $"could not resolve '{repoId}' at revision '{revision}' on Hugging Face (HTTP {(int)response.StatusCode}). Check the repo id and revision, then retry.",
+                    statusCode: response.StatusCode);
             }
 
             var json = await response.Content.ReadAsStringAsync(cancellationToken);

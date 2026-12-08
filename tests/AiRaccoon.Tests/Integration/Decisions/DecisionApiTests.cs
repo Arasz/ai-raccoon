@@ -1,4 +1,3 @@
-using AiRaccoon.Core.Setup;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AiRaccoon.Tests.TestHelpers;
@@ -27,7 +26,7 @@ public sealed class DecisionApiTests : IAsyncLifetime
     [
         "sourceRef", "actor", "status", "confidence", "maker", "alternatives", "consequences", "sources", "validFrom", "validUntil",
         "version", "includeHistory", "query", "category", "statuses", "selector", "limit", "afterId", "includeInactive",
-        "direction", "depth", "maxNodes", "includeContext", "maxDecisions", "maxEdges", "maxChars"
+        "includeGraph", "direction", "depth", "maxNodes", "includeContext", "maxDecisions", "maxEdges", "maxChars"
     ];
 
     private readonly string _project = Guid.CreateVersion7().ToString("D");
@@ -175,7 +174,7 @@ public sealed class DecisionApiTests : IAsyncLifetime
         var otherArgs = DecisionOperations.Named("record_decision").McpArgs(_project);
         otherArgs["requestId"] = "other";
         var otherId = DecisionIdOf((await _host.McpAsync(_mcp, "record_decision", otherArgs, Ct)).Body);
-        var revision = JsonDocument.Parse((await Mcp("export_decisions", _project)).Body).RootElement.GetProperty("data").GetProperty("projectRevision").GetInt64();
+        var revision = JsonDocument.Parse((await Mcp("query_decisions", _project)).Body).RootElement.GetProperty("data").GetProperty("projectRevision").GetInt64();
         var staleLink = await AssertDomainAsync("link_decisions", Write("stale-link", new()
         {
             ["sourceId"] = id, ["targetId"] = otherId, ["kind"] = "supports", ["reason"] = "why", ["expectedProjectRevision"] = revision - 1
@@ -262,9 +261,12 @@ public sealed class DecisionApiTests : IAsyncLifetime
         }));
         await Call("query_decisions", Args("query_decisions", ""));
         await Call("find_decision_precedents", Args("find_decision_precedents", "", x => x["scenario"] = "Scenario"));
-        await Call("get_decision_graph", Args("get_decision_graph", "", x => x["decisionId"] = a));
-        await Call("preview_decisions", Args("preview_decisions", ""));
-        var revision = Revision(await Call("export_decisions", Args("export_decisions", "")));
+        await Call("get_decision", Args("get_decision", "", x =>
+        {
+            x["decisionId"] = a;
+            x["includeGraph"] = true;
+        }));
+        var revision = Revision(await Call("query_decisions", Args("query_decisions", "")));
         var link = await Call("link_decisions", Args("link_decisions", "link", x =>
         {
             x["sourceId"] = a;
@@ -336,8 +338,8 @@ public sealed class DecisionApiTests : IAsyncLifetime
         (await Mcp("register_decision_task", _project)).Kind.ShouldBe("ok");
         var id = DecisionIdOf((await Mcp("record_decision", _project)).Body);
 
-        var mcp = await _host.McpAsync(_mcp, "get_decision_graph",
-            new Dictionary<string, object?> { ["projectId"] = _project, ["decisionId"] = id, ["depth"] = depth, ["maxNodes"] = maxNodes }, Ct);
+        var mcp = await _host.McpAsync(_mcp, "get_decision",
+            new Dictionary<string, object?> { ["projectId"] = _project, ["decisionId"] = id, ["includeGraph"] = true, ["depth"] = depth, ["maxNodes"] = maxNodes }, Ct);
 
         mcp.Kind.ShouldBe("invalid-argument", mcp.Body);
         mcp.Body.ShouldContain($"between or equal to {bounds}", Case.Sensitive, mcp.Body);
@@ -353,33 +355,6 @@ public sealed class DecisionApiTests : IAsyncLifetime
         var text = result.Content.OfType<TextContentBlock>().Single().Text;
         JsonNode.DeepEquals(JsonNode.Parse(text), JsonNode.Parse(result.StructuredContent!.Value.GetRawText())).ShouldBeTrue();
         result.StructuredContent!.Value.GetProperty("data").GetProperty("value").GetProperty("taskId").GetString().ShouldBe("task");
-    }
-
-    /// <summary>MCP refuses an export over its 1 MiB cap with CLI guidance and no partial content; HTTP returns it whole.</summary>
-    [RetryFact]
-    public async Task Export_OverTheMcpCap_IsRefusedOverMcpAndServedOverHttp()
-    {
-        var root = $"/decisions/projects/{_project}";
-        (await _host.Http.PostAsJsonAsync($"{root}/tasks", new { taskId = "big", sessionId = "s", requestId = "big", title = "Big" }, Ct)).EnsureSuccessStatusCode();
-        var text = new string('x', 16000);
-        for (var i = 0; i < 25; i++)
-        {
-            (await _host.Http.PostAsJsonAsync($"{root}/records", new
-            {
-                taskId = "big", sessionId = "s", requestId = $"big-{i}", title = $"Decision {i}", category = "architecture",
-                scenario = text, outcome = text, reasoning = text
-            }, Ct)).EnsureSuccessStatusCode();
-        }
-
-        var mcp = await _host.McpAsync(_mcp, "export_decisions", new Dictionary<string, object?> { ["projectId"] = _project }, Ct);
-        var http = await _host.HttpAsync(DecisionOperations.Named("export_decisions"), _project, Ct);
-
-        mcp.Kind.ShouldBe("decision-export-too-large", mcp.Body[..Math.Min(200, mcp.Body.Length)]);
-        mcp.Body.ShouldContain($"{ToolName.Command} decisions export");
-        mcp.Body.Length.ShouldBeLessThan(2000);
-        http.Kind.ShouldBe("ok");
-        http.Body.Length.ShouldBeGreaterThan(1024 * 1024);
-        JsonDocument.Parse(http.Body).RootElement.GetProperty("data").GetProperty("value").GetProperty("decisions").GetArrayLength().ShouldBe(25);
     }
 
     private async Task AssertParityAsync(DecisionOperation operation, string projectId, string kind)
@@ -410,7 +385,18 @@ public sealed class DecisionApiTests : IAsyncLifetime
         (await Mcp("register_decision_task", _project)).Kind.ShouldBe("ok");
         var id = DecisionIdOf((await Mcp("record_decision", _project)).Body);
 
-        await AssertDomainAsync("get_decision_graph", new() { ["decisionId"] = id, ["depth"] = depth, ["maxNodes"] = maxNodes }, kind, status);
+        var http = await _host.HttpAsync(DecisionOperations.HttpOnly.Single(o => o.Tool == "decisions-graph") with
+        {
+            Args = new Dictionary<string, object?> { ["decisionId"] = id, ["depth"] = depth, ["maxNodes"] = maxNodes }
+        }, _project, Ct);
+        var mcp = await _host.McpAsync(_mcp, "get_decision", new Dictionary<string, object?>
+        {
+            ["projectId"] = _project, ["decisionId"] = id, ["includeGraph"] = true, ["depth"] = depth, ["maxNodes"] = maxNodes
+        }, Ct);
+
+        http.Status.ShouldBe(status, http.Body);
+        http.Kind.ShouldBe(kind, http.Body);
+        mcp.Kind.ShouldBe(kind, mcp.Body);
     }
 
     private async Task<(DecisionHost.Outcome Http, DecisionHost.Outcome Mcp)> AssertDomainAsync(string tool, Dictionary<string, object?> args, string kind, int status)

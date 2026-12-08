@@ -17,8 +17,6 @@ namespace AiRaccoon.Tests.BDD;
 [Binding]
 public sealed class EncryptionBitwardenSteps(ScenarioContext scenarioContext)
 {
-    private readonly ScenarioContext _scenarioContext = scenarioContext;
-
     private string? _capturedProjectId;
 
     private string? _capturedSecretId;
@@ -41,7 +39,7 @@ public sealed class EncryptionBitwardenSteps(ScenarioContext scenarioContext)
 
     private string? _pendingPem;
 
-    private EncryptionBitwardenFeatureContext Ctx => _ctx ??= _scenarioContext.ScenarioContainer.Resolve<EncryptionBitwardenFeatureContext>();
+    private EncryptionBitwardenFeatureContext Ctx => _ctx ??= scenarioContext.ScenarioContainer.Resolve<EncryptionBitwardenFeatureContext>();
 
 
     [Given("^no encryption source configured$")]

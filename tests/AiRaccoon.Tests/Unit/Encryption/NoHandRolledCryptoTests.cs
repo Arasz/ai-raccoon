@@ -12,9 +12,13 @@ namespace AiRaccoon.Tests.Unit.Encryption;
 [Trait(TestCategories.Speed, TestCategories.Fast)]
 public sealed class NoHandRolledCryptoTests
 {
+    /// <summary>The one file allowed to build a bank key; its legacy path exists only to rekey old banks (ADR-0012).</summary>
+    private const string KeyDerivationSite = "AiRaccoon.Core/Encryption/SshKeyDerivation.cs";
+
     /// <summary>Raw primitives are fine for content addressing and integrity, never for deriving a key.</summary>
-    private static readonly HashSet<string> ContentAddressingSites = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> ContentAddressingSites =
+    [
+        with(StringComparer.Ordinal),
         "AiRaccoon.Core/Memory/ContentHash.cs",
         "AiRaccoon.Infrastructure/Embedding/BundledModel.cs",
         // D1/D2: the one file-hash helper the manifest pin check and the download writer both use
@@ -47,10 +51,7 @@ public sealed class NoHandRolledCryptoTests
         // root fingerprint — a signature and content address, never key derivation (ECDSA with the
         // platform key is the only primitive used, and no key material is derived from the hash).
         "AiRaccoon/Hosting/Common/IdentityProof.cs"
-    };
-
-    /// <summary>The one file allowed to build a bank key; its legacy path exists only to rekey old banks (ADR-0012).</summary>
-    private const string KeyDerivationSite = "AiRaccoon.Core/Encryption/SshKeyDerivation.cs";
+    ];
 
     private static readonly Regex RawPrimitive =
         new(@"\b(MD5|SHA1|SHA256|SHA384|SHA512|HMAC(MD5|SHA\d+)?|TripleDES|DES|RC2)\s*\.", RegexOptions.Compiled);
@@ -96,8 +97,8 @@ public sealed class NoHandRolledCryptoTests
 
         body.ShouldContain("HKDF.DeriveKey",
             customMessage: "DeriveRawKey — the derivation new banks actually use — must call the platform KDF "
-            + "(ADR-0012), not a hand-assembled hash. An HKDF.DeriveKey call elsewhere in the file (e.g. only in "
-            + "DeriveLegacyRawKey) does not satisfy this.");
+                           + "(ADR-0012), not a hand-assembled hash. An HKDF.DeriveKey call elsewhere in the file (e.g. only in "
+                           + "DeriveLegacyRawKey) does not satisfy this.");
     }
 
     /// <summary>The method's own brace-balanced `{ … }` block, comments stripped — never the next method's leading doc comment.</summary>
@@ -136,13 +137,11 @@ public sealed class NoHandRolledCryptoTests
     [InlineData("new Rfc2898DeriveBytes(password, salt, 1000)")]
     [InlineData("new  Rfc2898DeriveBytes(password, salt, 1000, HashAlgorithmName.SHA1)")]
     [InlineData("var pdb = new PasswordDeriveBytes(password, salt);")]
-    public void BannedKdf_StillMatchesTheObsoleteConstructorShape(string offendingLine) =>
-        BannedKdf.IsMatch(offendingLine).ShouldBeTrue();
+    public void BannedKdf_StillMatchesTheObsoleteConstructorShape(string offendingLine) => BannedKdf.IsMatch(offendingLine).ShouldBeTrue();
 
     /// <summary>The modern, explicit, non-obsolete static method is the one exemption this gate grants (ADR-0111).</summary>
     [Fact]
-    public void BannedKdf_DoesNotMatchTheModernStaticPbkdf2Method() =>
-        BannedKdf.IsMatch("Rfc2898DeriveBytes.Pbkdf2(keyBytes, salt, iterations, HashAlgorithmName.SHA256, TagLength)").ShouldBeFalse();
+    public void BannedKdf_DoesNotMatchTheModernStaticPbkdf2Method() => BannedKdf.IsMatch("Rfc2898DeriveBytes.Pbkdf2(keyBytes, salt, iterations, HashAlgorithmName.SHA256, TagLength)").ShouldBeFalse();
 
     [Fact]
     public void ObsoletePasswordKdfs_AreNotUsed()
@@ -153,7 +152,7 @@ public sealed class NoHandRolledCryptoTests
             .ToList();
 
         offenders.ShouldBeEmpty("Use System.Security.Cryptography.HKDF for key derivation, or the modern static "
-            + "Rfc2898DeriveBytes.Pbkdf2 one-shot method to pre-stretch a human-typed passphrase before it (ADR-0111).");
+                                + "Rfc2898DeriveBytes.Pbkdf2 one-shot method to pre-stretch a human-typed passphrase before it (ADR-0111).");
     }
 
     private static IEnumerable<(string FullPath, string Relative)> ProductionSources()
@@ -178,6 +177,5 @@ public sealed class NoHandRolledCryptoTests
     }
 
     /// <summary>Line and block comments only — a mention in prose is not a use.</summary>
-    private static string StripComments(string source) =>
-        Regex.Replace(Regex.Replace(source, @"/\*.*?\*/", "", RegexOptions.Singleline), @"//[^\n]*", "");
+    private static string StripComments(string source) => Regex.Replace(Regex.Replace(source, @"/\*.*?\*/", "", RegexOptions.Singleline), @"//[^\n]*", "");
 }

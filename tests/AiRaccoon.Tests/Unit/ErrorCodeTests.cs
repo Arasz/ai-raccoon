@@ -38,7 +38,7 @@ public sealed class ErrorCodeTests
     {
         Constants(typeof(ErrorCode.Ok)).Values.ShouldBe([0, 130], ignoreOrder: true);
         ErrorCode.Ok.Success.ShouldBe(0);
-        ErrorCode.Ok.SIGC.ShouldBe(130);
+        ErrorCode.Ok.Sigc.ShouldBe(130);
     }
 
     [Fact]
@@ -98,8 +98,7 @@ public sealed class ErrorCodeTests
         ErrorCode.Usage.ProjectAmbiguous.ShouldBe(19);
     }
 
-    private static IEnumerable<Type> Categories() =>
-        typeof(ErrorCode).GetNestedTypes(BindingFlags.Public).Where(type => type is { IsAbstract: true, IsSealed: true });
+    private static IEnumerable<Type> Categories() => typeof(ErrorCode).GetNestedTypes(BindingFlags.Public).Where(type => type is { IsAbstract: true, IsSealed: true });
 
     private static Dictionary<string, int> Constants(Type category) =>
         category.GetFields(BindingFlags.Public | BindingFlags.Static)

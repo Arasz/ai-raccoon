@@ -3,8 +3,8 @@ using AiRaccoon.Infrastructure.Embedding;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Retrieval;
 
@@ -25,13 +25,9 @@ namespace AiRaccoon.Tests.Integration.Retrieval;
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Retrieval)]
 [Trait(TestCategories.Speed, TestCategories.Slow)]
-public sealed class QueryGuardRecallProbe
+public sealed class QueryGuardRecallProbe(ITestOutputHelper output)
 {
     internal const string BankEnvVar = "AIRACCOON_QUERYGUARD_RECALL_BANK";
-
-    private readonly ITestOutputHelper _output;
-
-    public QueryGuardRecallProbe(ITestOutputHelper output) => _output = output;
 
     [RetryFact]
     public async Task Probe_RunsTheGuardOverRecordedQueries()
@@ -39,7 +35,7 @@ public sealed class QueryGuardRecallProbe
         var bank = Environment.GetEnvironmentVariable(BankEnvVar);
         if (bank is null)
         {
-            _output.WriteLine($"{BankEnvVar} not set — measures the query guard against recorded search traffic.");
+            output.WriteLine($"{BankEnvVar} not set — measures the query guard against recorded search traffic.");
             return;
         }
 
@@ -58,20 +54,20 @@ public sealed class QueryGuardRecallProbe
             .Select(q => (Query: q, Tier: QueryGuardPolicy.Evaluate(q).Tier))
             .ToList();
 
-        _output.WriteLine($"queries recorded : {verdicts.Count}");
+        output.WriteLine($"queries recorded : {verdicts.Count}");
         foreach (var tier in new[] { QueryGuardTier.Refuse, QueryGuardTier.Warn, QueryGuardTier.Clean })
         {
-            _output.WriteLine($"  {tier,-7}        : {verdicts.Count(v => v.Tier == tier)}");
+            output.WriteLine($"  {tier,-7}        : {verdicts.Count(v => v.Tier == tier)}");
         }
 
         // The population that motivated this: long queries. Length selects them; it does not label
         // them — a long query CAN be a genuine question, and the printout is what says otherwise.
         var longOnes = verdicts.Where(v => v.Query.Length > 1200).ToList();
-        _output.WriteLine($"queries over 1200 chars: {longOnes.Count}");
+        output.WriteLine($"queries over 1200 chars: {longOnes.Count}");
         foreach (var tier in new[] { QueryGuardTier.Refuse, QueryGuardTier.Warn, QueryGuardTier.Clean })
         {
             var n = longOnes.Count(v => v.Tier == tier);
-            _output.WriteLine($"  {tier,-7}        : {n} ({(longOnes.Count == 0 ? 0 : 100.0 * n / longOnes.Count):F0}%)");
+            output.WriteLine($"  {tier,-7}        : {n} ({(longOnes.Count == 0 ? 0 : 100.0 * n / longOnes.Count):F0}%)");
         }
 
         // FALSE POSITIVE check for the 1,000-char warning threshold (PR #339): a character count is
@@ -84,16 +80,16 @@ public sealed class QueryGuardRecallProbe
         var overChars = queries.Where(q => q.Length > ThresholdChars).ToList();
         var wouldWarnButFits = overChars.Count(q => tokenizer.CountTokens(q) <= WindowTokens);
         var underCharsButOver = queries.Count(q => q.Length <= ThresholdChars && tokenizer.CountTokens(q) > WindowTokens);
-        _output.WriteLine($"would warn (>{ThresholdChars} chars): {overChars.Count}");
-        _output.WriteLine($"  FALSE POSITIVE — warned but fits in {WindowTokens} tokens: {wouldWarnButFits}");
-        _output.WriteLine($"  FALSE NEGATIVE — under {ThresholdChars} chars but over window: {underCharsButOver}");
+        output.WriteLine($"would warn (>{ThresholdChars} chars): {overChars.Count}");
+        output.WriteLine($"  FALSE POSITIVE — warned but fits in {WindowTokens} tokens: {wouldWarnButFits}");
+        output.WriteLine($"  FALSE NEGATIVE — under {ThresholdChars} chars but over window: {underCharsButOver}");
 
-        _output.WriteLine("--- longest queries the guard called Clean, first line only ---");
+        output.WriteLine("--- longest queries the guard called Clean, first line only ---");
         foreach (var v in longOnes.Where(v => v.Tier == QueryGuardTier.Clean)
                      .OrderByDescending(v => v.Query.Length).Take(8))
         {
             var firstLine = v.Query.Split('\n')[0];
-            _output.WriteLine($"  {v.Query.Length,7} chars | {firstLine[..Math.Min(90, firstLine.Length)]}");
+            output.WriteLine($"  {v.Query.Length,7} chars | {firstLine[..Math.Min(90, firstLine.Length)]}");
         }
     }
 }

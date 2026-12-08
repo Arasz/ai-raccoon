@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Diagnostics;
 
 namespace AiRaccoon.Core.Decisions;
@@ -30,7 +31,7 @@ public sealed record DecisionTaskSelector
         TaskIds = taskIds is null ? null : Array.AsReadOnly(taskIds.ToArray());
     }
 
-    public int? Last { get; }
-    public bool All { get; }
-    public IReadOnlyList<string>? TaskIds { get; }
+    [Description("The newest N tasks.")] public int? Last { get; }
+    [Description("Every task in the project.")] public bool All { get; }
+    [Description("These task ids only.")] public IReadOnlyList<string>? TaskIds { get; }
 }

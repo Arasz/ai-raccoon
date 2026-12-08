@@ -310,12 +310,6 @@ public sealed class IdleWatchdogTests
 
         public int Count => Volatile.Read(ref _count);
 
-        public IOperationScope Begin(string operation)
-        {
-            Interlocked.Increment(ref _count);
-            return this;
-        }
-
         public void Tag(string key, string value)
         {
         }
@@ -342,6 +336,12 @@ public sealed class IdleWatchdogTests
 
         public void Dispose()
         {
+        }
+
+        public IOperationScope Begin(string operation)
+        {
+            Interlocked.Increment(ref _count);
+            return this;
         }
     }
 
@@ -370,14 +370,13 @@ public sealed class IdleWatchdogTests
 
     private sealed class FakeStore : FakeMemoryStore
     {
-        public Dictionary<string, string?> Settings { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string?> Settings { get; } = [with(StringComparer.Ordinal)];
 
         public List<string> Projects { get; } = ["acme", "beta"];
 
         public int ExtractionCalls { get; private set; }
 
-        public override Task<IReadOnlyList<string>> GetProjectIdsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<string>>(Projects);
+        public override Task<IReadOnlyList<string>> GetProjectIdsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<string>>(Projects);
 
         public override Task<IReadOnlyList<ExtractionCandidateRow>> ExtractCandidatesAsync(string projectId,
             bool includeTtlRows, CancellationToken cancellationToken = default)
@@ -386,10 +385,8 @@ public sealed class IdleWatchdogTests
             return Task.FromResult<IReadOnlyList<ExtractionCandidateRow>>([]);
         }
 
-        public override Task<SharedIndex> GetSharedIndexAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(new SharedIndex([], []));
+        public override Task<SharedIndex> GetSharedIndexAsync(CancellationToken cancellationToken = default) => Task.FromResult(new SharedIndex([], []));
 
-        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Settings.GetValueOrDefault(key));
+        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult(Settings.GetValueOrDefault(key));
     }
 }

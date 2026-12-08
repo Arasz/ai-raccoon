@@ -1,4 +1,3 @@
-using AiRaccoon.Core.Setup;
 using System.ClientModel;
 using System.CommandLine;
 using System.Globalization;
@@ -8,6 +7,7 @@ using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Memory.Filtering;
 using AiRaccoon.Core.Memory.Fusion;
 using AiRaccoon.Core.Memory.QueryGuard;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Embedding.Manifest;
 using AiRaccoon.Settings;
@@ -202,7 +202,8 @@ public sealed class SettingsCommands(IRemoteDimensionProbe? dimensionProbe = nul
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             throw new EmbeddingEndpointUnreachableException(
-                $"The embedding endpoint for '{model}' could not be reached, so its output dimension is unknown: {ex.Message}. Fix the endpoint or the API key and re-run; nothing has been changed.", ex);
+                $"The embedding endpoint for '{model}' could not be reached, so its output dimension is unknown: {ex.Message}. Fix the endpoint or the API key and re-run; nothing has been changed.",
+                ex);
         }
 
         if (declared is not null && declared.Value != probed)
@@ -317,30 +318,31 @@ public sealed class SettingsCommands(IRemoteDimensionProbe? dimensionProbe = nul
         }
 
         var isCuda = EmbeddingDeviceSetting.Parse(raw) == EmbeddingDevice.Cuda;
-        if (!isCuda && path is not null)
+        switch (isCuda)
         {
-            await streams.WriteErrorLineAsync($"ai-raccoon: only device cuda takes a library path (got device '{raw}')");
-            return ErrorCode.Usage.InvalidValue;
-        }
-
-        if (isCuda)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                await streams.WriteErrorLineAsync(
-                    "ai-raccoon: device cuda needs the path to the onnxruntime CUDA provider library " +
-                    $"({ToolName.Command} settings model device cuda <path-to-provider-library>)");
+            case false when path is not null:
+                await streams.WriteErrorLineAsync($"ai-raccoon: only device cuda takes a library path (got device '{raw}')");
                 return ErrorCode.Usage.InvalidValue;
-            }
-
-            var library = Path.GetFullPath(path);
-            if (!File.Exists(library))
+            case true:
             {
-                await streams.WriteErrorLineAsync($"ai-raccoon: CUDA provider library not found: {library}");
-                return ErrorCode.Usage.InvalidValue;
-            }
+                if (string.IsNullOrWhiteSpace(path))
+                {
+                    await streams.WriteErrorLineAsync(
+                        "ai-raccoon: device cuda needs the path to the onnxruntime CUDA provider library " +
+                        $"({ToolName.Command} settings model device cuda <path-to-provider-library>)");
+                    return ErrorCode.Usage.InvalidValue;
+                }
 
-            await store.SetSettingAsync(EmbeddingSettingsKeys.CudaLibrary, library, cancellationToken);
+                var library = Path.GetFullPath(path);
+                if (!File.Exists(library))
+                {
+                    await streams.WriteErrorLineAsync($"ai-raccoon: CUDA provider library not found: {library}");
+                    return ErrorCode.Usage.InvalidValue;
+                }
+
+                await store.SetSettingAsync(EmbeddingSettingsKeys.CudaLibrary, library, cancellationToken);
+                break;
+            }
         }
 
         await store.SetSettingAsync(EmbeddingSettingsKeys.Device, raw, cancellationToken);

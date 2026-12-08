@@ -2,8 +2,8 @@ using AiRaccoon.Infrastructure.Sqlite;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Storage;
 
@@ -16,13 +16,9 @@ namespace AiRaccoon.Tests.Integration.Storage;
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Slow)]
-public sealed class V9ReclaimProbe
+public sealed class V9ReclaimProbe(ITestOutputHelper output)
 {
     internal const string BankEnvVar = "AIRACCOON_V9_RECLAIM_BANK";
-
-    private readonly ITestOutputHelper _output;
-
-    public V9ReclaimProbe(ITestOutputHelper output) => _output = output;
 
     [RetryFact]
     public async Task Probe_MeasuresWhatV9FreesAndWhatVacuumReturns()
@@ -30,7 +26,7 @@ public sealed class V9ReclaimProbe
         var bank = Environment.GetEnvironmentVariable(BankEnvVar);
         if (bank is null)
         {
-            _output.WriteLine($"{BankEnvVar} not set — measures v9's page reclaim and the VACUUM that realises it.");
+            output.WriteLine($"{BankEnvVar} not set — measures v9's page reclaim and the VACUUM that realises it.");
             return;
         }
 
@@ -58,14 +54,14 @@ public sealed class V9ReclaimProbe
         var vacuumElapsed = DateTimeOffset.UtcNow - vacuumStarted;
         var fileAfterVacuum = new FileInfo(bank).Length;
 
-        _output.WriteLine($"user_version      : {versionBefore} -> {await connection.ExecuteScalarAsync<long>("PRAGMA user_version")}");
-        _output.WriteLine($"page_size         : {pageSize}");
-        _output.WriteLine($"freelist pages    : {freeBefore} -> {freeAfter} (+{freeAfter - freeBefore})");
-        _output.WriteLine($"freed by migration: {(freeAfter - freeBefore) * pageSize:N0} bytes, held in the free list");
-        _output.WriteLine($"migration elapsed : {migrateElapsed.TotalSeconds:F1}s");
-        _output.WriteLine($"file before       : {fileBefore:N0}");
-        _output.WriteLine($"file after migrate: {fileAfterMigrate:N0} ({fileAfterMigrate - fileBefore:+#;-#;0})");
-        _output.WriteLine($"file after VACUUM : {fileAfterVacuum:N0} ({fileAfterVacuum - fileBefore:+#;-#;0})");
-        _output.WriteLine($"VACUUM elapsed    : {vacuumElapsed.TotalSeconds:F1}s");
+        output.WriteLine($"user_version      : {versionBefore} -> {await connection.ExecuteScalarAsync<long>("PRAGMA user_version")}");
+        output.WriteLine($"page_size         : {pageSize}");
+        output.WriteLine($"freelist pages    : {freeBefore} -> {freeAfter} (+{freeAfter - freeBefore})");
+        output.WriteLine($"freed by migration: {(freeAfter - freeBefore) * pageSize:N0} bytes, held in the free list");
+        output.WriteLine($"migration elapsed : {migrateElapsed.TotalSeconds:F1}s");
+        output.WriteLine($"file before       : {fileBefore:N0}");
+        output.WriteLine($"file after migrate: {fileAfterMigrate:N0} ({fileAfterMigrate - fileBefore:+#;-#;0})");
+        output.WriteLine($"file after VACUUM : {fileAfterVacuum:N0} ({fileAfterVacuum - fileBefore:+#;-#;0})");
+        output.WriteLine($"VACUUM elapsed    : {vacuumElapsed.TotalSeconds:F1}s");
     }
 }

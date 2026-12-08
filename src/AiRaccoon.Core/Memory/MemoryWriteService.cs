@@ -55,13 +55,11 @@ public sealed class MemoryWriteService(
     /// </summary>
     public const double AgentRequestedScore = PromotionScorer.MaxScore + 1.0;
 
-    private readonly ISharedProjectScope _scope = scope;
-
     public async Task<MemoryEntry> WriteAsync(MemoryWriteRequest request,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        _scope.EnsureCanExecuteInSharedScope(request);
+        scope.EnsureCanExecuteInSharedScope(request);
 
         // The workspace wins over the shared request (owner ruling K5): a scratch write is not a
         // promotion request, so it never reaches the queue and never gets the shared rewrite.

@@ -19,20 +19,19 @@ namespace AiRaccoon.Tests.Unit.Setup;
 [Trait(TestCategories.Speed, TestCategories.Fast)]
 public class ConfigCommandsWatchTests
 {
-    private static Task<(int Exit, string Out, string Err)> Run(string[] args, FakeConfigStore store,
-        FakeWatchStore? watchStore = null) =>
-        CliRun.RunAsync(args,
-            TestData.CreateConfigCommands(store, watch: new WatchCommands(watchStore ?? new FakeWatchStore())));
-
-
     /// <summary>The per-project watch and scope writers a server can refuse.</summary>
-    public static TheoryData<string[]> RefusableWriters => new()
-    {
+    public static TheoryData<string[]> RefusableWriters =>
+    [
         new[] { "settings", "watch", "enable", "acme", "true" },
         new[] { "settings", "watch", "disable", "acme", "false" },
         new[] { "settings", "watch", "concurrency", "acme", "4" },
         new[] { "settings", "ingest", "scope", "add", "acme", "/repo" }
-    };
+    ];
+
+    private static Task<(int Exit, string Out, string Err)> Run(string[] args, FakeConfigStore store,
+        FakeWatchStore? watchStore = null) =>
+        CliRun.RunAsync(args,
+            TestData.CreateConfigCommands(store, watch: new WatchCommands(watchStore ?? new FakeWatchStore())));
 
     /// <summary>The server refused the project: the CLI prints its reason as-is and exits ProjectUnknown.</summary>
     [Theory]

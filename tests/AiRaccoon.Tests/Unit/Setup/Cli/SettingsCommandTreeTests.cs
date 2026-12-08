@@ -11,6 +11,7 @@ using AiRaccoon.Tests.Unit.Watch;
 using NSubstitute;
 using Shouldly;
 using Xunit;
+using AiRaccoon.Sharing;
 
 namespace AiRaccoon.Tests.Unit.Setup.Cli;
 
@@ -24,7 +25,7 @@ namespace AiRaccoon.Tests.Unit.Setup.Cli;
 public class SettingsCommandTreeTests
 {
     /// <summary>The end-state top level: one config noun plus the operations that are not configuration.</summary>
-    private static readonly string[] TopLevel = ["settings", "model", "watch", "extract", "encryption", "repair", "project", "serve", "noise", "doctor", "logs", "decisions"];
+    private static readonly string[] TopLevel = ["settings", "model", "watch", "extract", "encryption", "repair", "project", "serve", "noise", "doctor", "logs", "decisions", "share"];
 
     /// <summary>
     ///     Every configuration leaf, with a sample argv that satisfies its arguments. The coverage test
@@ -123,6 +124,7 @@ public class SettingsCommandTreeTests
     private static readonly Dictionary<string, string[]> RequiredArguments = new(StringComparer.Ordinal)
     {
         ["project id register"] = ["0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70"],
+        ["share candidates reject"] = ["--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70"],
         ["project id get"] = ["--name", "acme"],
         ["project id check"] = ["0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70"],
         ["watch add"] = ["0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70", "/tmp"],
@@ -339,7 +341,8 @@ public class SettingsCommandTreeTests
                 extract: new ExtractCommands(new EmptyOrphanQueueStore()),
                 noiseEntries: new NoiseEntriesCommands(NoOpNoiseEntryStore.Instance),
                 projectIds: new ProjectIdCommands(Substitute.For<IProjectDirectory>()),
-                decisions: new DecisionCommands(new FakeDecisionClient()));
+                decisions: new DecisionCommands(new FakeDecisionClient()),
+                share: new ShareCommands(EmptyCandidates()));
 
             var (exit, _, err) = await CliRun.RunAsync([.. path.Split(' '), .. RequiredArguments.GetValueOrDefault(path, [])], commands);
 
@@ -351,6 +354,14 @@ public class SettingsCommandTreeTests
             store.Settings.ShouldBeEmpty($"'{path}' wrote configuration outside settings");
             store.Configured.ShouldBeNull($"'{path}' reconfigured the embedder outside settings");
         }
+    }
+
+    private static IPromotionCandidates EmptyCandidates()
+    {
+        var candidates = Substitute.For<IPromotionCandidates>();
+        candidates.ListAsync(default, default, default, default, default).ReturnsForAnyArgs(new PromotionCandidateList([]));
+        candidates.RejectAsync(default!, default, default).ReturnsForAnyArgs(new PromotionRejectResult(0));
+        return candidates;
     }
 
     /// <summary>

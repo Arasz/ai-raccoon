@@ -1,5 +1,5 @@
-using AiRaccoon.Core.Setup;
 using System.Globalization;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Node;
 using CommunityToolkit.Diagnostics;
@@ -29,10 +29,6 @@ public sealed class BackendSessions(
     private readonly HttpClient _httpClient = httpClientFactory.CreateClient(BackendLauncher.BackendSessionClient);
 
     private readonly ILogger _logger = loggerFactory.CreateLogger<BackendSessions>();
-
-    private readonly IServerProbe _probe = serverProbe;
-
-    private readonly IIdentityProver _prover = identityProver;
 
     private readonly List<McpClient> _sessions = [];
     private readonly McpTokenFile _tokenFile = new(config.Options);
@@ -138,7 +134,7 @@ public sealed class BackendSessions(
 
         try
         {
-            return await AcquireSharedAsync(_probe, _prover, backendLauncher, executable, config, _logger, ctx);
+            return await AcquireSharedAsync(serverProbe, identityProver, backendLauncher, executable, config, _logger, ctx);
         }
         catch (BackendStartException ex)
         {

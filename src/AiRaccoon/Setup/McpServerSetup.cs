@@ -107,6 +107,7 @@ internal static class McpServerSetup
             webApplication.MapSettings();
             webApplication.MapRepair();
             webApplication.MapPromotionQueuePrune();
+            webApplication.MapPromotionCandidates();
             webApplication.MapMaintenanceStats();
             webApplication.MapNoiseSummary();
             webApplication.MapWatchRegistered();
@@ -131,12 +132,11 @@ internal static class McpServerSetup
                         typeof(EntryTools),
                         typeof(ShareTools),
                         typeof(WorkspaceTools),
-                        typeof(SweepTools),
-                        typeof(SyncTools),
-                        typeof(PromotionTools),
+                        typeof(UpdateMemoryTools),
+                        typeof(MaintenanceTools),
                         typeof(WatchTools),
                         typeof(QualityTools),
-                        typeof(PerformanceTools),
+                        typeof(StatisticsTools),
                         typeof(ProjectTools)
                     ],
                     ToolWireOptions.Value)
@@ -149,11 +149,18 @@ internal static class McpServerSetup
         private IMcpServerBuilder ConfigureMcpTransport()
         {
             mcpServerBuilder.Services.Configure<McpServerOptions>(static options => options.ServerInstructions = McpServerInstructions.Text);
+            mcpServerBuilder.Services.PostConfigure<McpServerOptions>(static options =>
+            {
+                foreach (var tool in options.ToolCollection ?? [])
+                {
+                    ToolSchemas.Apply(tool);
+                }
+            });
             return mcpServerBuilder
                 .WithRequestFilters(static f => f
                     .AddCallToolFilter(ToolRefusals.Filter)
                     .AddCallToolFilter(ToolTelemetry.Filter)
-                    .AddCallToolFilter(DecisionTools.UnknownArgumentFilter))
+                    .AddCallToolFilter(ToolSchemas.UnknownArgumentFilter))
                 .HandleHttpTransport();
         }
 

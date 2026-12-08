@@ -31,27 +31,36 @@ public interface IIgnoreRulesProvider
 public sealed class IgnoreRulesProvider(Func<string, IFileProvider> fileProviderFactory) : IIgnoreRulesProvider, IDisposable
 {
     public const string FileName = "ai-raccoon.ignore";
+    private readonly Lock _gate = new();
+
+    private readonly Dictionary<string, RootState> _roots = [with(IngestPath.PathComparer)];
+    private bool _disposed;
 
     /// <summary>How a leaf name is compared to <see cref="FileName" />: ignoring case on Windows and macOS, whose volumes are case-insensitive by default.</summary>
     internal static StringComparison NameComparison { get; } = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
         ? StringComparison.OrdinalIgnoreCase
         : StringComparison.Ordinal;
 
-    private readonly Dictionary<string, RootState> _roots = new(IngestPath.PathComparer);
-    private readonly Lock _gate = new();
-    private bool _disposed;
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
 
-    /// <summary>Whether a leaf name is the ignore file itself, compared as the host OS compares names.</summary>
-    public static bool IsIgnoreFileName(string fileName) => IsIgnoreFileName(fileName, NameComparison);
+            _disposed = true;
+            foreach (var state in _roots.Values)
+            {
+                state.Invalidated.Cancel();
+                state.Invalidated.Dispose();
+                (state.Provider as IDisposable)?.Dispose();
+            }
 
-    internal static bool IsIgnoreFileName(string fileName, StringComparison comparison) => string.Equals(fileName, FileName, comparison);
-
-    /// <summary>
-    ///     A file provider for <paramref name="root" /> that polls the file's write time lazily, with no
-    ///     <see cref="FileSystemWatcher" />. Neither the root nor the file has to exist.
-    /// </summary>
-    public static IFileProvider CreatePhysicalProvider(string root) =>
-        new PhysicalFileProvider(root, ExclusionFilters.None) { UsePollingFileWatcher = true, UseActivePolling = true };
+            _roots.Clear();
+        }
+    }
 
     public async Task<IgnoreRules> LoadAsync(string root, CancellationToken cancellationToken = default)
     {
@@ -104,26 +113,16 @@ public sealed class IgnoreRulesProvider(Func<string, IFileProvider> fileProvider
         }
     }
 
-    public void Dispose()
-    {
-        lock (_gate)
-        {
-            if (_disposed)
-            {
-                return;
-            }
+    /// <summary>Whether a leaf name is the ignore file itself, compared as the host OS compares names.</summary>
+    public static bool IsIgnoreFileName(string fileName) => IsIgnoreFileName(fileName, NameComparison);
 
-            _disposed = true;
-            foreach (var state in _roots.Values)
-            {
-                state.Invalidated.Cancel();
-                state.Invalidated.Dispose();
-                (state.Provider as IDisposable)?.Dispose();
-            }
+    internal static bool IsIgnoreFileName(string fileName, StringComparison comparison) => string.Equals(fileName, FileName, comparison);
 
-            _roots.Clear();
-        }
-    }
+    /// <summary>
+    ///     A file provider for <paramref name="root" /> that polls the file's write time lazily, with no
+    ///     <see cref="FileSystemWatcher" />. Neither the root nor the file has to exist.
+    /// </summary>
+    public static IFileProvider CreatePhysicalProvider(string root) => new PhysicalFileProvider(root, ExclusionFilters.None) { UsePollingFileWatcher = true, UseActivePolling = true };
 
     private static async Task<IgnoreRules?> ReadAsync(IFileProvider provider, CancellationToken cancellationToken)
     {

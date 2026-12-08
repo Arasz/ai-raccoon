@@ -12,7 +12,7 @@ public static class ErrorCode
         public const int Success = 0;
 
         /// <summary>Cancelled by Ctrl-C or SIGTERM before it finished (128 + SIGINT); the command changed nothing.</summary>
-        public const int SIGC = 130;
+        public const int Sigc = 130;
     }
 
     /// <summary>The argv, a value, or an interactive answer is wrong; fix the invocation.</summary>

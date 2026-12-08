@@ -48,8 +48,8 @@ public sealed class NativeMemorySteps(ScenarioContext scenarioContext)
         @"AKIA[0-9A-Z]{16}|\bsk-(proj-|ant-)?[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{36}|xox[baprs]-[A-Za-z0-9]{10,}",
         RegexOptions.Compiled);
 
-    private static readonly HashSet<string> ScannedExtensions = new(StringComparer.OrdinalIgnoreCase)
-        { ".cs", ".json", ".md", ".yml", ".yaml", ".xml", ".props", ".targets", ".feature", ".sh", ".csproj", ".slnx" };
+    private static readonly HashSet<string> ScannedExtensions =
+        [with(StringComparer.OrdinalIgnoreCase), ".cs", ".json", ".md", ".yml", ".yaml", ".xml", ".props", ".targets", ".feature", ".sh", ".csproj", ".slnx"];
 
     private static readonly string[] SkippedDirectories = ["bin", "obj", ".git", "node_modules", "TestResults", ".ai-badger"];
 
@@ -307,24 +307,28 @@ public sealed class NativeMemorySteps(ScenarioContext scenarioContext)
     public void GivenCustomModelFileExists() => File.Exists(EnsureCustomModelCopy()).ShouldBeTrue();
 
     [When(@"^I call memory_configure with provider ""([^""]*)""$")]
-    public async Task WhenIConfigureProvider(string provider) => await TestData.ConfigureAndDrainEmbeddingAsync(
-        _store, _ctx.Factory, TestData.CreateEmbeddingService(), provider, null, null, CancellationToken.None,
-        _ctx.TimeProvider);
+    public async Task WhenIConfigureProvider(string provider) =>
+        await TestData.ConfigureAndDrainEmbeddingAsync(
+            _store, _ctx.Factory, TestData.CreateEmbeddingService(), provider, null, null, CancellationToken.None,
+            _ctx.TimeProvider);
 
     [When(@"^I call memory_configure with provider ""([^""]*)"" and a model path$")]
-    public async Task WhenIConfigureProviderWithModelPath(string provider) => await TestData.ConfigureAndDrainEmbeddingAsync(
-        _store, _ctx.Factory, TestData.CreateEmbeddingService(), provider, EnsureCustomModelCopy(), null,
-        CancellationToken.None, _ctx.TimeProvider);
+    public async Task WhenIConfigureProviderWithModelPath(string provider) =>
+        await TestData.ConfigureAndDrainEmbeddingAsync(
+            _store, _ctx.Factory, TestData.CreateEmbeddingService(), provider, EnsureCustomModelCopy(), null,
+            CancellationToken.None, _ctx.TimeProvider);
 
     [When("I call memory_configure with a different engine")]
-    public async Task WhenIConfigureDifferentEngine() => await TestData.ConfigureAndDrainEmbeddingAsync(
-        _store, _ctx.Factory, TestData.CreateEmbeddingService(), "local", EnsureCustomModelCopy(), null,
-        CancellationToken.None, _ctx.TimeProvider);
+    public async Task WhenIConfigureDifferentEngine() =>
+        await TestData.ConfigureAndDrainEmbeddingAsync(
+            _store, _ctx.Factory, TestData.CreateEmbeddingService(), "local", EnsureCustomModelCopy(), null,
+            CancellationToken.None, _ctx.TimeProvider);
 
     [When(@"^I call memory_configure with provider ""([^""]*)"", baseUrl ""([^""]*)"" and model ""([^""]*)""$")]
-    public async Task WhenIConfigureOpenAi(string provider, string baseUrl, string model) => await TestData.ConfigureAndDrainEmbeddingAsync(
-        _store, _ctx.Factory, TestData.CreateEmbeddingService(), provider, model, baseUrl, CancellationToken.None,
-        _ctx.TimeProvider);
+    public async Task WhenIConfigureOpenAi(string provider, string baseUrl, string model) =>
+        await TestData.ConfigureAndDrainEmbeddingAsync(
+            _store, _ctx.Factory, TestData.CreateEmbeddingService(), provider, model, baseUrl, CancellationToken.None,
+            _ctx.TimeProvider);
 
     [Given(@"project ""(.*)"" has no embedding model configured")]
     public void GivenNoEmbeddingModelConfigured(string projectId)
@@ -721,7 +725,7 @@ public sealed class NativeMemorySteps(ScenarioContext scenarioContext)
     }
 
     // ── FR-NM-8: Sync ──
-    [When("I call sync_to_cloud without sync credentials")]
+    [When("I call trigger_maintenance cloud_sync without sync credentials")]
     public async Task WhenISyncWithoutCredentials()
     {
         try
@@ -741,10 +745,10 @@ public sealed class NativeMemorySteps(ScenarioContext scenarioContext)
     [Given("sync credentials are configured")]
     public void GivenSyncCredentialsConfigured() => scenarioContext[CloudStoreKey] = new FakeCloudStore();
 
-    [When(@"I call sync_to_cloud for project ""(.*)""")]
+    [When(@"I call trigger_maintenance cloud_sync for project ""(.*)""")]
     public async Task WhenISyncForProject(string projectId) => await RunSyncAsync(CloudStore, CancellationToken.None);
 
-    [When("I call sync_to_cloud")]
+    [When("I call trigger_maintenance cloud_sync")]
     public async Task WhenICallMemorySync()
     {
         if (!scenarioContext.ContainsKey(CloudStoreKey))
@@ -1132,12 +1136,11 @@ public sealed class NativeMemorySteps(ScenarioContext scenarioContext)
         }
     }
 
-    [Then("trigger_memory_cleanup and sync_to_cloud are present")]
-    public void ThenSweepAndSyncPresent()
+    [Then("trigger_maintenance is present")]
+    public void ThenMaintenancePresent()
     {
         var toolNames = AllToolNames();
-        toolNames.ShouldContain("trigger_memory_cleanup");
-        toolNames.ShouldContain("sync_to_cloud");
+        toolNames.ShouldContain("trigger_maintenance");
     }
 
     // ── Steps that use "And when..." phrasing (parsed as Then by Gherkin) ──
@@ -1435,7 +1438,7 @@ public sealed class NativeMemorySteps(ScenarioContext scenarioContext)
             CancellationToken.None)).Results;
     }
 
-    [When("I call trigger_memory_cleanup with dry_run false")]
+    [When("I call trigger_maintenance memory_cleanup with dry_run false")]
     public async Task WhenISweepDryRunFalse()
     {
         var projectId = (string)scenarioContext["ProjectId"];
@@ -1600,7 +1603,7 @@ public sealed class NativeMemorySteps(ScenarioContext scenarioContext)
         scenarioContext["HighRatedHash"] = entry.Hash;
     }
 
-    [When("I call trigger_memory_cleanup with dry_run=true")]
+    [When("I call trigger_maintenance memory_cleanup with dry_run=true")]
     public async Task WhenISweepDryRun()
     {
         var projectId = (string)scenarioContext["ProjectId"];
@@ -1623,7 +1626,7 @@ public sealed class NativeMemorySteps(ScenarioContext scenarioContext)
         (await _store.GetStatsAsync(projectId, CancellationToken.None)).EntryCount.ShouldBeGreaterThan(0);
     }
 
-    [When("I call trigger_memory_cleanup with dry_run=false")]
+    [When("I call trigger_maintenance memory_cleanup with dry_run=false")]
     public async Task WhenISweepDryRunFalse2()
     {
         var projectId = (string)scenarioContext["ProjectId"];

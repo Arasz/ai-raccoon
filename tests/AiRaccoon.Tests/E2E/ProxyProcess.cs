@@ -21,11 +21,11 @@ internal sealed class ProxyProcess : IAsyncDisposable
     public const string Stateful = "2025-11-25";
 
     private static readonly TimeSpan ReplyBudget = TimeSpan.FromSeconds(90);
-
-    private readonly Channel<string> _stdout = Channel.CreateUnbounded<string>();
-    private readonly StringBuilder _stderr = new();
     private readonly Process _process;
     private readonly string _revision;
+    private readonly StringBuilder _stderr = new();
+
+    private readonly Channel<string> _stdout = Channel.CreateUnbounded<string>();
     private bool _initialized;
     private int _nextId;
 
@@ -47,6 +47,16 @@ internal sealed class ProxyProcess : IAsyncDisposable
     }
 
     public bool HasExited => _process.HasExited;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!_process.HasExited)
+        {
+            await RaccoonProcess.KillTreeAndWaitAsync(_process, TimeSpan.FromSeconds(30), CancellationToken.None);
+        }
+
+        _process.Dispose();
+    }
 
     /// <summary>Starts the binary with <paramref name="arguments"/> and pumps its stdout and stderr; the
     /// client speaks <paramref name="revision"/> (<see cref="Stateless"/> or <see cref="Stateful"/>).</summary>
@@ -96,7 +106,7 @@ internal sealed class ProxyProcess : IAsyncDisposable
     public async Task<string[]> ListToolsAsync(CancellationToken cancellationToken)
     {
         await InitializeOnceAsync(cancellationToken);
-        var tools = await RequestAsync("tools/list", new JsonObject(), cancellationToken);
+        var tools = await RequestAsync("tools/list", [], cancellationToken);
         return [.. tools.GetProperty("tools").EnumerateArray().Select(tool => tool.GetProperty("name").GetString()!)];
     }
 
@@ -141,16 +151,6 @@ internal sealed class ProxyProcess : IAsyncDisposable
         }
 
         return _process.ExitCode;
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (!_process.HasExited)
-        {
-            await RaccoonProcess.KillTreeAndWaitAsync(_process, TimeSpan.FromSeconds(30), CancellationToken.None);
-        }
-
-        _process.Dispose();
     }
 
     private async Task<JsonElement> RequestAsync(string method, JsonObject parameters, CancellationToken cancellationToken)

@@ -59,12 +59,24 @@ public static class SearchParameterSettingsKeys
         return parsed;
     }
 
+    /// <summary>The docScoreFormula wire name for <see cref="Memory.DocScoreFormula.Max" />.</summary>
+    public const string DocScoreMax = "max";
+
+    /// <summary>The docScoreFormula wire name for <see cref="Memory.DocScoreFormula.Sum" />.</summary>
+    public const string DocScoreSum = "sum";
+
+    /// <summary>The candidateWindow wire name for <see cref="CandidateWindowMode.Max3X100" />.</summary>
+    public const string WindowMax3X100 = "max3x100";
+
+    /// <summary>The candidateWindow wire name for <see cref="CandidateWindowMode.Max5X50" />.</summary>
+    public const string WindowMax5X50 = "max5x50";
+
     /// <summary>Parses the wire names "max"/"sum" (case-insensitive), or null.</summary>
     public static DocScoreFormula? ParseDocScoreFormula(string? value) =>
         value?.Trim().ToLowerInvariant() switch
         {
-            "max" => Memory.DocScoreFormula.Max,
-            "sum" => Memory.DocScoreFormula.Sum,
+            DocScoreMax => Memory.DocScoreFormula.Max,
+            DocScoreSum => Memory.DocScoreFormula.Sum,
             _ => null
         };
 
@@ -72,8 +84,8 @@ public static class SearchParameterSettingsKeys
     public static CandidateWindowMode? ParseCandidateWindow(string? value) =>
         value?.Trim().ToLowerInvariant() switch
         {
-            "max3x100" => CandidateWindowMode.Max3X100,
-            "max5x50" => CandidateWindowMode.Max5X50,
+            WindowMax3X100 => CandidateWindowMode.Max3X100,
+            WindowMax5X50 => CandidateWindowMode.Max5X50,
             _ => null
         };
 

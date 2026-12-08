@@ -136,8 +136,8 @@ Feature: Native memory store (ai-raccoon MCP server)
             And the workspace row has status "Closed"
         Scenario: Sync and sweep structurally exclude workspace rows
             Given workspace "ws-1" contains an entry
-            When I call sync_to_cloud
-            And I call trigger_memory_cleanup with dry_run false
+            When I call trigger_maintenance cloud_sync
+            And I call trigger_maintenance memory_cleanup with dry_run false
             Then the workspace entry was never part of a sync payload
             And it was never a sweep candidate
 
@@ -159,30 +159,30 @@ Feature: Native memory store (ai-raccoon MCP server)
     @FR-NM-8 @AC-8
     Rule: Sync transports one snapshot file to S3-compatible storage and merges rows
         Scenario: Sync without credentials errors cleanly
-            When I call sync_to_cloud without sync credentials
+            When I call trigger_maintenance cloud_sync without sync credentials
             Then the tool errors with sync-not-configured
         Scenario: A sync pushes a consistent snapshot with a conditional write
             Given sync credentials are configured
-            When I call sync_to_cloud for project "acme-web"
+            When I call trigger_maintenance cloud_sync for project "acme-web"
             Then a snapshot object is uploaded with If-Match
             And the snapshot passed integrity check before upload
         Scenario: A concurrent remote change triggers a merge, never a silent drop
             Given the remote snapshot changed since the last pull
-            When I call sync_to_cloud
+            When I call trigger_maintenance cloud_sync
             Then the remote rows are merged row-wise
             And no local write since the last sync is lost
         Scenario: Deletes propagate through tombstones
             Given an entry was deleted locally since the last sync
-            When I call sync_to_cloud
+            When I call trigger_maintenance cloud_sync
             Then the deletion reaches the remote
             And the entry is not resurrected by the merge
         Scenario: Workspace rows never leave the bank
             Given workspace "ws-1" contains "private scratch"
-            When I call sync_to_cloud
+            When I call trigger_maintenance cloud_sync
             Then "private scratch" is not part of any synced payload
         Scenario: Merged rows are reindexed
             Given the remote contributed new rows
-            When I call sync_to_cloud
+            When I call trigger_maintenance cloud_sync
             Then the new rows are embedded and searchable
 
     @FR-NM-9 @AC-9

@@ -44,7 +44,7 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
             new SqliteMemorySourceStore(_factory), TestData.RealMarkdownChunker(),
             new FakeTimeProvider(new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)),
             TestData.CreateEmbeddingService(), null, null, null, null, null, null, null);
-        _tools = new EntryTools(store, codeSearch, gate, new EntryKindClassifier());
+        _tools = new EntryTools(store, codeSearch, gate, new EntryKindClassifier(), new NoOpSearchQualityService(), NullLogger<EntryTools>.Instance);
         await using var warm = await _factory.OpenBankAsync(TestContext.Current.CancellationToken);
     }
 
@@ -60,7 +60,7 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
         await SeedAsync(id: 1, projectId: "acme", path: "src/Bar.cs", value: "sealed class NarwhalTusk { }",
             lineStart: 5, lineEnd: 9);
 
-        var envelope = await _tools.GetEntry("acme", "hash-1", "code", TestContext.Current.CancellationToken);
+        var envelope = await _tools.GetEntry("acme", "hash-1", "code", cancellationToken: TestContext.Current.CancellationToken);
 
         envelope.Data!.Hash.ShouldBe("hash-1");
         envelope.Data!.Value.ShouldBe("sealed class NarwhalTusk { }");
@@ -73,7 +73,7 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
     public async Task GetEntry_UnknownHash_ThrowsUnknownHashException()
     {
         var ex = await Should.ThrowAsync<UnknownHashException>(() =>
-            _tools.GetEntry("acme", "does-not-exist", "code", TestContext.Current.CancellationToken));
+            _tools.GetEntry("acme", "does-not-exist", "code", cancellationToken: TestContext.Current.CancellationToken));
 
         ex.Message.ShouldContain("does-not-exist");
         ex.Message.ShouldContain("acme");
@@ -85,7 +85,7 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
         await SeedAsync(id: 1, projectId: "other", path: "src/Bar.cs", value: "class X { }", lineStart: 1, lineEnd: 1);
 
         await Should.ThrowAsync<UnknownHashException>(() =>
-            _tools.GetEntry("acme", "hash-1", "code", TestContext.Current.CancellationToken));
+            _tools.GetEntry("acme", "hash-1", "code", cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [RetryTheory]
@@ -98,7 +98,7 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
         var settings = new SqliteSettingsStore(_factory);
         await settings.SetSettingAsync(AccessModePolicy.ProjectSettingKey("acme"), mode, TestContext.Current.CancellationToken);
 
-        var envelope = await _tools.GetEntry("acme", "hash-1", "code", TestContext.Current.CancellationToken);
+        var envelope = await _tools.GetEntry("acme", "hash-1", "code", cancellationToken: TestContext.Current.CancellationToken);
 
         envelope.Data!.Hash.ShouldBe("hash-1");
     }
@@ -107,7 +107,7 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
     public async Task GetEntry_BlankProjectId_IsRefused()
     {
         var ex = await Should.ThrowAsync<McpException>(() =>
-            _tools.GetEntry("", "hash-1", "code", TestContext.Current.CancellationToken));
+            _tools.GetEntry("", "hash-1", "code", cancellationToken: TestContext.Current.CancellationToken));
 
         ex.Message.ShouldContain("projectId is required (no registered project's scope contains cwd");
     }
@@ -137,7 +137,7 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
 
     private async Task<JsonElement> ReadDataAsync(string entryType)
     {
-        var envelope = await _tools.GetEntry("acme", "hash-1", entryType, TestContext.Current.CancellationToken);
+        var envelope = await _tools.GetEntry("acme", "hash-1", entryType, cancellationToken: TestContext.Current.CancellationToken);
         var json = JsonSerializer.Serialize(envelope.Data, ToolWireOptions.Value);
         return JsonDocument.Parse(json).RootElement.Clone();
     }
@@ -149,9 +149,9 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
         await SeedMemoryAsync("hash-1", "note.md", "memory value", "memory", "project", "acme");
         await SeedMemoryAsync("hash-1", "file.md", "file value", "file", "shared", null);
 
-        var memory = (await _tools.GetEntry("acme", "hash-1", "memory", TestContext.Current.CancellationToken)).Data!;
-        var file = (await _tools.GetEntry("acme", "hash-1", "file", TestContext.Current.CancellationToken)).Data!;
-        var code = (await _tools.GetEntry("acme", "hash-1", "code", TestContext.Current.CancellationToken)).Data!;
+        var memory = (await _tools.GetEntry("acme", "hash-1", "memory", cancellationToken: TestContext.Current.CancellationToken)).Data!;
+        var file = (await _tools.GetEntry("acme", "hash-1", "file", cancellationToken: TestContext.Current.CancellationToken)).Data!;
+        var code = (await _tools.GetEntry("acme", "hash-1", "code", cancellationToken: TestContext.Current.CancellationToken)).Data!;
 
         memory.Value.ShouldBe("memory value");
         memory.Corpus.ShouldBe("memory");
@@ -171,7 +171,7 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
     {
         await SeedMemoryAsync("unclassified", "note.md", "agent note", storedKind, "project", "acme");
         await Should.ThrowAsync<UnknownHashException>(() =>
-            _tools.GetEntry("acme", "unclassified", "memory", TestContext.Current.CancellationToken));
+            _tools.GetEntry("acme", "unclassified", "memory", cancellationToken: TestContext.Current.CancellationToken));
         await using var connection = await _factory.OpenBankAsync(TestContext.Current.CancellationToken);
         (await connection.ExecuteScalarAsync<string>("SELECT entry_type FROM entries WHERE hash='unclassified'"))
             .ShouldBe(storedKind);
@@ -183,10 +183,10 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
         await SeedMemoryAsync("note", "note.md", "private note", "memory", "project", "other");
         await SeedMemoryAsync("file", "file.md", "document", "file", "project", "acme");
         await Should.ThrowAsync<UnknownHashException>(() =>
-            _tools.GetEntry("acme", "note", "memory", TestContext.Current.CancellationToken));
+            _tools.GetEntry("acme", "note", "memory", cancellationToken: TestContext.Current.CancellationToken));
         await Should.ThrowAsync<UnknownHashException>(() =>
-            _tools.GetEntry("acme", "file", "memory", TestContext.Current.CancellationToken));
-        var file = await _tools.GetEntry("acme", "file", "file", TestContext.Current.CancellationToken);
+            _tools.GetEntry("acme", "file", "memory", cancellationToken: TestContext.Current.CancellationToken));
+        var file = await _tools.GetEntry("acme", "file", "file", cancellationToken: TestContext.Current.CancellationToken);
         file.Data!.Value.ShouldBe("document");
     }
 
@@ -198,7 +198,7 @@ public sealed class GetEntryCodeToolTests : IAsyncLifetime
     public async Task GetEntry_InvalidSelection_IsInvalidParams(string entryType)
     {
         var error = await Should.ThrowAsync<McpException>(() =>
-            _tools.GetEntry("acme", "hash-1", entryType, TestContext.Current.CancellationToken));
+            _tools.GetEntry("acme", "hash-1", entryType, cancellationToken: TestContext.Current.CancellationToken));
         error.Message.ShouldStartWith("invalid-params:");
     }
 

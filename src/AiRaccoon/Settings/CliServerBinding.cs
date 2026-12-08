@@ -3,6 +3,7 @@ using AiRaccoon.Core.Memory.Filtering;
 using AiRaccoon.Core.Projects;
 using AiRaccoon.Core.Watch;
 using AiRaccoon.Decisions.Client;
+using AiRaccoon.Sharing;
 using CommunityToolkit.Diagnostics;
 
 namespace AiRaccoon.Settings;
@@ -30,6 +31,7 @@ internal static class CliServerBinding
             services.AddSingleton<IProjectDirectory>(store);
             services.AddSingleton<IWatchControl>(store);
             services.AddSingleton<IDecisionClient>(store);
+            services.AddSingleton<IPromotionCandidates>(store);
         }
     }
 }

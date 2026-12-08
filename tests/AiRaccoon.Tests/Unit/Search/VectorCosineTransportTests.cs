@@ -27,14 +27,11 @@ public sealed class VectorCosineTransportTests
 
     private const double Tolerance = 1e-9;
 
-    private static MemorySearchResult Candidate(string hash, double ranking, string path, double? contentCosine = null) =>
-        new(hash, ranking, path, "snippet", ContentCosine: contentCosine);
+    private static MemorySearchResult Candidate(string hash, double ranking, string path, double? contentCosine = null) => new(hash, ranking, path, "snippet", ContentCosine: contentCosine);
 
-    private static SqliteMemoryStore.VectorRow Row(string hash) =>
-        new SqliteMemoryStore.VectorRow { Hash = hash, Path = $"{hash}.md", Value = $"value {hash}" };
+    private static SqliteMemoryStore.VectorRow Row(string hash) => new() { Hash = hash, Path = $"{hash}.md", Value = $"value {hash}" };
 
-    private static SqliteMemoryStore.SearchRow FtsRow(string hash, double ranking) =>
-        new SqliteMemoryStore.SearchRow { Hash = hash, Ranking = ranking, Path = $"{hash}.md", Value = $"value {hash}" };
+    private static SqliteMemoryStore.SearchRow FtsRow(string hash, double ranking) => new() { Hash = hash, Ranking = ranking, Path = $"{hash}.md", Value = $"value {hash}" };
 
     /// <summary>
     ///     Builders carry both scores verbatim and independently: the alpha-fused score (zero and
@@ -336,6 +333,7 @@ public sealed class VectorCosineTransportTests
             Candidate("b", 0.0, "b.md", contentCosine: 0.8),
             Candidate("a", 0.0, "a.md", contentCosine: 0.7),
         };
+
         FuseWithEvidenceResult Run(IReadOnlyList<MemorySearchResult> fts) =>
             ReciprocalRankFusion.FuseWithEvidence(
                 [new NamedWeightedCandidates(fts, 1.0, "fts"), new NamedWeightedCandidates(vector, 1.0, "vector")],
@@ -356,11 +354,12 @@ public sealed class VectorCosineTransportTests
             StatsShouldMatch(other.Stats, baseline.Stats);
         }
 
-        IReadOnlyList<MemorySearchResult> FtsScaled(double scale) => new[]
-        {
-            Candidate("a", -2.0 * scale, "a.md"),
-            Candidate("b", -2.5 * scale, "b.md"),
-        };
+        IReadOnlyList<MemorySearchResult> FtsScaled(double scale) =>
+            new[]
+            {
+                Candidate("a", -2.0 * scale, "a.md"),
+                Candidate("b", -2.5 * scale, "b.md"),
+            };
     }
 
     private static void StatsShouldMatch(FusionStats? actual, FusionStats? expected)

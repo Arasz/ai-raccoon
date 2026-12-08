@@ -21,7 +21,7 @@ internal static class FileTree
             {
                 if (!node.TryGetValue(segments[i], out var child) || child is not SortedDictionary<string, object> dir)
                 {
-                    dir = new SortedDictionary<string, object>(StringComparer.Ordinal);
+                    dir = [with(StringComparer.Ordinal)];
                     node[segments[i]] = dir;
                 }
 

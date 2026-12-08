@@ -20,16 +20,6 @@ public class ModelDownloadPlannerTests
     private const string DataOid = "1eebfb28493f67bba03ce0ef64bfdc7fc5a3bd9d7493f818bb1d78cd798416b4";
     private const string SpmOid = "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865";
 
-    private static readonly HfTreeEntry Onnx = new("onnx/model.onnx", "file", 724_923, OnnxOid);
-    private static readonly HfTreeEntry OnnxData = new("onnx/model.onnx_data", "file", 2_266_820_608, DataOid);
-    private static readonly HfTreeEntry RootOnnx = new("model.onnx", "file", 724_923, OnnxOid);
-    private static readonly HfTreeEntry Spm = new("onnx/sentencepiece.bpe.model", "file", 5_069_051, SpmOid);
-    private static readonly HfTreeEntry Vocab = new("vocab.txt", "file", 231_508, null);
-    private static readonly HfTreeEntry Config = new("onnx/config.json", "file", 698, null);
-    private static readonly HfTreeEntry TokenizerConfig = new("onnx/tokenizer_config.json", "file", 1_173, null);
-    private static readonly HfTreeEntry PoolingConfig = new("1_Pooling/config.json", "file", 412, null);
-    private static readonly HfTreeEntry Modules = new("modules.json", "file", 512, null);
-
     private const string XlmRobertaConfig = """{"model_type": "xlm-roberta", "hidden_size": 1024, "max_position_embeddings": 8194, "vocab_size": 250002}""";
 
     private const string XlmRobertaTokenizerConfig =
@@ -60,12 +50,41 @@ public class ModelDownloadPlannerTests
         }
         """;
 
-    private static OnnxGraphProbe BgeM3Probe() => new(
-        ExternalDataFiles: ["model.onnx_data"],
-        InputNames: ["input_ids", "attention_mask"],
-        OutputNames: ["token_embeddings", "sentence_embedding"],
-        IrVersion: 6,
-        OpsetVersion: 17);
+    private const string BertTokenizerConfigNoDecoder =
+        """
+        { "cls_token": "[CLS]", "sep_token": "[SEP]", "unk_token": "[UNK]", "pad_token": "[PAD]" }
+        """;
+
+    private const string BertTokenizerConfig =
+        """
+        {
+          "bos_token": "[CLS]", "eos_token": "[SEP]", "unk_token": "[UNK]", "pad_token": "[PAD]",
+          "added_tokens_decoder": {
+            "0": { "content": "[PAD]", "special": true },
+            "101": { "content": "[CLS]", "special": true },
+            "102": { "content": "[SEP]", "special": true },
+            "100": { "content": "[UNK]", "special": true }
+          }
+        }
+        """;
+
+    private static readonly HfTreeEntry Onnx = new("onnx/model.onnx", "file", 724_923, OnnxOid);
+    private static readonly HfTreeEntry OnnxData = new("onnx/model.onnx_data", "file", 2_266_820_608, DataOid);
+    private static readonly HfTreeEntry RootOnnx = new("model.onnx", "file", 724_923, OnnxOid);
+    private static readonly HfTreeEntry Spm = new("onnx/sentencepiece.bpe.model", "file", 5_069_051, SpmOid);
+    private static readonly HfTreeEntry Vocab = new("vocab.txt", "file", 231_508, null);
+    private static readonly HfTreeEntry Config = new("onnx/config.json", "file", 698, null);
+    private static readonly HfTreeEntry TokenizerConfig = new("onnx/tokenizer_config.json", "file", 1_173, null);
+    private static readonly HfTreeEntry PoolingConfig = new("1_Pooling/config.json", "file", 412, null);
+    private static readonly HfTreeEntry Modules = new("modules.json", "file", 512, null);
+
+    private static OnnxGraphProbe BgeM3Probe() =>
+        new(
+            ExternalDataFiles: ["model.onnx_data"],
+            InputNames: ["input_ids", "attention_mask"],
+            OutputNames: ["token_embeddings", "sentence_embedding"],
+            IrVersion: 6,
+            OpsetVersion: 17);
 
     /// <summary>Probe for ad-hoc trees that omit the external-data sibling.</summary>
     private static ModelDownloadPlanner Planner() => new();
@@ -78,7 +97,7 @@ public class ModelDownloadPlannerTests
     ];
 
     private static Dictionary<string, string> BgeM3Raw(string modelType = "xlm-roberta") =>
-        new Dictionary<string, string>
+        new()
         {
             ["onnx/config.json"] = XlmRobertaConfig.Replace("\"xlm-roberta\"", $"\"{modelType}\""),
             ["onnx/tokenizer_config.json"] = XlmRobertaTokenizerConfig
@@ -492,7 +511,8 @@ public class ModelDownloadPlannerTests
         var tree = BgeM3Tree().Append(PoolingConfig).Append(Modules).ToList();
         var raw = BgeM3Raw();
         raw["1_Pooling/config.json"] = """{"word_embedding_dimension": 1024, "pooling_mode_cls_token": true, "pooling_mode_mean_tokens": false}""";
-        raw["modules.json"] = """[{"idx": 0, "name": "1_Pooling", "path": "", "type": "sentence_transformers.models.Pooling"}, {"idx": 1, "name": "2_Normalize", "path": "", "type": "sentence_transformers.models.Normalize"}]""";
+        raw["modules.json"] =
+            """[{"idx": 0, "name": "1_Pooling", "path": "", "type": "sentence_transformers.models.Pooling"}, {"idx": 1, "name": "2_Normalize", "path": "", "type": "sentence_transformers.models.Normalize"}]""";
 
         var plan = Planner().BuildPlan("BAAI/bge-m3", "main", tree, raw, BgeM3Probe());
 
@@ -511,7 +531,8 @@ public class ModelDownloadPlannerTests
         var tree = BgeM3Tree().Append(PoolingConfig).Append(Modules).ToList();
         var raw = BgeM3Raw();
         raw["1_Pooling/config.json"] = """{"word_embedding_dimension": 1024, "pooling_mode_cls_token": true, "pooling_mode_mean_tokens": false}""";
-        raw["modules.json"] = """[{"idx": 0, "name": "1_Pooling", "path": "", "type": "sentence_transformers.models.Pooling"}, {"idx": 1, "name": "2_Normalize", "path": "", "type": "sentence_transformers.models.Normalize"}]""";
+        raw["modules.json"] =
+            """[{"idx": 0, "name": "1_Pooling", "path": "", "type": "sentence_transformers.models.Pooling"}, {"idx": 1, "name": "2_Normalize", "path": "", "type": "sentence_transformers.models.Normalize"}]""";
         var probe = BgeM3Probe() with { OutputNames = ["token_embeddings"] };
 
         var plan = Planner().BuildPlan("BAAI/bge-m3", "main", tree, raw, probe);
@@ -536,7 +557,8 @@ public class ModelDownloadPlannerTests
         var tree = BgeM3Tree().Append(PoolingConfig).Append(Modules).ToList();
         var raw = BgeM3Raw();
         raw["1_Pooling/config.json"] = """{"word_embedding_dimension": 1024, "pooling_mode_cls_token": true, "pooling_mode_mean_tokens": false}""";
-        raw["modules.json"] = """[{"idx": 0, "name": "1_Pooling", "path": "", "type": "sentence_transformers.models.Pooling"}, {"idx": 1, "name": "2_Normalize", "path": "", "type": "sentence_transformers.models.Normalize"}]""";
+        raw["modules.json"] =
+            """[{"idx": 0, "name": "1_Pooling", "path": "", "type": "sentence_transformers.models.Pooling"}, {"idx": 1, "name": "2_Normalize", "path": "", "type": "sentence_transformers.models.Normalize"}]""";
         var probe = BgeM3Probe() with { OutputNames = ["sentence_embedding"] };
 
         var plan = Planner().BuildPlan("BAAI/bge-m3", "main", tree, raw, probe);
@@ -710,17 +732,13 @@ public class ModelDownloadPlannerTests
         plan.ProvenanceFiles.Select(f => f.Path).ShouldContain("onnx/tokenizer_config.json");
     }
 
-    private static TokenizerFamily FamilyOf(string kebab) => kebab switch
-    {
-        "bert-wordpiece" => TokenizerFamily.BertWordpiece,
-        "sentencepiece" => TokenizerFamily.SentencePiece,
-        _ => TokenizerFamily.TokenizerJson
-    };
-
-    private const string BertTokenizerConfigNoDecoder =
-        """
-        { "cls_token": "[CLS]", "sep_token": "[SEP]", "unk_token": "[UNK]", "pad_token": "[PAD]" }
-        """;
+    private static TokenizerFamily FamilyOf(string kebab) =>
+        kebab switch
+        {
+            "bert-wordpiece" => TokenizerFamily.BertWordpiece,
+            "sentencepiece" => TokenizerFamily.SentencePiece,
+            _ => TokenizerFamily.TokenizerJson
+        };
 
     private static Dictionary<string, string> BertRaw(string tokenizerConfig) =>
         new()
@@ -728,19 +746,6 @@ public class ModelDownloadPlannerTests
             ["onnx/config.json"] = """{"model_type": "bert", "hidden_size": 384, "max_position_embeddings": 512}""",
             ["onnx/tokenizer_config.json"] = tokenizerConfig
         };
-
-    private const string BertTokenizerConfig =
-        """
-        {
-          "bos_token": "[CLS]", "eos_token": "[SEP]", "unk_token": "[UNK]", "pad_token": "[PAD]",
-          "added_tokens_decoder": {
-            "0": { "content": "[PAD]", "special": true },
-            "101": { "content": "[CLS]", "special": true },
-            "102": { "content": "[SEP]", "special": true },
-            "100": { "content": "[UNK]", "special": true }
-          }
-        }
-        """;
 
     /// <summary>
     ///     Regression from the real WP5 download: bge-m3's modules.json names the Normalize module
@@ -755,10 +760,10 @@ public class ModelDownloadPlannerTests
         var raw = BgeM3Raw();
         raw["1_Pooling/config.json"] = """{"word_embedding_dimension": 1024, "pooling_mode_cls_token": true}""";
         raw["modules.json"] = """
-            [{"idx": 0, "name": "0", "path": "", "type": "sentence_transformers.models.Transformer"},
-             {"idx": 1, "name": "1", "path": "1_Pooling", "type": "sentence_transformers.models.Pooling"},
-             {"idx": 2, "name": "2", "path": "2_Normalize", "type": "sentence_transformers.models.Normalize"}]
-            """;
+                              [{"idx": 0, "name": "0", "path": "", "type": "sentence_transformers.models.Transformer"},
+                               {"idx": 1, "name": "1", "path": "1_Pooling", "type": "sentence_transformers.models.Pooling"},
+                               {"idx": 2, "name": "2", "path": "2_Normalize", "type": "sentence_transformers.models.Normalize"}]
+                              """;
 
         var plan = Planner().BuildPlan("BAAI/bge-m3", "main", tree, raw, BgeM3Probe());
 
@@ -777,11 +782,11 @@ public class ModelDownloadPlannerTests
     {
         var raw = BgeM3Raw();
         raw["onnx/tokenizer_config.json"] = """
-            {"tokenizer_class": "XLMRobertaTokenizer", "bos_token": "<s>", "eos_token": "</s>",
-             "unk_token": "<unk>", "pad_token": "<pad>",
-             "added_tokens_decoder": {"0": {"content": "<s>"}, "1": {"content": "<pad>"},
-                                      "2": {"content": "</s>"}, "3": {"content": "<unk>"}}}
-            """;
+                                            {"tokenizer_class": "XLMRobertaTokenizer", "bos_token": "<s>", "eos_token": "</s>",
+                                             "unk_token": "<unk>", "pad_token": "<pad>",
+                                             "added_tokens_decoder": {"0": {"content": "<s>"}, "1": {"content": "<pad>"},
+                                                                      "2": {"content": "</s>"}, "3": {"content": "<unk>"}}}
+                                            """;
 
         var plan = Planner().BuildPlan("BAAI/bge-m3", "main", BgeM3Tree(), raw, BgeM3Probe());
 
@@ -799,11 +804,11 @@ public class ModelDownloadPlannerTests
     {
         var raw = BgeM3Raw();
         raw["onnx/tokenizer_config.json"] = """
-            {"tokenizer_class": "XLMRobertaTokenizer", "bos_token": "<s>", "eos_token": "</s>",
-             "unk_token": "<unk>", "pad_token": "<pad>",
-             "added_tokens_decoder": {"0": {"content": "<s>"}, "1": {"content": "<pad>"},
-                                      "2": {"content": "</s>"}, "3": {"content": "<unk>"}}}
-            """;
+                                            {"tokenizer_class": "XLMRobertaTokenizer", "bos_token": "<s>", "eos_token": "</s>",
+                                             "unk_token": "<unk>", "pad_token": "<pad>",
+                                             "added_tokens_decoder": {"0": {"content": "<s>"}, "1": {"content": "<pad>"},
+                                                                      "2": {"content": "</s>"}, "3": {"content": "<unk>"}}}
+                                            """;
 
         var plan = Planner().BuildPlan("BAAI/bge-m3", "main", BgeM3Tree(), raw, BgeM3Probe());
 
@@ -823,9 +828,9 @@ public class ModelDownloadPlannerTests
     {
         var raw = BgeM3Raw();
         raw["onnx/tokenizer_config.json"] = """
-            {"tokenizer_class": "XLMRobertaTokenizer", "bos_token": "<s>", "eos_token": "</s>",
-             "unk_token": "<unk>", "pad_token": "<pad>"}
-            """;
+                                            {"tokenizer_class": "XLMRobertaTokenizer", "bos_token": "<s>", "eos_token": "</s>",
+                                             "unk_token": "<unk>", "pad_token": "<pad>"}
+                                            """;
 
         var plan = Planner().BuildPlan("BAAI/bge-m3", "main", BgeM3Tree(), raw, BgeM3Probe());
 
@@ -846,9 +851,9 @@ public class ModelDownloadPlannerTests
         var raw = BgeM3Raw();
         raw["onnx/config.json"] = """{"model_type": "xlm-roberta", "hidden_size": 1024, "max_position_embeddings": 8194, "vocab_size": 4}""";
         raw["onnx/tokenizer_config.json"] = """
-            {"tokenizer_class": "XLMRobertaTokenizer", "bos_token": "<s>", "eos_token": "</s>",
-             "unk_token": "<unk>", "pad_token": "<pad>"}
-            """;
+                                            {"tokenizer_class": "XLMRobertaTokenizer", "bos_token": "<s>", "eos_token": "</s>",
+                                             "unk_token": "<unk>", "pad_token": "<pad>"}
+                                            """;
         var vocabulary = new Dictionary<string, int> { ["<pad>"] = 0, ["<unk>"] = 1, ["<s>"] = 2, ["</s>"] = 3 };
 
         var plan = Planner().BuildPlan("BAAI/bge-m3", "main", BgeM3Tree(), raw, BgeM3Probe(),
@@ -876,9 +881,9 @@ public class ModelDownloadPlannerTests
         var raw = BgeM3Raw();
         raw["onnx/config.json"] = """{"model_type": "xlm-roberta", "hidden_size": 1024, "max_position_embeddings": 8194, "vocab_size": 6}""";
         raw["onnx/tokenizer_config.json"] = """
-            {"tokenizer_class": "XLMRobertaTokenizer", "bos_token": "<s>", "eos_token": "</s>",
-             "unk_token": "<unk>", "pad_token": "<pad>"}
-            """;
+                                            {"tokenizer_class": "XLMRobertaTokenizer", "bos_token": "<s>", "eos_token": "</s>",
+                                             "unk_token": "<unk>", "pad_token": "<pad>"}
+                                            """;
         var vocabulary = new Dictionary<string, int> { ["<unk>"] = 0, ["<s>"] = 1, ["</s>"] = 2, ["x"] = 3 };
 
         var ex = Should.Throw<ModelDownloadPlanException>(() =>
@@ -898,9 +903,9 @@ public class ModelDownloadPlannerTests
     {
         var raw = BgeM3Raw();
         raw["onnx/tokenizer_config.json"] = """
-            {"tokenizer_class": "T5Tokenizer", "unk_token": "<unk>", "pad_token": "<pad>",
-             "added_tokens_decoder": {"0": {"content": "<pad>"}, "1": {"content": "<unk>"}}}
-            """;
+                                            {"tokenizer_class": "T5Tokenizer", "unk_token": "<unk>", "pad_token": "<pad>",
+                                             "added_tokens_decoder": {"0": {"content": "<pad>"}, "1": {"content": "<unk>"}}}
+                                            """;
 
         var plan = Planner().BuildPlan("BAAI/bge-m3", "main", BgeM3Tree(), raw, BgeM3Probe());
 
@@ -912,9 +917,9 @@ public class ModelDownloadPlannerTests
     {
         var raw = BgeM3Raw();
         raw["onnx/tokenizer_config.json"] = """
-            {"tokenizer_class": "T5Tokenizer", "unk_token": "<unk>", "pad_token": "<pad>",
-             "added_tokens_decoder": {"0": {"content": "<pad>"}, "1": {"content": "<unk>"}}}
-            """;
+                                            {"tokenizer_class": "T5Tokenizer", "unk_token": "<unk>", "pad_token": "<pad>",
+                                             "added_tokens_decoder": {"0": {"content": "<pad>"}, "1": {"content": "<unk>"}}}
+                                            """;
 
         var plan = Planner().BuildPlan("BAAI/bge-m3", "main", BgeM3Tree(), raw, BgeM3Probe());
 
@@ -935,50 +940,50 @@ public class ModelDownloadPlannerTests
         };
 
         var sfrConfig = """
-            {
-              "architectures": ["NewModel"],
-              "auto_map": {
-                "AutoConfig": "Alibaba-NLP/new-impl--configuration.NewConfig",
-                "AutoModel": "Alibaba-NLP/new-impl--modeling.NewModel"
-              },
-              "hidden_size": 1024,
-              "max_position_embeddings": 8192,
-              "model_type": "new",
-              "vocab_size": 30528
-            }
-            """;
+                        {
+                          "architectures": ["NewModel"],
+                          "auto_map": {
+                            "AutoConfig": "Alibaba-NLP/new-impl--configuration.NewConfig",
+                            "AutoModel": "Alibaba-NLP/new-impl--modeling.NewModel"
+                          },
+                          "hidden_size": 1024,
+                          "max_position_embeddings": 8192,
+                          "model_type": "new",
+                          "vocab_size": 30528
+                        }
+                        """;
 
         var sfrTokenizerConfig = """
-            {
-              "tokenizer_class": "BertTokenizer",
-              "cls_token": "[CLS]",
-              "sep_token": "[SEP]",
-              "pad_token": "[PAD]",
-              "unk_token": "[UNK]",
-              "added_tokens_decoder": {
-                "0": { "content": "[PAD]", "special": true },
-                "100": { "content": "[UNK]", "special": true },
-                "101": { "content": "[CLS]", "special": true },
-                "102": { "content": "[SEP]", "special": true },
-                "103": { "content": "[MASK]", "special": true }
-              }
-            }
-            """;
+                                 {
+                                   "tokenizer_class": "BertTokenizer",
+                                   "cls_token": "[CLS]",
+                                   "sep_token": "[SEP]",
+                                   "pad_token": "[PAD]",
+                                   "unk_token": "[UNK]",
+                                   "added_tokens_decoder": {
+                                     "0": { "content": "[PAD]", "special": true },
+                                     "100": { "content": "[UNK]", "special": true },
+                                     "101": { "content": "[CLS]", "special": true },
+                                     "102": { "content": "[SEP]", "special": true },
+                                     "103": { "content": "[MASK]", "special": true }
+                                   }
+                                 }
+                                 """;
 
         var sfrPooling = """
-            {
-              "word_embedding_dimension": 1024,
-              "pooling_mode_cls_token": true,
-              "pooling_mode_mean_tokens": false
-            }
-            """;
+                         {
+                           "word_embedding_dimension": 1024,
+                           "pooling_mode_cls_token": true,
+                           "pooling_mode_mean_tokens": false
+                         }
+                         """;
 
         var sfrModules = """
-            [
-              { "idx": 0, "name": "0", "path": "", "type": "sentence_transformers.models.Transformer" },
-              { "idx": 1, "name": "1", "path": "1_Pooling", "type": "sentence_transformers.models.Pooling" }
-            ]
-            """;
+                         [
+                           { "idx": 0, "name": "0", "path": "", "type": "sentence_transformers.models.Transformer" },
+                           { "idx": 1, "name": "1", "path": "1_Pooling", "type": "sentence_transformers.models.Pooling" }
+                         ]
+                         """;
 
         var raw = new Dictionary<string, string>
         {

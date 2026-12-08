@@ -13,14 +13,12 @@ public sealed class SearchDispatcher(
     ISharedProjectScope scope)
     : ISearchDispatcher
 {
-    private readonly ISharedProjectScope _scope = scope;
-
     public async Task<SearchDispatchResult> DispatchAsync(SearchQuery searchQuery, string rawScope,
         string correlationId, string sessionId, int? codeLimit = null, double? codeMinRelativeScore = null,
         CancellationToken cancellationToken = default)
     {
         var entryTypes = searchQuery.EntryTypes;
-        _scope.EnsureCanExecuteInSharedScope(searchQuery);
+        scope.EnsureCanExecuteInSharedScope(searchQuery);
         SearchResults? memorySearchResults = null;
         IReadOnlyList<MemorySearchResult> results = [];
         if ((entryTypes & (EntryType.Memory | EntryType.File)) != 0)

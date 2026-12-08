@@ -10,8 +10,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 using SqliteMemoryStore = AiRaccoon.Infrastructure.Sqlite.Memory.SqliteMemoryStore;
 
 namespace AiRaccoon.Tests.E2E;
@@ -64,7 +64,7 @@ public sealed class CwdDefaultProjectIdE2ETests : IAsyncLifetime
         Text(search).ShouldContain("cwd default resolution fact xyzzy");
 
         // The resolved id is laneA on a second tool too — stats is scoped to the resolved project.
-        var stats = await CallAsync("get_store_statistics");
+        var stats = await CallAsync("get_statistics");
         Text(stats).ShouldContain("project:laneA");
     }
 
@@ -73,7 +73,7 @@ public sealed class CwdDefaultProjectIdE2ETests : IAsyncLifetime
     {
         // The factory seeds ingest.scope.global (TempPath + DataRoot), but the resolver skips the
         // global key, and no watch rows exist: no project surface contains the cwd.
-        var result = await _client.CallToolAsync("get_store_statistics", new Dictionary<string, object?>(),
+        var result = await _client.CallToolAsync("get_statistics", new Dictionary<string, object?>(),
             cancellationToken: TestContext.Current.CancellationToken);
 
         // Cwd-tolerant: assert the stable prefix + tail around the probed working directory.
