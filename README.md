@@ -158,6 +158,7 @@ Skills and harness integrations (Claude Code first; pi and Codex planned) live i
 
 ## Contributing & Security
 
+- [CONTRIBUTING.md](CONTRIBUTING.md) holds the local build, the test groups, and what a pull request carries.
 - [CLAUDE.md](CLAUDE.md) holds repo conventions, including the mandatory TDD workflow.
 - Before packing the tool from source, run `python3 scripts/download-embedding-model.py`. The bundled
   model's weights are downloaded, not committed, and `dotnet pack` stops without them.

@@ -1,0 +1,68 @@
+name: Feature request
+description: Something you cannot do with racmem today.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem before the solution. A use case that racmem cannot serve today is
+        easier to judge than a proposed implementation.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and where racmem stops you.
+      placeholder: I work across three repositories and want the shared tier to ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like to see
+      description: The behavior you expect. Name the tool, command or setting you would use if it existed.
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do instead today
+      description: A workaround you use, or the tool you use in place of racmem.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Which part of racmem would change
+      options:
+        - MCP tool surface
+        - CLI (racmem)
+        - Storage and search
+        - The watch and indexing pipeline
+        - Documentation
+        - Something else, described above
+    validations:
+      required: true
+
+  - type: dropdown
+    id: contribution
+    attributes:
+      label: Would you send a pull request for it?
+      options:
+        - Yes
+        - Yes, with guidance on where the change belongs
+        - No
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I searched the existing issues and the decisions in `docs/adr/` for this request.
+          required: true
