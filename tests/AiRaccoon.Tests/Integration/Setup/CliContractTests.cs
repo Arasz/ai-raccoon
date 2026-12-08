@@ -29,7 +29,7 @@ public sealed class CliContractTests : IAsyncLifetime
     private static readonly TimeSpan HardCap = TimeSpan.FromSeconds(60);
 
     /// <summary>The N1 shared-backend disclosure every settings-routed acquire writes through
-    /// <see cref="IDisclosureOutput" /> — on the cold start and on reuse alike: the backend outlives
+    /// <see cref="IDisclosureSink" /> — on the cold start and on reuse alike: the backend outlives
     /// this command under its own idle timeout. It is not a log record (ADR-0156 amendment,
     /// 2026-12-08), so it reaches stderr unprefixed whatever the console floor is. Present in every
     /// scenario that reaches the server, absent from the ones rejected before the acquire (argument
@@ -67,21 +67,21 @@ public sealed class CliContractTests : IAsyncLifetime
         new(["settings", "maintenance", "sweep", "bogus"], 11, "",
             "Required command was not provided.\nUnrecognized command or argument 'bogus'.\n\n" +
             "Description:\n" +
-            "  Background reaper configuration: the kill switch, the cadence and the rating threshold it deletes below. The reaper is ON by default — 'sweep disable' is how you disarm it. Per-entry TTLs are data, set by the update_memory tool, not configured here.\n\n" +
+            "  Expired-entry reaper: its kill switch, cadence and the rating it deletes below\n\n" +
             "Usage:\n" +
             $"  {ToolName.Command} settings maintenance sweep [command] [options]\n\n" +
             "Options:\n" +
             "  -?, -h, --help  Show help and usage information\n\n" +
             "Commands:\n" +
-            "  enable                    Arms the background reaper (the default: it deletes expired entries on its cadence)\n" +
-            "  disable                   Disarms the background reaper — nothing is deleted until it is enabled again\n" +
-            "  interval-hours <1..8760>  Sets the reaper cadence in hours (1..8760, default 24); applies live, no server restart needed\n" +
-            "  threshold                 Sweep rating threshold\n" +
-            "  list, show                Shows the whole policy: enabled, interval hours and threshold (row values, else the defaults)"),
+            "  enable                  Arms the background reaper, which is the default\n" +
+            "  disable                 Disarms the reaper; nothing is deleted until it is enabled again\n" +
+            "  interval-hours <hours>  Reaper cadence in hours, 1 to 8760, default 24; applies without a restart\n" +
+            "  threshold <0..1>        Rating below which an expired entry is deleted; 0 to 1, default 0.3\n" +
+            "  list                    Shows the whole policy: enabled, interval hours and threshold"),
         new(["model", "embedding", "set", "openai"], 12, "",
             "Required argument 'model-id' missing for command: 'openai'.\n\n" +
             "Description:\n" +
-            "  Routes through an OpenAI-compatible endpoint; key via --api-key (persisted in settings)\n\n" +
+            "  Routes through an OpenAI-compatible endpoint; the key comes from --api-key\n\n" +
             "Usage:\n" +
             $"  {ToolName.Command} model embedding set openai <model> [<base-url>] [options]\n\n" +
             "Arguments:\n" +
@@ -89,7 +89,7 @@ public sealed class CliContractTests : IAsyncLifetime
             "  <url>\n\n" +
             "Options:\n" +
             "  --api-key <key>  API key persisted in the settings table\n" +
-            "  --dims <n>       Output dimension the endpoint returns (sqlite-vec cannot infer it)\n" +
+            "  --dims <n>       Output dimension the endpoint returns; sqlite-vec cannot infer it\n" +
             "  -?, -h, --help   Show help and usage information")
     ];
 
