@@ -52,7 +52,7 @@ public sealed class AppRunnerUnrecognisedVerbTests : IDisposable
     [Theory]
     [InlineData("--attach")]
     [InlineData("serve", "--attach")]
-    [InlineData("settings", "noise", "show", "--attach")]
+    [InlineData("settings", "maintenance", "noise", "list", "--attach")]
     public async Task StrayAttach_FailsToParse_InEitherSpelling(params string[] args)
     {
         var runner = new AppRunner();

@@ -217,13 +217,36 @@ The 2026-12-05 amendment set the quiet-mode file's floor to `Warning` and left t
 host's own default, `Information`. That default printed four `System.Net.Http.HttpClient` lines per
 relayed request (two handler stages, start and end) on the terminal the operator reads warnings on.
 The console's floor is now the same resolution as the file's — `--log-level`, then
-`AIRACCOON_LOG_LEVEL`, then `Warning` — applied to both console paths: the `serve` host
-(`HostLogging`) and the bare launch's proxy/CLI (`AppRunner.ConfigureCliLogging`). The floor is a
-rule on the console provider, not a global minimum, so providers with their own levels (the bank
-sink, `EventSource`, a test's provider) keep them. `--log-level information` still gives the old
-console behaviour back.
+`AIRACCOON_LOG_LEVEL`, then `Warning` — applied to the two long-lived consoles: the `serve`
+host (`HostLogging`) and the bare launch's proxy (`AppRunner.ConfigureCliLogging`, opted in by
+`RunProxy`). One-shot CLI commands keep the host default — corrected in 6.0.0, after 5.0.3's
+first cut hid a settings command's disclosure that its shared backend keeps running. The floor is a rule on
+the console provider, not a global minimum, so providers with their own levels (the bank sink,
+`EventSource`, a test's provider) keep them. `--log-level information` still gives the old console
+behaviour back.
 
 The bank sink is unaffected and is not changed by this amendment: its provider rule
 (`AddFilter<BankLogLoggerProvider>(null, Warning)`) is more specific than the global minimum, so it
 outranks the floor in both directions, and `BankLogLogger.IsEnabled` clamps to `Warning` on its own.
 `logs.minimum-level.global` remains the sink's only level.
+
+## Amendment — 2026-12-08: a disclosure is not a log record
+
+The console floor hid a line the operator was owed. A one-shot `settings` command acquires a
+shared backend that keeps running after the command exits, and says so on stderr, naming the port
+that holds it and the `serve --restart` command that stops it. That disclosure was written through
+`ILogger` at `Information`, so 5.0.3's unscoped floor silenced it along with the relay noise it was
+aimed at; scoping the floor in 6.0.0 brought the line back, but it still existed only at a level an
+operator could turn off.
+
+A disclosure is not a log record. It is the command's word about what it did, or left running, and
+it is owed to the operator whatever level is configured. Such lines now go through
+`IDisclosureSink` straight to the console's error stream — the stream every `ai-raccoon:` line
+already uses — and never through the logging pipeline, so no console floor, `--log-level`, or
+quiet-mode file floor can hide them. `--quiet` is the exception, and it is a mode rather than a
+level: it asks for a silent stderr, which the reference names as a promise for the verbs built for
+scripts, so the composition passes `NullDisclosureSink` there and writes nothing.
+`CliSettingsBackend`'s event 687 retires with this, and the id is not reused.
+
+The floor itself is unchanged for genuine log records, which is what it was introduced for: the
+`System.Net.Http.HttpClient` relay lines still stay quiet at `Warning`.

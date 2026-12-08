@@ -305,3 +305,19 @@ class TestDrainFlag:
 
         assert runner.parse_args(base).drain is False
         assert runner.parse_args(base + ["--drain"]).drain is True
+
+
+class TestIngestScopeUsesTheSecurityPath:
+    """The allowlist argv names the node that is registered, so a fresh-bank run gets past setup."""
+
+    def test_add_ingest_scope_runs_the_security_node(self, monkeypatch):
+        runner = _load_runner()
+        calls = []
+        monkeypatch.setattr(runner, "_run_cli", lambda argv: calls.append(argv))
+
+        runner.add_ingest_scope("/bin/racmem", "/tmp/data", 7721, "/tmp/corpus", "*")
+
+        assert calls == [[
+            "/bin/racmem", "--data-root", "/tmp/data", "--port", "7721",
+            "settings", "security", "scope", "add", "*", "/tmp/corpus",
+        ]]

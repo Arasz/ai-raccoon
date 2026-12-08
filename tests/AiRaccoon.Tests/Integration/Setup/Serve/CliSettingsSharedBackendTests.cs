@@ -98,6 +98,27 @@ public sealed class CliSettingsSharedBackendTests : IAsyncLifetime
             $"the disclosure line must name the port to stop; full stderr:\n{run.Stderr}");
     }
 
+    /// <summary>
+    ///     The reference doc's promise for the three `project id` verbs built for scripts
+    ///     (docs/reference/cli-reference.md): under `--quiet` their stderr stays empty on success.
+    ///     The shared-backend disclosure is console output now, but `--quiet` names a destination,
+    ///     not a level — so it is the one setting that still silences it (ADR-0156 amendment,
+    ///     2026-12-08). Red while the composition writes the disclosure whatever the mode is.
+    /// </summary>
+    [RetryFact]
+    public async Task ASettingsCommand_UnderQuiet_KeepsStderrEmptyOnSuccess()
+    {
+        await using var env = await EnvScope.AcquireAsync(TestContext.Current.CancellationToken,
+            (EnvEncryptionKeyProvider.EnvVarName, null));
+
+        var run = await RaccoonProcess.RunAsync(
+            ["--quiet", "--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture), "settings", "maintenance", "sweep", "list"],
+            HardCap, TestContext.Current.CancellationToken);
+
+        run.ExitCode.ShouldBe(0, $"quiet command failed; stderr: {run.Stderr}");
+        run.Stderr.ShouldBeEmpty($"--quiet promises an empty stderr on success; it carried:\n{run.Stderr}");
+    }
+
     private static async Task<ServerInfo?> FetchServerInfoAsync(int port, CancellationToken ctx)
     {
         try

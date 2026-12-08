@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Arasz/racmem/security/advisories/new
+    about: Report it privately. A public issue exposes every user of the tool.
+  - name: Read the documentation
+    url: https://github.com/Arasz/racmem/tree/main/docs
+    about: Install steps, configuration, how-to recipes and the reference pages live in docs/.
+  - name: Ask how to use racmem
+    url: https://github.com/Arasz/racmem/blob/main/CONTRIBUTING.md
+    about: CONTRIBUTING.md covers the local build, the test groups and what a pull request carries.

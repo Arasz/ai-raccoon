@@ -86,7 +86,7 @@ One full run: all 470 scored questions, on an Apple M4 (10 cores, 24 GB, macOS),
 `3.0.1+6a72ada1` (the last release before the rename; 4.0.0 changes the command name and no search
 code, see [ADR-0159](../adr/0159-public-name-becomes-racmem.md)), dataset sha256
 `d6f21ea9...a442`, bundled `granite-embedding-small-english-r2`. It took 7,094 seconds (about 15
-seconds a question) and stored every session (`sessions_not_stored` 0). The raw result is [committed](../work/2026-12-06-longmemeval-full-run.json). The run has no repeats,
+seconds a question) and stored every session (`sessions_not_stored` 0). The raw result is [committed](../work/records/wip/2026-12-06-longmemeval-full-run.json). The run has no repeats,
 so it carries no spread.
 
 | mode       | recall_any@5 | recall_any@10 | recall_all@5 | recall_all@10 |

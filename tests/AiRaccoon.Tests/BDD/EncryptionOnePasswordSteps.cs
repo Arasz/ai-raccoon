@@ -46,7 +46,7 @@ public sealed class EncryptionOnePasswordSteps(ScenarioContext scenarioContext)
         _lastCli = await Ctx.RunCliAsync($"{reference}\n", "encryption", "1password");
 
     [When("^the user shows the encryption source$")]
-    public async Task WhenUserShowsTheEncryptionSource() => _lastCli = await Ctx.RunCliAsync("", "encryption", "show");
+    public async Task WhenUserShowsTheEncryptionSource() => _lastCli = await Ctx.RunCliAsync("", "encryption", "list");
 
     [When("^the server opens the bank through op$")]
     public async Task WhenServerOpensTheBankThroughOp() => _startError = await Ctx.StartServerErrorAsync();

@@ -72,36 +72,18 @@ The full walkthrough, including indexing your code, is [Get started with racmem]
 
 ## What's new
 
+- `racmem settings` drops from 12 subcommands to 7, and `list` is the only read verb: `show`, `reset`, `unset` and `remove` are gone, not aliased. [6.0.0 release notes](docs/changelog/6.0.0-a-smaller-cli-surface.md)
 - The MCP surface drops from 43 tools to 29. Every tool declares input and output schemas; removed names have no aliases. [5.0.0 release notes](docs/changelog/5.0.0-smaller-tool-surface.md)
-- `racmem serve --restart` refuses to stop a newer server and exits with code 45, so an old binary cannot take down a newer one (4.0.0). [CLI reference](docs/reference/cli-reference.md#exit-codes)
-- The bank keeps its error log: warnings and errors persist with the stack and the settings in force, and join the metrics of the failing call on one trace id. Read it with `racmem logs dump`, shed it with `logs prune` (2.11.0). [Release notes](docs/changelog/2.11.0-error-log-sink-and-correlation.md)
-- `get_entry` reports `corpus`, and workspace consolidation, `share_memory` and re-ingest keep each row's declared kind (2.9.0). [Release notes](docs/changelog/2.9.0-declared-kind-survives-copies.md)
-- `racmem decisions import-semantica` previews, then imports, a Semantica export into the decision graph (2.6.0). [Release notes](docs/changelog/2.6.0-semantica-import.md)
-- A watcher buffer overflow rescans within seconds, and `watch.buffer-size.global` sets the buffer size (2.5.0). [Release notes](docs/changelog/2.5.0-watcher-overflow-rescan.md)
-- Agents record decisions with versions, status and typed links, and `racmem decisions export|preview` reads them back (2.4.0). [Release notes](docs/changelog/2.4.0-native-decision-graph.md)
-- The log names where ONNX Runtime placed each model's nodes, per execution provider (2.3.0). [Release notes](docs/changelog/2.3.0-onnx-node-placement-log.md)
-- Query hits name their `entryKind`, which passes straight into `get_entry` for `memory` and `file` hits (2.2.0). [Release notes](docs/changelog/2.2.0-entry-kind-on-query-hits.md)
-- `query entryType=memory|file|code` picks what to search; omit it to search everything (2.1.0). [Upgrade notes](docs/changelog/2.1.0-typed-search-memory-ttl.md)
-- The built-in `shared` target indexes documents outside a repository, with no project id to mint (1.62.0). [Release notes](docs/changelog/1.62.0-shared-document-watches.md)
-- `racmem watch add|remove|status` manage watches from a terminal, and the watcher indexes Jupyter notebooks by cell (1.59.0). [CLI reference](docs/reference/cli-reference.md)
-- `racmem encryption 1password` keys the bank from an SSH Key item in 1Password (1.58.0). [ADR-0132](docs/adr/0132-1password-cli-as-a-second-bank-key-source.md)
-- `racmem project id register|get|check` and the `get_project_id` tool find the id a project already uses (1.57.0). [ADR-0127](docs/adr/0127-reads-need-a-registered-project-id.md)
-- On Apple silicon the bundled engine can run on the Neural Engine, opt-in (1.53.0). [How-to](docs/how-to/configure-embedding-engines.md)
-- On Windows and Linux x64 the bundled engine runs on the GPU through WebGPU (1.52.0). [How-to](docs/how-to/configure-embedding-engines.md)
 
 Older releases: [What's new history](docs/reference/whats-new-history.md). A release tag is not proof of a nuget.org package, see [Releases and publishing](docs/reference/releases-and-publishing.md).
 
 ## Breaking changes
 
-Upgrading from an older version? Check [Breaking changes](docs/reference/breaking-changes.md) for what to do past each version. The latest one is 5.0.0: update the MCP tool names and schemas. [Old-to-new tool map](docs/changelog/5.0.0-smaller-tool-surface.md)
+Upgrading from an older version? Check [Breaking changes](docs/reference/breaking-changes.md) for what to do past each version. The latest are 6.0.0: the `settings` subcommand and read-verb names, and 5.0.0: the MCP tool names and schemas. [Old-to-new CLI map](docs/reference/breaking-changes.md) · [Old-to-new tool map](docs/changelog/5.0.0-smaller-tool-surface.md)
 
 ## Performance
 
-Between 1.44.3 and 1.51.2 the server went from up to a full core of CPU and a 6.8 GB footprint to about 2% of one core and 1.75 GB, and embeds on the GPU with 30-90x less CPU per embed, at unchanged search quality
-([report](docs/work/records/indexed/2026-09-25-performance-cpu-memory-gpu.md)).
-
-We can only speak for one chip so far: an Apple M4 (Mac16,12). The numbers below come from `scripts/device-benchmark.py`, which drives the shipped product through the same corpus (225 docs files, 4914 chunks) on each device, three repeats
-each. Every other Mac, and every Windows or Linux machine, is unmeasured.
+An Apple M4 is the one chip measured. `scripts/device-benchmark.py` drives the shipped product through the same corpus (225 docs files, 4914 chunks) on each device, three repeats each.
 
 | device on an M4                  | drain time | system energy | server CPU | p95 search latency |
 |----------------------------------|------------|---------------|------------|--------------------|
@@ -109,30 +91,9 @@ each. Every other Mac, and every Windows or Linux machine, is unmeasured.
 | `mlx` (GPU, opt-in)              | 49 s       | 1146 J        | 37 CPU-s   | not measured       |
 | `auto` (WebGPU, the default)     | 70 s       | 1389 J        | 42 CPU-s   | 51-88 ms           |
 
-Medians over three repeats; latency is the range of per-repeat p95s over 50 searches. Search quality is the same on every device.
+Medians over three repeats; latency is the range of per-repeat p95s over 50 searches. Search quality is the same on every device. Every other Mac, and every Windows or Linux machine, is unmeasured.
 
-**On an M4, switch to the Neural Engine.** It embeds twice as fast as the default, at about a quarter of the energy and 40% less server CPU, and searches come back faster:
-
-```bash
-racmem settings model device coreml
-racmem serve --restart
-```
-
-The first start after switching compiles the model for the Neural Engine, about 40 s, while WebGPU keeps serving. The compiled cache takes about 808 MiB in the data root, and later starts load in about a second. Newer chips (M5, M6) have
-faster Neural Engines, so we expect the same advice to hold there, but we have not measured them.
-
-Running racmem on a different Apple silicon chip? Please run the benchmark and share the result. You need the tool installed, a full clone of this repo (the script reads its corpus from git history), Python 3 with `httpx`, and AC power.
-From the clone:
-
-```bash
-python3 -m venv .venv && .venv/bin/pip install httpx
-.venv/bin/python scripts/device-benchmark.py --devices auto,mlx,coreml --repeats 3
-```
-
-It asks for your password once, for `powermetrics` (add `--no-power` to skip it), and takes 10-15 minutes. Then [open an issue](https://github.com/Arasz/racmem/issues/new?title=Device%20benchmark%3A%20%3Cyour%20chip%3E) and paste the
-`result.md` from the results folder it prints at the end. Full findings: [device benchmark report](docs/work/records/indexed/2026-09-26-device-benchmark-m4.md) and [performance report](docs/work/records/indexed/2026-09-25-performance-cpu-memory-gpu.md).
-
-Retrieval quality on a public dataset is a re-runnable script too: on LongMemEval-S (470 questions, session-level) hybrid search puts an answer session in the top 5 for 97.7% of questions and in the top 10 for 99.6%. Method, caveats and the command: [LongMemEval benchmark](docs/reference/benchmark.md).
+Switching device, the 1.44.3-1.51.2 improvement, running the benchmark on your own chip, and the retrieval-quality benchmark: [Performance details](docs/reference/performance.md).
 
 ## What it does
 
@@ -162,9 +123,7 @@ Memory and code each have their own engine. Both default to the same bundled mod
 | Downloaded        | Any Hugging Face model with a `tokenizer.json` or a WordPiece/SentencePiece vocab, via `model download` | from the model    | Memory or code                                                                                   |
 | Remote            | Any OpenAI-compatible `/v1/embeddings` endpoint                                                         | from the endpoint | Memory only                                                                                      |
 
-Against the previous defaults, granite scores memory nDCG@10 0.632 (MiniLM 0.605) and code MRR@10 0.788 over 12 languages (MiniLM 0.643, code-daemon-embed-v1 0.391). With identifier-aware code search on top, code nDCG@5 went from 0.501 to
-0.824. Sources: [ADR-0108](docs/adr/0108-one-bundled-engine-granite-small-fp16-on-the-gpu.md), [code retrieval eval](docs/work/records/indexed/2026-09-23-code-retrieval-eval-results.md). Setup and the full model
-table: [Configure embedding engines](docs/how-to/configure-embedding-engines.md) · [Benchmarks](docs/reference/embedding-benchmark.md).
+Setup and the full model table: [Configure embedding engines](docs/how-to/configure-embedding-engines.md) · [Benchmarks](docs/reference/embedding-benchmark.md).
 
 ## Running the server
 
@@ -199,6 +158,7 @@ Skills and harness integrations (Claude Code first; pi and Codex planned) live i
 
 ## Contributing & Security
 
+- [CONTRIBUTING.md](CONTRIBUTING.md) holds the local build, the test groups, and what a pull request carries.
 - [CLAUDE.md](CLAUDE.md) holds repo conventions, including the mandatory TDD workflow.
 - Before packing the tool from source, run `python3 scripts/download-embedding-model.py`. The bundled
   model's weights are downloaded, not committed, and `dotnet pack` stops without them.

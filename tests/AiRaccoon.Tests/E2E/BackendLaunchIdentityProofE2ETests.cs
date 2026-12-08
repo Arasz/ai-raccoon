@@ -203,7 +203,7 @@ public sealed partial class BackendLaunchIdentityProofE2ETests : IAsyncLifetime
                         ?? throw new InvalidOperationException("the instance the proxy started must outlive it on the configured port");
             ChildPorts().ShouldAllBe(child => child == port, "the only backend the proxy may start is the shared one on the configured port");
 
-            var set = await RunCliAsync(port, "settings", "sweep", "interval-hours", "12");
+            var set = await RunCliAsync(port, "settings", "maintenance", "sweep", "interval-hours", "12");
             set.ExitCode.ShouldBe(ErrorCode.Ok.Success, set.Stderr);
             var show = await RunCliAsync(port, "settings", "maintenance", "sweep", "list");
             show.ExitCode.ShouldBe(ErrorCode.Ok.Success, show.Stderr);

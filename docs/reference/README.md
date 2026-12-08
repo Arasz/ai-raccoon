@@ -6,7 +6,7 @@ packaging metadata. Filenames are bare nouns.
 ## Contents
 
 - [`agent-memory-server.md`](agent-memory-server.md): the MCP server's complete
-  agent-facing contract, 43 tools, 2 prompts, contexts, env vars, launch flags and
+  agent-facing contract, 29 tools, 2 prompts, contexts, env vars, launch flags and
   transports, error shapes.
 - [`ai-raccoon-ignore-template.ignore`](ai-raccoon-ignore-template.ignore): a commented
   starter `ai-raccoon.ignore` covering common noise families; copy it to a watched root
@@ -26,6 +26,9 @@ packaging metadata. Filenames are bare nouns.
 - [`logging-event-ids.md`](logging-event-ids.md): the measured, zero-duplicate
   `[LoggerMessage]` `EventId` allocation across the solution, and how the table is
   reproduced.
+- [`performance.md`](performance.md): what stands behind the README's performance table — the
+  1.44.3-1.51.2 improvement, the M4 device benchmark, switching to the Neural Engine, and
+  how to run the benchmark on your own chip.
 - [`releases-and-publishing.md`](releases-and-publishing.md): how a GitHub release
   tag relates to (and doesn't guarantee) a nuget.org package, and how to check what's
   actually installable.
@@ -33,4 +36,4 @@ packaging metadata. Filenames are bare nouns.
   parameter, its settings-table key, its CLI verb, and its default, with the
   precedence order between them.
 - [`whats-new-history.md`](whats-new-history.md): archived release highlights,
-  1.6.0 through 1.43.0, moved here from the README.
+  1.6.0 through 4.0.0, moved here from the README.

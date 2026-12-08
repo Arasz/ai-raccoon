@@ -19,7 +19,7 @@ public sealed class CliWriteOptOutsTests
     [Theory]
     [InlineData("encryption", "bitwarden")]
     [InlineData("encryption", "1password")]
-    [InlineData("encryption", "show")]
+    [InlineData("encryption", "list")]
     [InlineData("encryption", "unset")]
     [InlineData("encryption", "migrate")]
     // ADR-0075 amendment (ADR-0156): the log sink's on-demand retention pass, the second CLI writer.
@@ -27,7 +27,7 @@ public sealed class CliWriteOptOutsTests
     public void WritesDirectly_IsTrue_ForTheDeclaredOptOuts(params string[] commandPath) => CliWriteOptOuts.WritesDirectly(commandPath).ShouldBeTrue();
 
     [Theory]
-    [InlineData("settings", "sweep", "threshold", "set")]
+    [InlineData("settings", "maintenance", "sweep", "threshold")]
     [InlineData("settings", "security", "access", "default", "list")]
     [InlineData("settings", "model", "list")]
     [InlineData("watch", "registered")]

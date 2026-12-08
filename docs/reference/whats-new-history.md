@@ -1,20 +1,35 @@
 # What's new — history
 
-Older release highlights, archived from the README: 1.6.0 through 1.63.0. Newest at the top.
+Older release highlights, archived from the README: 1.6.0 through 4.0.0. Newest at the top.
 
 For current highlights, see [README.md](../../README.md#whats-new).
 
 ---
 
+- `racmem serve --restart` refuses to stop a newer server and exits with code 45, so an old binary cannot take down a newer one (4.0.0). [CLI reference](cli-reference.md#exit-codes)
+- The bank keeps its error log: warnings and errors persist with the stack and the settings in force, and join the metrics of the failing call on one trace id. Read it with `racmem logs dump`, shed it with `logs prune` (2.11.0). [Release notes](../changelog/2.11.0-error-log-sink-and-correlation.md)
+- `get_entry` reports `corpus`, and workspace consolidation, `share_memory` and re-ingest keep each row's declared kind (2.9.0). [Release notes](../changelog/2.9.0-declared-kind-survives-copies.md)
+- `racmem decisions import-semantica` previews, then imports, a Semantica export into the decision graph (2.6.0). [Release notes](../changelog/2.6.0-semantica-import.md)
+- A watcher buffer overflow rescans within seconds, and `watch.buffer-size.global` sets the buffer size (2.5.0). [Release notes](../changelog/2.5.0-watcher-overflow-rescan.md)
+- Agents record decisions with versions, status and typed links, and `racmem decisions export|preview` reads them back (2.4.0). [Release notes](../changelog/2.4.0-native-decision-graph.md)
+- The log names where ONNX Runtime placed each model's nodes, per execution provider (2.3.0). [Release notes](../changelog/2.3.0-onnx-node-placement-log.md)
+- Query hits name their `entryKind`, which passes straight into `get_entry` for `memory` and `file` hits (2.2.0). [Release notes](../changelog/2.2.0-entry-kind-on-query-hits.md)
+- `query entryType=memory|file|code` picks what to search; omit it to search everything (2.1.0). [Upgrade notes](../changelog/2.1.0-typed-search-memory-ttl.md)
+- The built-in `shared` target indexes documents outside a repository, with no project id to mint (1.62.0). [Release notes](../changelog/1.62.0-shared-document-watches.md)
+- `racmem watch add|remove|status` manage watches from a terminal, and the watcher indexes Jupyter notebooks by cell (1.59.0). [CLI reference](cli-reference.md)
+- `racmem encryption 1password` keys the bank from an SSH Key item in 1Password (1.58.0). [ADR-0132](../adr/0132-1password-cli-as-a-second-bank-key-source.md)
+- `racmem project id register|get|check` and the `get_project_id` tool find the id a project already uses (1.57.0). [ADR-0127](../adr/0127-reads-need-a-registered-project-id.md)
+- On Apple silicon the bundled engine can run on the Neural Engine, opt-in (1.53.0). [How-to](../how-to/configure-embedding-engines.md)
+- On Windows and Linux x64 the bundled engine runs on the GPU through WebGPU (1.52.0). [How-to](../how-to/configure-embedding-engines.md)
 - The reserved `shared` document target refuses a delete, and every MCP tool now declares the scope it may run in, so the build fails when a tool declares none. (1.63.0) [ADR-0139](../adr/0139-attribute-derived-tool-scope.md)
 - **The embed drain's rows-per-run is configurable from 64 to 4096, and what that value costs is written down (1.61.0).** [ADR-0136](../adr/0136-the-embed-drain-rows-per-run-runs-from-64-to-4096.md)
 - On Windows and Linux x64 the bundled engine can run on CUDA, opt-in with `ai-raccoon settings model device cuda <path>`, unmeasured; the WebGPU plugin shipped in 1.51.0 is off again in 1.51.2. (1.51.0) [ADR-0112](../adr/0112-webgpu-plugin-off-macos-and-opt-in-cuda.md) · [how-to](../how-to/configure-embedding-engines.md)
 - An encrypted bank tells a wrong key (exit `21`) from a corrupt file (exit `32`), using a key-check file next to the bank that never holds the key. (1.50.0) [ADR-0111](../adr/0111-key-check-sidecar-distinguishes-wrong-key-from-corrupt-bank.md)
 - On Apple silicon the bundled engine can run through the MLX execution provider, opt-in with `ai-raccoon settings model device mlx`. (1.50.0) [ADR-0110](../adr/0110-opt-in-mlx-execution-provider-for-the-bundled-engine.md) · [how-to](../how-to/configure-embedding-engines.md)
-- Code search indexes `.mjs`/`.cjs`, Vue, shell, Terraform/HCL and Gherkin `.feature` files, and ingest skips binary files whatever their extension. (1.49.0) [how-to](../how-to/search-the-code-corpus.md#what-gets-indexed) · [research](../work/2026-09-23-ast-chunking-on-granite-and-magika.md)
-- Code search matches words inside identifiers (`overlap` finds `WatchOverlapResolver`) and indexes HTML, CSS/SCSS and SQL files. (1.48.0) [ADR-0109](../adr/0109-code-fts-carries-a-derived-identifiers-column.md) · [results](../work/2026-09-23-code-retrieval-eval-results.md)
+- Code search indexes `.mjs`/`.cjs`, Vue, shell, Terraform/HCL and Gherkin `.feature` files, and ingest skips binary files whatever their extension. (1.49.0) [how-to](../how-to/search-the-code-corpus.md#what-gets-indexed) · [research](../work/records/indexed/2026-09-23-ast-chunking-on-granite-and-magika.md)
+- Code search matches words inside identifiers (`overlap` finds `WatchOverlapResolver`) and indexes HTML, CSS/SCSS and SQL files. (1.48.0) [ADR-0109](../adr/0109-code-fts-carries-a-derived-identifiers-column.md) · [results](../work/records/indexed/2026-09-23-code-retrieval-eval-results.md)
 - One bundled embedding model for memory and code, granite-embedding-small-english-r2, which beats the old defaults on every retrieval eval, and runs on the GPU where available (macOS). (1.47.0) [ADR-0108](../adr/0108-one-bundled-engine-granite-small-fp16-on-the-gpu.md)
-- `model download` accepts any model that ships a `tokenizer.json` (granite-embedding r2, gte-modernbert, jina-code, Qwen3-Embedding, EmbeddingGemma), and embeds with the model's query and document prompts. (1.46.0) [survey](../work/2026-09-23-embedding-model-survey.md)
+- `model download` accepts any model that ships a `tokenizer.json` (granite-embedding r2, gte-modernbert, jina-code, Qwen3-Embedding, EmbeddingGemma), and embeds with the model's query and document prompts. (1.46.0) [survey](../work/records/indexed/2026-09-23-embedding-model-survey.md)
 - Every failure has its own two-digit exit code, grouped by category (`ErrorCode.Bank.NoBank` = `31`). (1.45.0) [ADR-0107](../adr/0107-categorized-two-digit-exit-codes.md)
 - The proxy and settings commands attach only to a server that proves it holds this data root's identity key. (1.44.0) [ADR-0106](../adr/0106-attach-or-start-with-backend-identity-proof.md)
 - The MCP token and identity key live in the bank state directory, and `serve` tightens a readable state directory to owner-only. (1.44.0) [ADR-0106](../adr/0106-attach-or-start-with-backend-identity-proof.md) · [SECURITY.md](../../SECURITY.md)
@@ -47,7 +62,7 @@ For current highlights, see [README.md](../../README.md#whats-new).
 - **Section-anchored search works, and ranking improved with it.** (1.12.0) [ADR-0044](../adr/0044-section-fts-weight.md)
 - **Noise filtering, rebuilt around what could be measured.** (1.12.0) [ADR-0040](../adr/0040-read-path-query-guard.md)
 - **Honest write outcomes and one explicit TTL path.** (1.12.0) [ADR-0032](../adr/0032-truthful-write-outcome.md) · [ADR-0034](../adr/0034-explicit-ttl-is-authoritative.md)
-- **Semantic promotion classifier removed.** (1.11.0) [Why it was removed](../work/2026-08-13-fixing-zero-shot-promotion-classifier.md)
+- **Semantic promotion classifier removed.** (1.11.0) [Why it was removed](../work/records/indexed/2026-08-13-fixing-zero-shot-promotion-classifier.md)
 - **Semantic noise filtering and real-time TTLs.** (1.9.0) [ADR-0029](../adr/0029-pre-write-noise-filtering.md) · [ADR-0030](../adr/0030-realtime-heuristic-ttl.md)
 - **Extensible file-type handlers and native JSON support.** (1.8.0) [ADR-0027](../adr/0027-extensible-file-type-handlers-and-json-support.md)
 - **Search-quality metric system.** (1.7.0) [Plan](../plans/2026-08-11-search-quality-metric-plan.md)

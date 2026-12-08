@@ -345,7 +345,7 @@ class Session:
         try:
             _cli(self.args.binary, root, server.port, "model", "embedding", "set", "local")
             _cli(self.args.binary, root, server.port, "settings", "model", "device", device)
-            _cli(self.args.binary, root, server.port, "settings", "ingest", "scope", "add", "*", str(self.corpus))
+            _cli(self.args.binary, root, server.port, "settings", "security", "scope", "add", "*", str(self.corpus))
         finally:
             _stop_server(server, root)
 
