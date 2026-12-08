@@ -71,9 +71,11 @@ added.
 ## Consequences
 
 - Ten constructors lose a parameter, three `GetRequiredService<IEntryKindClassifier>()` calls and
-  one `AddRequiredSingleton` registration disappear, and 98 test construction sites across 52
-  files lose one argument (84 unqualified, 14 spelled `AiRaccoon.Core.Memory.EntryKindClassifier`). `EveryToolClass_InjectsOnlyInterfaces` still holds, because `EntryTools` now injects
-  one fewer port rather than a concrete type.
+  one `AddRequiredSingleton` registration disappear, and 96 test construction sites across 51
+  files lose one argument (82 unqualified, 14 spelled
+  `AiRaccoon.Core.Memory.EntryKindClassifier`), plus the 2 in the benchmark fixture.
+  `EveryToolClass_InjectsOnlyInterfaces` still holds, because `EntryTools` now injects one fewer
+  port rather than a concrete type.
 - The rule is callable without an instance, so the test that pins it no longer needs a local
   named `classifier`. The compile-time cost is the gate: `new EntryKindClassifier()` stops
   compiling everywhere at once, so no call site can be missed silently.
