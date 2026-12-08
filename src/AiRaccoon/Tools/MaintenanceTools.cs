@@ -59,29 +59,27 @@ public sealed class MaintenanceTools(
     [McpServerTool(Name = ToolNames.TriggerMaintenance, ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = true, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [Description(
-        "Runs one maintenance batch job and returns its result under the member of the same name. memory_cleanup: lists (dryRun=true, the default) or deletes the project's entries whose rating is below the sweep threshold and whose TTL has passed; shared entries are never swept; deleting needs full access mode. " +
-        "memory_sharing: scans projectIds for memories worth sharing; mode=propose (default) queues ranked candidates for review, mode=promote shares the top queued ones into the cross-project shared tier and needs write access. " +
-        "cloud_sync: pushes and pulls the bank's committed contexts to the configured cloud storage and needs write access; it is refused with sync-not-configured until 'settings sync add' has run. " +
-        "A parameter that belongs to another action is refused with invalid-argument. memory_cleanup and memory_sharing are refused on the shared target. " +
-        "To change one entry's TTL use update_memory; to share one entry now use share_memory.")]
+        "Why: run one batch job on demand. How: action picks the job and only its own parameters are accepted; deleting, promoting or " +
+        "syncing needs write access; use update_memory for one entry's TTL and share_memory to share one entry. " +
+        "Effect: the job's result under the member of the same name.")]
     public async Task<ApiEnvelope<MaintenanceResult>> TriggerMaintenance(
         [Description("The job to run: memory_cleanup, memory_sharing or cloud_sync.")]
         MaintenanceAction action,
-        [Description("memory_cleanup and cloud_sync: " + ToolText.ProjectId)]
+        [Description("memory_cleanup and cloud_sync only. " + ToolText.ProjectId)]
         string? projectId = null,
         [Description("memory_sharing only, required: the projects to scan, 1 to 8 ids, none blank.")]
         string[]? projectIds = null,
-        [Description("memory_cleanup only: true (default) reports the candidates without deleting them; false deletes them.")]
+        [Description("memory_cleanup: true (default) lists candidates, false deletes them.")]
         bool? dryRun = null,
-        [Description("memory_sharing only: propose (default) queues ranked candidates; promote shares the top queued candidates.")]
+        [Description("memory_sharing: propose (default) queues candidates, promote shares them.")]
         SharingMode? mode = null,
         [Description("memory_sharing only: maximum candidates to queue or promote per project, 1 to 50; default 20.")]
         int? limit = null,
-        [Description("memory_sharing only: include entries that have a TTL; promoting one makes it sweep-exempt. Default false.")]
+        [Description("memory_sharing: include entries that have a TTL.")]
         bool? includeTtlRows = null,
-        [Description("memory_sharing only: also promote the top queued candidates in this call. Default false; needs confirm=true because it shares data between projects.")]
+        [Description("memory_sharing: also promote the top queued candidates; needs confirm=true.")]
         bool? autoPromote = null,
-        [Description("memory_sharing only: confirms autoPromote. Default false.")]
+        [Description("memory_sharing: confirms autoPromote.")]
         bool? confirm = null,
         CancellationToken cancellationToken = default)
     {

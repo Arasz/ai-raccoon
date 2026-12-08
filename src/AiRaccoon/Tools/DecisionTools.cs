@@ -14,7 +14,7 @@ namespace AiRaccoon.Tools;
 /// <summary>Thin MCP tools over IDecisionService, one per decision HTTP route, sharing its requests and refusals.</summary>
 public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 {
-    private const string ProjectIdText = "The registered project id. Required: decision tools never infer it from the working directory.";
+    private const string ProjectIdText = "Required project id; decision tools never infer it from the working directory.";
     private const string TaskIdText = "The registered task this change belongs to.";
     private const string SessionIdText = "Your actual session id.";
     private const string RequestIdText = "A unique id for this command; resending the same command with it replays the first result.";
@@ -76,7 +76,7 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.RegisterDecisionTask, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Registers a task before its first decision. Task metadata is immutable; the server assigns its order.")]
+    [Description("Why: open a task before recording decisions against it. How: task metadata is immutable once registered. Effect: a task the decision tools accept.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionTask>>> RegisterTask(
         [Description(ProjectIdText)] string projectId,
         [Description(TaskIdText)] string taskId,
@@ -95,7 +95,7 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.RecordDecision, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Records a new decision under a registered task and returns its id and version 1.")]
+    [Description("Why: capture a decision under a registered task. How: register the task first; a recorded decision is amended, never edited. Effect: a new decision at version 1.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionVersion>>> Record(
         [Description(ProjectIdText)] string projectId,
         [Description(TaskIdText)] string taskId,
@@ -135,7 +135,7 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.AmendDecision, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Replaces a decision's content with a new version; identity and status stay. Refuses a stale expectedVersion.")]
+    [Description("Why: revise a decision's wording without changing its identity. How: expectedVersion must be the version you read. Effect: a new version with the same id and status.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionVersion>>> Amend(
         [Description(ProjectIdText)] string projectId,
         [Description("The decision to amend.")]
@@ -147,7 +147,7 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
         int expectedVersion,
         [Description("Why the content changes.")]
         string changeReason,
-        [Description("The complete replacement content (title, category, scenario, outcome, reasoning and optional fields).")]
+        [Description("The complete replacement content, optional fields included.")]
         DecisionContent content,
         [Description(ActorText)] string? actor = null,
         CancellationToken cancellationToken = default)
@@ -160,7 +160,7 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.TransitionDecision, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Moves a decision to accepted, rejected or deprecated when the transition is legal. Use supersede_decision to replace one.")]
+    [Description("Why: accept, reject or deprecate a decision. How: only a legal transition succeeds; replace a decision with supersede_decision instead. Effect: the new status, recorded with its reason.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionVersion>>> Transition(
         [Description(ProjectIdText)] string projectId,
         [Description("The decision to transition.")]
@@ -185,7 +185,7 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.SupersedeDecision, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Replaces one accepted decision with another in one commit: the replaced one becomes superseded and a permanent edge links them.")]
+    [Description("Why: replace an accepted decision with a newer one. How: both must be accepted and both versions must match. Effect: the old decision becomes superseded and a permanent edge links them.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionSupersession>>> Supersede(
         [Description(ProjectIdText)] string projectId,
         [Description(TaskIdText)] string taskId,
@@ -211,7 +211,7 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.LinkDecisions, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Adds a typed edge between two decisions and returns the edge identity. Refuses a stale expectedProjectRevision.")]
+    [Description("Why: record a typed relation between two decisions. How: kind is depends_on, supports or contradicts, and expectedProjectRevision must match. Effect: an edge both decisions resolve through.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionEdge>>> Link(
         [Description(ProjectIdText)] string projectId,
         [Description(TaskIdText)] string taskId,
@@ -238,7 +238,7 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.UnlinkDecisions, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Removes an edge while keeping it in history. Supersession edges are permanent and refused.")]
+    [Description("Why: remove a dependency, support or contradiction edge. How: supersession edges are permanent and refused. Effect: the edge leaves the graph but stays in history.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionEdge>>> Unlink(
         [Description(ProjectIdText)] string projectId,
         [Description("The edge to remove.")] string edgeId,
@@ -261,8 +261,8 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
     [McpServerTool(Name = ToolNames.GetDecision, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
     [Description(
-        "Returns one decision at its current or a requested version, optionally with its version history and, with includeGraph, the edges around it " +
-        "(nodes, typed edges and what was truncated), read in the same snapshot. An unknown decision is refused with decision-not-found.")]
+        "Why: read one decision, its history or its graph neighbourhood. How: version reads a past revision; includeHistory and " +
+        "includeGraph add the rest. Effect: the decision at that version plus the requested history or graph.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionReading>>> Get(
         [Description(ProjectIdText)] string projectId,
         [Description("The decision to read.")] string decisionId,
@@ -298,7 +298,7 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.QueryDecisions, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Searches current decisions by literal text, category, status and task selector, a page at a time ordered by id.")]
+    [Description("Why: page through current decisions by text, category, status or task. How: query is literal text, not a search; afterId pages forward. Effect: a page ordered by id.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionQueryResult>>> Query(
         [Description(ProjectIdText)] string projectId,
         [Description("Literal search text (1-2000 chars); omit to list by id.")]
@@ -320,7 +320,7 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.FindDecisionPrecedents, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Finds accepted, currently valid decisions ranked by text match to a scenario. You judge whether each applies.")]
+    [Description("Why: find accepted decisions that may govern a situation. How: ranking is text match only, so judge each candidate yourself. Effect: a short candidate list, strongest first.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionQueryResult>>> Precedents(
         [Description(ProjectIdText)] string projectId,
         [Description("The situation to match (1-2000 chars).")]

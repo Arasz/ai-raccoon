@@ -21,7 +21,7 @@ public sealed partial class EntryTools(
 {
     [McpServerTool(Name = ToolNames.GetEntry, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
-    [Description("Reads one entry by hash from the required single entryType: memory, file, or code. A hash absent from the selected type is unknown-hash; other types are never used as fallback.")]
+    [Description("Why: read one entry by hash. How: entryType picks the tier and there is no cross-tier fallback. Effect: the entry's text; a hash absent from that tier is unknown-hash.")]
     public async Task<ApiEnvelope<GetEntryResult>> GetEntry(
         [Description("The project id; every memory operation is scoped to a project.")] [Optional] [DefaultParameterValue("")]
         string projectId,
@@ -30,7 +30,7 @@ public sealed partial class EntryTools(
         [Description("Required single entry type: memory, file, or code. Composite types are refused.")] [AllowedValues(EntryTypeParameter.Memory, EntryTypeParameter.File, EntryTypeParameter.Code)]
         string entryType,
         [Description(
-            "Optional: the correlationId of the query that served this hash. When given, the read also records the entry as used for that query, as record_usage would; a failed record never fails the read.")]
+            "The query's correlationId; the read then records the entry as used.")]
         string? correlationId = null,
         CancellationToken cancellationToken = default)
     {

@@ -17,7 +17,8 @@ public sealed class ShareTools(
     [McpServerTool(Name = ToolNames.ShareMemory, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
     [Description(
-        "Promotes an existing project entry into the flat shared context — the curated, cross-project, sweep-exempt tier. Nothing is shared without this explicit promotion.")]
+        "Why: publish one project entry to every project. How: pass the entry's hash; this promotes one entry only and " +
+        "does not gate cloud sync. Effect: a copy in the shared, sweep-exempt tier.")]
     public async Task<ApiEnvelope<ShareResult>> Share(
         [Description("The project id.")] [Optional] [DefaultParameterValue("")]
         string projectId,
