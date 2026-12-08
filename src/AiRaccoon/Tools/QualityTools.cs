@@ -15,16 +15,15 @@ public sealed class QualityTools(
     [McpServerTool(Name = ToolNames.RecordUsage, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [Description(
-        "Records how the result of a prior query call was used, by its correlationId: the items the agent used, a usefulness grade, or both. " +
-        "Recording an item twice keeps one entry. get_entry with a correlationId records its entry already. A blank item or a rank below 1 refuses the whole call before anything is recorded. " +
-        "Returns {recorded}: false when no query record with that correlationId belongs to this project. " +
-        "A call with neither used nor grade is refused with invalid-argument. get_statistics section=quality reads the aggregate.")]
+        "Why: tell the bank whether a query result helped, so quality statistics mean something. How: pass that query's " +
+        "correlationId with used items, a grade, or both. Effect: one usage row per item; recorded=false when the query is " +
+        "not this project's.")]
     public async Task<ApiEnvelope<UsageResult>> RecordUsage(
         [Description(ToolText.ProjectId)] [Optional] [DefaultParameterValue("")]
         string projectId,
         [Description("The correlationId from the meta of the query call this usage is about.")]
         string correlationId,
-        [Description("The returned items the agent used: each a content hash or an absolute file path, with its 1-based rank when known.")]
+        [Description("The items used: a content hash or absolute path, with its 1-based rank.")]
         IReadOnlyList<UsedItem>? used = null,
         [Description("Usefulness grade of the whole result, from 1 (useless) to 5 (best).")] [Range(1, 5)]
         int? grade = null,

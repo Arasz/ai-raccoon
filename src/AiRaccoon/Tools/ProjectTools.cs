@@ -23,9 +23,10 @@ public sealed class ProjectTools(
     [McpServerTool(Name = ToolNames.SaveProjectIdToken, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [Description(
-        "Call get_project_id first; mint only when it finds nothing. Mints a new project id: a guidv7, registered so it is a real project from this call on. Call this once per project and keep the returned id — every other tool's projectId parameter takes it.")]
+        "Why: mint a project id only when get_project_id finds none. How: call it once per project and keep the returned id. " +
+        "Effect: a registered project id that every tool accepts.")]
     public async Task<ApiEnvelope<ProjectIdTokenResult>> Get(
-        [Description("Optional human-facing label for the new project. Not unique, and never accepted where a project id is expected.")]
+        [Description("Optional label for the new project; not unique, never an id.")]
         string? name = null,
         CancellationToken cancellationToken = default)
     {
@@ -41,7 +42,9 @@ public sealed class ProjectTools(
     [McpServerTool(Name = ToolNames.GetProjectId, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [Description(
-        "Returns the project id registered under an exact, case-sensitive name, as stored. Call this before save_project_id_token. No match refuses with project-not-found (then mint one with save_project_id_token); several matches refuse with project-name-ambiguous, listing every id, so ask the user which one. Never registers anything.")]
+        "Why: resolve a repository name to its registered project id before minting one. How: matching is exact and " +
+        "case-sensitive; no match means mint with save_project_id_token, several matches mean ask the caller. " +
+        "Effect: the stored id, or a refusal listing the ambiguous ids.")]
     public async Task<ApiEnvelope<ProjectIdGetResult>> FindByName(
         [Description("The project's name, matched exactly and case-sensitively.")]
         string name,

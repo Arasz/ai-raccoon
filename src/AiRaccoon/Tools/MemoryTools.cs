@@ -45,18 +45,19 @@ public sealed partial class MemoryTools(
     [McpServerTool(Name = ToolNames.AddMemory, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
     [Description(
-        "Writes content into memory. Writes land in the project's committed context by default; naming a workspace_id routes them into that isolated workspace, and workspace_id wins over context when both are supplied (the sandbox has priority). A write may be refused (e.g. it matched a noise policy) — check stored: a refused write has stored=false and a reason naming what rejected it, and hash is empty.")]
+        "Why: keep a fact for later recall, in committed project memory or an isolated workspace. How: workspaceId routes the write " +
+        "into that sandbox and outranks context. Effect: one entry committed; a refused write returns stored=false with a reason.")]
     public async Task<ApiEnvelope<WriteResult>> Write(
         [Description("The project id; every memory operation is scoped to a project.")] [Optional] [DefaultParameterValue("")]
         string projectId,
         [Description("The content to remember.")]
         string content,
-        [Description("When set, the write lands in this workspace's isolated context instead of the project context. Wins over context when both are supplied (the sandbox has priority).")]
+        [Description("When set, the write lands in this workspace's isolated context instead of the project, and wins over context.")]
         string? workspaceId = null,
         [Description("Provenance only: which agent wrote this.")]
         string? agentId = null,
         [Description(
-            "Optional context label for this entry, instead of the default project/workspace context. A context organises entries inside the project; it does not hide them — a plain project search still finds them. Ignored when workspace_id is supplied: the workspace wins (the sandbox has priority).")]
+            "Optional context label: organises entries without hiding them from a plain search. Ignored when workspaceId is given.")]
         string? context = null,
         [Description("Optional original file path the content came from; chunks of one file share it.")]
         string? sourceFile = null,
@@ -78,66 +79,57 @@ public sealed partial class MemoryTools(
     [McpServerTool(Name = ToolNames.Query, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [CommandDescription(
-        $"Hybrid semantic search over the bank. projectId=shared directly reads shared documents and promoted knowledge (scope all/shared only, without labels/workspaces). scope=all (default) searches shared + project (+ workspace when named); scope=project searches the project only; scope=shared searches shared documents and promoted knowledge. A project scope covers every context in the project unless contextLabel narrows it to one. sessionId is required: every agent has a session, and the id is stored verbatim on the search_quality row. Entry type defaults to memory,code,file, with each section ranked by its own hybrid. Every search records a search_quality row and returns meta.correlationId for grade and follow-through. Selections including Memory or File store the memory leg count and files. Code-only stores the code count with an empty file list. Code paths never enter the table. A result warning of '{SearchWarnings.EngineNotConfiguredPrefix}' means the memory section is keyword-only because the memory embedding engine is not installed: relay '{{command}} model embedding set local' to the user once and treat the memory hits as incomplete; re-running the search changes nothing until that command runs. A result warning of '{CodeSearchWarnings.EngineNotConfiguredPrefix}' means the code section is keyword-only because the code embedding engine is not installed: relay '{{command}} model code set default' to the user once and treat the code hits as incomplete; re-running the search changes nothing until that command runs. The response may carry an evidenceByHash map (hash → retrieval evidence): fusionStrength (0-1, the fraction of the strongest leg agreement this query could have produced — ~0.95 means every firing leg ranked it first, ~0.2 is thin), legs (which legs agreed and at which ranks; a single-leg entry is itself a thin-response tell), and cosine (the vector leg's raw content-embedding similarity to the query, when a vector leg participated and reported one — a hash-comparable magnitude, never the structure-blended score legs/order use). The response may carry fusionStats (topMargin/topVsMedian over pre-normalization raws, plus maxPossible and participatingLegs). A flat margin plus a single-leg top is the measurable 'best of a bad lot' signature — a thin response, not a verdict. These signals claim no relevance (no relevance value is computed); margins are computed over the PRE-floor candidate population, not the served set. A response with unranked: true ranks rows that carry no absolute relevance backing (flat margin, one leg, no row clearing the absolute relevance floor or containing every query term) — candidates to verify, not answers. An absolute relevance floor drops rows whose fused content cosine is below the engine's calibrated floor (0.79 for the bundled model, 0.35 for an engine that declares none) unless the row's text contains every query term (a keyword match on an identifier such as a ticket key is kept whatever its cosine), so a zero-overlap query comes back empty. A response short of its requested limit reports the cuts as truncation:[{{floor, threshold, dropped}}].")]
+        $"Why: find memory or code when you do not know where it lives. How: scope picks the tiers, entryType the sections, " +
+        $"and minRelativeScore=0 disables every floor. Effect: ranked hits and a correlationId for record_usage. Signals " +
+        $"describe agreement, never relevance: fusionStrength (0.95 means every leg ranked it first, 0.2 is thin), legs " +
+        $"and margin, all computed over the PRE-floor population. A result warning '{SearchWarnings.EngineNotConfiguredPrefix}' " +
+        $"means that section is keyword-only — relay '{{command}} model embedding set local' once; " +
+        $"'{CodeSearchWarnings.EngineNotConfiguredPrefix}' takes '{{command}} model code set default'.")]
     public async Task<ApiEnvelope<SearchResultList>> Search(
         [Description("The project id.")] [Optional] [DefaultParameterValue("")]
         string projectId,
         [Description(
-            "The search query. Semantic matching only sees roughly the first N tokens — the active " +
-            "memory embedding engine's own window (1022 tokens for the bundled model from 1.54.0; " +
-            "a result warning names the real number when a query is long enough to hit it) — for a " +
-            "long paste (a log, stack trace, test output), search its " +
-            "identifying line (exception type, error code, failing test name) instead of the whole " +
-            "dump. Keyword matching covers a query of 64 words or fewer in full; a longer query is " +
-            "capped to its first 64 distinct words, stopwords dropped. When entryType includes code, the " +
-            "code leg has its own, separately-sized engine window and its own trim warning — a query " +
-            "trimmed for one leg may still fit the other in full.")]
+            "What to search for. Semantic matching reads only the active engine's window (1022 tokens for the bundled model, " +
+            "254 on the legacy path), so search an identifying line of a long paste; keyword matching keeps only its " +
+            "first 64 distinct words.")]
         string query,
         [Description(
-            "The calling agent's session id. Required attribution, stored verbatim on the search_quality row; " +
-            "blank is rejected fail-fast.")]
+            "The calling agent's session id; blank is refused.")]
         string sessionId,
         [Description("Search scope: all (default), project, or shared.")] [AllowedValues(ScopeAll, ScopeProject, ScopeShared)]
         string scope = ScopeAll,
         [Description("When set, also searches this workspace's isolated context.")]
         string? workspaceId = null,
         [Description(
-            "Maximum results (default 8). The score floors can serve fewer than this even when the bank holds more matches; when that shortens the response, truncation names the floor that dropped rows and how many.")]
+            "Maximum results (default 8); score floors can serve fewer.")]
         int limit = SearchDefaults.Limit,
         [Description(
-            "Relative floor: keeps results scoring at least this fraction of THIS response's top hit (default 0.6). " +
-            "Ranking is normalized per response, so rank 1 always scores 1.0 even when nothing in the bank answers the " +
-            "query — a high score is not evidence of a good match, and this is not an absolute quality bar. Use it to " +
-            "keep only hits in the same league as the best one; see ADR-0047 and ADR-0096. Pass 0 for full recall: " +
-            "it disables every score floor, the absolute relevance floor included.")]
+            "Relative floor against this response's top hit (default 0.6). Ranking is normalized per response, so the top " +
+            "score proves nothing; 0 disables every floor.")]
         double minRelativeScore = SearchDefaults.MinRelativeScore,
-        [Description(
-            "RRF cutoff for the hybrid fusion (bank setting retrieval.rrfK, else 60); a result scores weight / (k + rank) per modality list.")]
+        [Description("Per-call override for retrieval.rrfK (bank setting, else 60).")]
         int? rrfK = null,
-        [Description("Weight of the keyword (FTS5) list in the RRF fusion (bank setting retrieval.ftsWeight, else 1).")]
+        [Description("Per-call override for retrieval.ftsWeight (bank setting, else 1).")]
         int? ftsWeight = null,
-        [Description("Weight of the semantic (vector) list in the RRF fusion (bank setting retrieval.vectorWeight, else 1).")]
+        [Description("Per-call override for retrieval.vectorWeight (bank setting, else 1).")]
         int? vectorWeight = null,
-        [Description(
-            "Adjacent-chunk sibling boost: a same-source chunk at index N±1 adds this much to the chunk's score (bank setting retrieval.sourceLambda, else 0.1; valid range 0..1).")]
+        [Description("Per-call override for retrieval.sourceLambda (bank setting, else 0.1; range 0..1).")]
         double? sourceLambda = null,
-        [Description(
-            "Consolidation threshold: sibling visibility floor and the merge gap for weak adjacent siblings (bank setting retrieval.consolidationThreshold, else 0.1; must be >= 0).")]
+        [Description("Per-call override for retrieval.consolidationThreshold (bank setting, else 0.1; minimum 0).")]
         double? consolidationThreshold = null,
-        [Description("Document-score formula used as the secondary sort key: \"max\" or \"sum\" (bank setting retrieval.docScoreFormula, else \"max\").")]
+        [Description("Per-call override for retrieval.docScoreFormula: max or sum (bank setting, else max).")]
         [AllowedValues(SearchParameterSettingsKeys.DocScoreMax, SearchParameterSettingsKeys.DocScoreSum, null)]
         string? docScoreFormula = null,
-        [Description(
-            "Per-modality candidate depth policy before RRF fusion: \"max3x100\" or \"max5x50\" (bank setting retrieval.candidateWindow, else \"max3x100\").")]
+        [Description("Per-call override for retrieval.candidateWindow: max3x100 or max5x50 (bank setting, else max3x100).")]
         [AllowedValues(SearchParameterSettingsKeys.WindowMax3X100, SearchParameterSettingsKeys.WindowMax5X50, null)]
         string? candidateWindow = null,
-        [Description("Narrows the project scope to one context. Omit it to search every context in " +
-                     "the project (the default); get_statistics lists the labels in use.")]
+        [Description("Narrow the project scope to one context; get_statistics lists the labels.")]
         string? contextLabel = null,
         [Description(
-            "Comma-separated entry types: memory, code, file. Any set naming both memory and file (the default memory,code,file included) applies no type filter to memory hits, so unclassified rows are included. Narrower sets select declared types only. Code is project-scoped; shared-only queries return no code hits.")]
+            "Comma-separated entry types: memory, code, file. Naming both memory and file applies no type filter, so " +
+            "unclassified rows are included.")]
         string entryType = "memory,code,file",
-        [Description("Code section only: maximum results, overriding limit for the code section (bank setting unaffected).")]
+        [Description("Code section only: maximum results, overriding limit.")]
         int? codeLimit = null,
         [Description("Code section only: relative floor, overriding minRelativeScore for the code section.")]
         double? codeMinRelativeScore = null,
@@ -382,7 +374,7 @@ public sealed partial class MemoryTools(
 
     [McpServerTool(Name = ToolNames.GetIndex, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
-    [Description("Lists the bank's indexed files as a tree of path segments: a file is an empty object, a directory holds its children. Returns {files}. get_entry reads one entry; query searches.")]
+    [Description("Why: see which files the bank holds before searching or ingesting. How: read the result as a path tree, where a file is an empty object. Effect: every indexed path.")]
     public async Task<ApiEnvelope<ListResult>> List(
         [Description("The project id.")] string? projectId = null,
         CancellationToken cancellationToken = default)
@@ -397,14 +389,13 @@ public sealed partial class MemoryTools(
     [McpServerTool(Name = ToolNames.DeleteMemory, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
     [Description(
-        "Deletes committed memory, by exactly one of hash or context. A hash deletes the whole write behind it: the chunks of a multi-chunk add_memory share one write, so any chunk hash deletes all of them. " +
-        "A context deletes every entry stored under that label. Returns {deleted}, the true row count; an unknown hash or context is not an error and reports 0. " +
-        "Passing both or neither is refused with invalid-argument. There is no update: to change a memory, delete it and add_memory the new text.")]
+        "Why: remove a memory entry. How: pass exactly one of hash or context; any chunk hash deletes the whole multi-chunk write. " +
+        "Effect: rows deleted; an unknown hash or context reports 0, not an error.")]
     public async Task<ApiEnvelope<DeletedResult>> DeleteMemory(
         [Description(ToolText.ProjectId)] string? projectId = null,
-        [Description("A content hash from query or get_entry. Any chunk of a multi-chunk write reaches the whole write. Omit when context is given.")]
+        [Description("A content hash; any chunk of a multi-chunk write reaches the whole write. Omit when context is given.")]
         string? hash = null,
-        [Description("A context label (get_statistics section=store lists them). Deletes every entry under it. Omit when hash is given.")]
+        [Description("A context label; deletes every entry under it. Omit when hash is given.")]
         string? context = null,
         CancellationToken cancellationToken = default)
     {
@@ -423,9 +414,9 @@ public sealed partial class MemoryTools(
     [McpServerTool(Name = ToolNames.Ingest, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [CommandDescription(
-        "Indexes a file, or a directory tree recursively, from disk into memory; unchanged files are skipped. Returns {target, count}: for a file, count is 1 when indexed and 0 when unchanged or skipped; for a directory, the files indexed (unchanged files count 0). " +
-        "The path must lie inside the project's ingest scope ({command} settings ingest scope add); an unscoped project refuses every ingest with path-outside-scope. " +
-        "For a directory that should stay current, use add_watch instead.")]
+        "Why: index a file or a directory tree now. How: the path must be inside the ingest scope ({command} settings ingest scope " +
+        "add); use add_watch instead when it must stay current. Effect: new and changed files indexed, unchanged ones " +
+        "counted as 0.")]
     public async Task<ApiEnvelope<IngestOutcome>> Ingest(
         [Description(ToolText.ProjectId)] [Optional] [DefaultParameterValue("")]
         string projectId,

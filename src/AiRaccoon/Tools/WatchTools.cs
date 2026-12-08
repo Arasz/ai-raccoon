@@ -16,7 +16,10 @@ public sealed class WatchTools(
     [McpServerTool(Name = ToolNames.AddWatch, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [CommandDescription(
-        "Registers a file or directory to be mirrored into the project's memory. Pass projectId=shared explicitly for documents available to all projects in this bank; no ID minting or registration needed. Watching must be enabled and the path inside the scope allowlist — both configured via the CLI ('{command} settings watch enable' / 'settings ingest scope add'). No overlapping watches: a path already covered by an existing watch is refused (watch-overlap, naming the covering watch); registering a broader watch prunes every watch it contains (reported in `pruned`; already-ingested entries are kept and the broader watch re-scans them). An exact re-add of an already-watched path is a no-op (`absorbedBy` reports it). Returns immediately — the initial scan runs in the background (status reports scanning).")]
+        "Why: keep a file or directory mirrored into memory. How: watching and the ingest scope must be enabled first " +
+        "({command} settings watch enable and {command} settings ingest scope add); a broader watch prunes narrower ones, " +
+        "an exact re-add is a " +
+        "no-op. Effect: the path registers and scans in the background.")]
     public async Task<ApiEnvelope<WatchAddResult>> Add(
         [Description("The project id; use shared explicitly for documents shared across projects.")] [Optional] [DefaultParameterValue("")]
         string projectId,
@@ -36,7 +39,9 @@ public sealed class WatchTools(
     [McpServerTool(Name = ToolNames.GetWatchStatus, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [Description(
-        "Lists the project's registered watches with their live state (scanning/healthy/retrying/stopped), last error, last sync, and the files the watch could not index: skippedCount plus up to 20 skipped entries (path, reason unsupported-type/binary/unparseable/failed). Empty list when none. Available in every access tier.")]
+        "Why: check that mirroring is healthy before trusting a stale index. How: read lastError and the skipped list " +
+        "rather than assuming a scan succeeded. Effect: one row per watch with its live state; empty when none is " +
+        "registered.")]
     public async Task<ApiEnvelope<WatchStatusResult>> Status(
         [Description("The project id.")] string? projectId = null,
         CancellationToken cancellationToken = default)
@@ -50,7 +55,7 @@ public sealed class WatchTools(
 
     [McpServerTool(Name = ToolNames.RemoveWatch, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
-    [Description("Stops watching a path for the project and removes its registration; a non-existent watch is a no-op, reported as removed=false.")]
+    [Description("Why: stop mirroring a path. How: removing an unregistered path is fine. Effect: the registration is gone and already-indexed entries stay.")]
     public async Task<ApiEnvelope<WatchRemoveResult>> Remove(
         [Description("The project id.")] [Optional] [DefaultParameterValue("")]
         string projectId,

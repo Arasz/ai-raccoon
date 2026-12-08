@@ -15,14 +15,8 @@ public sealed class UpdateMemoryTools(IForgettingPolicyService knobs, IToolGate 
     [McpServerTool(Name = ToolNames.UpdateMemory, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
     [Description(
-        "Sets or clears one memory entry's TTL and returns the TTL with the rating and sweep threshold that decide whether the entry can expire. "
-        + "It does not edit content: an entry is addressed by its content hash, so to change the text call delete_memory, then add_memory. "
-        + "Omitting ttlDays clears the TTL, so the entry never expires. "
-        + "A TTL is necessary but not sufficient: trigger_maintenance with action=memory_cleanup deletes an entry only when its rating is also below the sweep threshold. "
-        + "Fresh entries start at rating 0.5 against a default threshold of 0.3; canEverExpire=false means no amount of age expires the entry as things stand. "
-        + "An entry with a TTL drops out of memory_sharing candidates unless includeTtlRows=true. "
-        + "Only memory entries take a TTL: a file or code entry is refused as not-a-memory-entry, a hash this project does not own as unknown-hash. "
-        + "Requires full access mode.")]
+        "Why: give an entry an expiry. How: omitting ttlDays clears it; content is immutable, so replace it with delete_memory " +
+        "then add_memory. Effect: a TTL that memory_cleanup honours only when the rating is also below the sweep threshold.")]
     public async Task<ApiEnvelope<TtlResult>> UpdateMemory(
         [Description(ToolText.ProjectId)] [Optional] [DefaultParameterValue("")]
         string projectId,

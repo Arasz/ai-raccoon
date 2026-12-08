@@ -21,11 +21,8 @@ public sealed class StatisticsTools(
     [McpServerTool(Name = ToolNames.GetStatistics, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [Description(
-        "Reads one statistics section and returns it under the member of the same name. " +
-        "store: entry count, pending (not yet embedded) count and the committed context labels. " +
-        "engine: per-tool and per-query-phase latency (count, p50/p95/p99, min, max) with a bucketed time series; defaults to the last 180 minutes in 1-minute buckets, and a tool or phase never recorded appears at count 0. " +
-        "quality: aggregate search quality (searches, follow-through, grades, coverage) from record_usage, since 'from' (default 7 days ago). " +
-        "A parameter that belongs to another section is refused with invalid-argument.")]
+        "Why: inspect the bank's contents, latency or search quality. How: section picks one projection and accepts only " +
+        "its own parameters. Effect: the chosen section under the member of the same name; engine adds a time series.")]
     public async Task<ApiEnvelope<StatisticsResult>> GetStatistics(
         [Description(ToolText.ProjectId)] string? projectId = null,
         [Description("Which section to read: store (default), engine or quality.")]

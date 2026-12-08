@@ -22,7 +22,8 @@ public sealed class WorkspaceTools(
     [McpServerTool(Name = ToolNames.InitializeWorkspace, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
     [Description(
-        "Begins a workspace sandbox: returns a workspace_id whose context is isolated by design. While it is active, write with that workspace_id so notes stay in the outbox.")]
+        "Why: keep in-progress notes out of committed memory. How: write with the returned workspaceId while it is open. " +
+        "Effect: a sandbox that only close_workspace folds into memory.")]
     public async Task<ApiEnvelope<WorkspaceBeginResult>> WorkspaceBegin(
         [Description("The project id.")] string? projectId = null,
         [Description("Provenance only: which agent is working in this workspace.")]
@@ -41,7 +42,7 @@ public sealed class WorkspaceTools(
 
     [McpServerTool(Name = ToolNames.GetWorkspaceStatus, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Lists the entries currently in a workspace's outbox.")]
+    [Description("Why: see what a workspace has queued before closing it. How: pass its workspaceId. Effect: the outbox entries.")]
     public async Task<ApiEnvelope<WorkspaceStatusResult>> WorkspaceStatus(
         [Description("The project id.")] [Optional] [DefaultParameterValue("")]
         string projectId,
@@ -61,9 +62,9 @@ public sealed class WorkspaceTools(
     [McpServerTool(Name = ToolNames.CloseWorkspace, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
     [Description(
-        "Finishes a workspace. A non-empty keep promotes those outbox hashes (or ['all']) into the project's committed memory and removes the rest; " +
-        "an empty keep discards the whole outbox without promoting anything. Either way the workspace is closed and its context removed. " +
-        "Returns {promoted, discarded}. An unknown or already closed workspace is refused with unknown-workspace.")]
+        "Why: finish a workspace sandbox. How: keep names the outbox hashes to promote, ['all'] for every one, [] to discard " +
+        "all; an unknown or already closed workspace is refused. Effect: kept entries join committed memory, the rest are " +
+        "removed, and the context closes.")]
     public async Task<ApiEnvelope<ConsolidationToolResult>> WorkspaceClose(
         [Description(ToolText.ProjectId)] [Optional] [DefaultParameterValue("")]
         string projectId,
