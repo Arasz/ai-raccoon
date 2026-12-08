@@ -23,7 +23,7 @@ anywhere in the suite — every test constructed the real class and handed it ov
 
 The 2.x release review recorded the shape as a deferred structural fault: "a 6-method interface
 over pure functions with one implementation, injected into about 9 types. A static class beside
-`EntryKindWireNames` would do" (`docs/work/records/indexed/2026-10-23-2x-review.md`). Issue #917
+`EntryKindWireNames` would do" (`docs/work/records/indexed/2026-10-23-2x-release-review.md`). Issue #917
 carries it as its first open item.
 
 The project's own invariant already ruled on it. `.ai-badger/invariants/static-classes.md`:

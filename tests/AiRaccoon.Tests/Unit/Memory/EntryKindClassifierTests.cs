@@ -129,7 +129,6 @@ public sealed class EntryKindClassifierTests
     [Fact]
     public void ResolveStoredValue_TellsTheThreeStatesApart()
     {
-
         EntryKindClassifier.ResolveStoredValue("file", "docs/guide.md", "docs/guide.md").ShouldBe("file",
             "a declared kind is kept");
         EntryKindClassifier.ResolveStoredValue("none", "docs/guide.md", "docs/guide.md").ShouldBe("file",
@@ -149,7 +148,6 @@ public sealed class EntryKindClassifierTests
     [Fact]
     public void ReadStoredKind_TellsTheThreeStatesApart()
     {
-
         var declared = EntryKindClassifier.ReadStoredKind("file");
         declared.State.ShouldBe(StoredKindState.Declared);
         declared.Kind.ShouldBe(EntryKind.File);
