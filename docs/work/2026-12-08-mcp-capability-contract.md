@@ -97,3 +97,24 @@ Both mutations reddened the test and both reverts went green:
 `dotnet build`: 8 projects, 0 errors, 0 warnings. The class passes under `Speed=Fast` and is
 selected by neither `Speed=Slow` nor `Speed=Nightly`; those two filters exit 8 ("No tests ran")
 with 0 tests, which is the intended result, not a pass.
+
+## Can the server emit non-empty capability objects? [MEASURED]
+
+Asked after the first round: a client may read capability *bodies* to decide what the server
+offers. Two probes, each run against the production host via the new test and then reverted:
+
+1. Setting `options.Capabilities = new ServerCapabilities { Tools = new ToolsCapability {
+   ListChanged = false }, Prompts = new PromptsCapability { ListChanged = false } }` while
+   `Stateless` stays `true`: the wire still carried `{"logging":{},"prompts":{},"tools":{}}`.
+   The SDK's advertised-capability copy nulls `ListChanged` whenever the transport has no
+   session, so an explicit `false` is stripped too.
+2. Flipping `options.Stateless` to `false`: the wire carried
+   `{"logging":{},"prompts":{"listChanged":true},"tools":{"listChanged":true}}`. That `true` is
+   the SDK's stateful default, and this server sends no `notifications/*/list_changed` — the
+   claim would be false.
+
+So on the current transport the empty body is what the SDK permits, and `logging` has no members
+to add in any case. Emitting more would mean either dropping stateless mode (a session/transport
+change with its own decision record) or claiming notifications the server does not send. A client
+that detects the tool surface from capabilities should test for the presence of the `tools` key,
+which this server always sends, and read the tools themselves from `tools/list`.
