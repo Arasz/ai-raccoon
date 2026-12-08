@@ -24,7 +24,7 @@ An absent or malformed setting falls back — it can never fail a search.
 | Document-score formula | `docScoreFormula` ("max"\|"sum") | `retrieval.docScoreFormula` | `settings search doc-formula` | max |
 | Candidate window | `candidateWindow` ("max3x100"\|"max5x50") | `retrieval.candidateWindow` | `settings search window` | max3x100 |
 | Structure alpha | — (bank policy) | `retrieval.structureAlpha` | `settings search alpha` | 0.5 |
-| Fusion no-regression flag | — (bank policy) | `fusion.noRegression.enabled.global` | `settings search fusion enable/disable/show` | false |
+| Fusion no-regression flag | — (bank policy) | `fusion.noRegression.enabled.global` | `settings search fusion enable/disable/list` | false |
 
 `settings search list` (alias `list`) prints every option with its source
 (`setting` or `default`) — one call answers "what does a search run with?".

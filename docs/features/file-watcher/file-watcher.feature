@@ -46,7 +46,8 @@ Feature: File watcher
         # 2026-08-04 (f): the CLI is the ONLY channel for watch config — no MCP
         # tools, no env/args, no config-file edits; commands run by the user so
         # no access-tier checks apply. Format: settings watch enable|disable {project-id|*}
-        # {true|false} and settings security scope add|remove|list {project-id|*} {path};
+        # {true|false}; settings security scope add|remove {project-id|*} {path} and
+        # settings security scope list [{project-id|*}];
         # "*" matches all projects and the more specific entry wins.
         Scenario: settings watch enable returns a message to add a scope
             When the user runs settings watch enable * true

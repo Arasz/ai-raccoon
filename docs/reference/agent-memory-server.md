@@ -246,7 +246,7 @@ watches (3), workspaces (3), projects (2), and decisions (10). Decision tools re
   `query` tool description all quote). For a non-default model, the manual two-step still
   applies: `racmem model download {repo-id}` then `racmem model code
   set local <dir>`. `racmem settings model
-  list` includes the `codeModel`/`codeEngine` rows when set; `racmem settings model reset`
+  list` includes the `codeModel`/`codeEngine` rows when set; `racmem settings model embedding reset`
   never touches them; `racmem settings model code reset` deletes only them, leaving the
   memory engine untouched (`docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md` §3.3).
 - **Structure alpha (CLI, not a tool):** `racmem settings search alpha {0..1}`
@@ -953,7 +953,8 @@ racmem settings maintenance memory mode {propose|promote}
 racmem settings maintenance memory interval {minutes}
 racmem settings maintenance memory capacity {capacity}
 racmem settings maintenance memory auto-promote-threshold {score|off}
-racmem settings maintenance memory exclude add|remove|list {prefix}
+racmem settings maintenance memory exclude add|remove {prefix}
+racmem settings maintenance memory exclude list
 racmem settings maintenance memory list
 racmem extract prune [--apply]
 

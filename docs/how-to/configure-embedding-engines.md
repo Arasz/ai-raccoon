@@ -444,7 +444,7 @@ rows on its own cadence.
 ```bash
 racmem settings model list          # includes codeModel/codeEngine when set
 racmem settings model code reset    # deletes ONLY the code engine rows
-racmem settings model reset         # the memory engine's reset; never touches code rows
+racmem settings model embedding reset  # the memory engine's reset; never touches code rows
 ```
 
 ---

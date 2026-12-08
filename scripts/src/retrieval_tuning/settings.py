@@ -186,9 +186,9 @@ def parse_show_all(text: str) -> dict:
     return parsed
 
 
-def parse_fusion_show(text: str) -> bool:
+def parse_fusion_list(text: str) -> bool:
     """Parse `settings search fusion list` ('enabled: True  (default: False — ...)')."""
     match = re.search(r"enabled:\s*(True|False)", text)
     if not match:
-        raise ValueError(f"cannot parse fusion show output: {text[:200]!r}")
+        raise ValueError(f"cannot parse fusion list output: {text[:200]!r}")
     return match.group(1) == "True"

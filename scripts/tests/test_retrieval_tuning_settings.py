@@ -181,9 +181,9 @@ class TestParseShowAll:
         assert parsed["ftsWeight"] == ("1", "default")
         assert parsed["fusionNoRegressionEnabled"] == ("false", "default")
 
-    def test_parse_fusion_show(self):
-        assert s.parse_fusion_show("enabled: True  (default: False — off serves the baseline fusion)") is True
-        assert s.parse_fusion_show("enabled: False  (default: False — off serves the baseline fusion)") is False
+    def test_parse_fusion_list(self):
+        assert s.parse_fusion_list("enabled: True  (default: False — off serves the baseline fusion)") is True
+        assert s.parse_fusion_list("enabled: False  (default: False — off serves the baseline fusion)") is False
 
 
 class TestPickFreePort:

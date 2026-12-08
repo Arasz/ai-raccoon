@@ -217,7 +217,7 @@ def add_ingest_scope(binary: str, data_root, port: int, corpus_root, target: str
     """`settings security scope add <target> <path>` — the allowlist ingest_directory needs."""
     _run_cli(
         [binary, "--data-root", str(data_root), "--port", str(port),
-         "settings", "ingest", "scope", "add", target, str(corpus_root)]
+         "settings", "security", "scope", "add", target, str(corpus_root)]
     )
 
 
