@@ -217,11 +217,12 @@ The 2026-12-05 amendment set the quiet-mode file's floor to `Warning` and left t
 host's own default, `Information`. That default printed four `System.Net.Http.HttpClient` lines per
 relayed request (two handler stages, start and end) on the terminal the operator reads warnings on.
 The console's floor is now the same resolution as the file's — `--log-level`, then
-`AIRACCOON_LOG_LEVEL`, then `Warning` — applied to both console paths: the `serve` host
-(`HostLogging`) and the bare launch's proxy/CLI (`AppRunner.ConfigureCliLogging`). The floor is a
-rule on the console provider, not a global minimum, so providers with their own levels (the bank
-sink, `EventSource`, a test's provider) keep them. `--log-level information` still gives the old
-console behaviour back.
+`AIRACCOON_LOG_LEVEL`, then `Warning` — applied to the two long-lived console paths: the `serve`
+host (`HostLogging`) and the bare launch's proxy (`AppRunner.ConfigureCliLogging`, opted in by
+`RunProxy`). One-shot CLI commands keep the host default, because their `Information` lines are how
+a command discloses the shared backend it leaves running. The floor is a rule on the console
+provider, not a global minimum, so providers with their own levels (the bank sink, `EventSource`, a
+test's provider) keep them. `--log-level information` still gives the old console behaviour back.
 
 The bank sink is unaffected and is not changed by this amendment: its provider rule
 (`AddFilter<BankLogLoggerProvider>(null, Warning)`) is more specific than the global minimum, so it
