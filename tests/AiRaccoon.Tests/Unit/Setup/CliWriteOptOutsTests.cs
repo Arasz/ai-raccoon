@@ -27,7 +27,7 @@ public sealed class CliWriteOptOutsTests
     public void WritesDirectly_IsTrue_ForTheDeclaredOptOuts(params string[] commandPath) => CliWriteOptOuts.WritesDirectly(commandPath).ShouldBeTrue();
 
     [Theory]
-    [InlineData("settings", "sweep", "threshold", "set")]
+    [InlineData("settings", "maintenance", "sweep", "threshold")]
     [InlineData("settings", "security", "access", "default", "list")]
     [InlineData("settings", "model", "list")]
     [InlineData("watch", "registered")]

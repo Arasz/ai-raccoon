@@ -110,8 +110,8 @@ public sealed class EncryptionBitwardenSteps(ScenarioContext scenarioContext)
         RunCliAsync($"{EncryptionBitwardenFeatureContext.ProjectId}\n{EncryptionBitwardenFeatureContext.UnreachableSecretId}\n",
             "encryption", "bitwarden");
 
-    [When("^the user runs encryption show$")]
-    public Task WhenUserRunsEncryptionShow() => RunCliAsync("", "encryption", "show");
+    [When("^the user runs encryption list$")]
+    public Task WhenUserRunsEncryptionShow() => RunCliAsync("", "encryption", "list");
 
     [When("^the user runs encryption unset$")]
     public Task WhenUserRunsEncryptionUnset() => RunCliAsync("", "encryption", "unset");

@@ -178,10 +178,10 @@ public sealed class ProjectIdCliTests : IAsyncLifetime
             TextOf(unregistered).ShouldStartWith("project-not-registered:");
         }
 
-        var set = await RunAsync(["--quiet", "settings", "access", "set", Fresh, "ro"]);
+        var set = await RunAsync(["--quiet", "settings", "security", "access", "set", Fresh, "ro"]);
         set.ExitCode.ShouldBe(0, set.Stderr);
 
-        var refused = await RunAsync(["--quiet", "settings", "access", "set", "0199a1b2-0000-7000-8000-0000000000ff", "ro"]);
+        var refused = await RunAsync(["--quiet", "settings", "security", "access", "set", "0199a1b2-0000-7000-8000-0000000000ff", "ro"]);
         refused.ExitCode.ShouldBe(ErrorCode.Usage.ProjectUnknown, refused.Stderr);
         refused.Stdout.ShouldBeEmpty();
 
@@ -195,7 +195,7 @@ public sealed class ProjectIdCliTests : IAsyncLifetime
     [RetryFact]
     public async Task SettingsAccessSet_UnderAnUnregisteredId_Exits18()
     {
-        var run = await RunAsync(["--quiet", "settings", "access", "set", "0199a1b2-0000-7000-8000-0000000000fe", "ro"]);
+        var run = await RunAsync(["--quiet", "settings", "security", "access", "set", "0199a1b2-0000-7000-8000-0000000000fe", "ro"]);
 
         run.ExitCode.ShouldBe(ErrorCode.Usage.ProjectUnknown, run.Stderr);
         run.Stdout.ShouldBeEmpty();

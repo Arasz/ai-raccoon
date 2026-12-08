@@ -110,9 +110,9 @@ Feature: Encryption key sources
             Then the output warns that rotating the secret in the Bitwarden UI without PRAGMA rekey bricks the bank
 
     Rule: The encryption source is inspectable and resettable
-        Scenario: encryption show prints the current source
+        Scenario: encryption list prints the current source
             Given the encryption source is bitwarden
-            When the user runs encryption show
+            When the user runs encryption list
             Then it prints bitwarden with the secret id
 
         Scenario: encryption unset returns to the env default

@@ -153,7 +153,8 @@ public sealed class AppRunner
     {
         using var shutdown = RegisterShutdownCancellation();
         var services = new ServiceCollection();
-        ConfigureConsoleLogging(services, cliInput.ServerConfig.Options);
+
+        ConfigureConsoleLogging(services, cliInput.ServerConfig.Options, consoleFloor: true);
         services.RegisterCoreMemoryServices(cliInput.ServerConfig.Options);
         services.RegisterProxyServices();
         await using var provider = services.BuildServiceProvider();
@@ -165,7 +166,8 @@ public sealed class AppRunner
     ///     One-shot graphs get no host logging pipeline; quiet mode must still reach them
     ///     or a quiet stdio bridge prints per-request HttpClient lines to the terminal (QA-4).
     /// </summary>
-    private static void ConfigureConsoleLogging(IServiceCollection services, InfrastructureOptions options) => services.AddLogging(builder => ConfigureCliLogging(builder, options));
+    private static void ConfigureConsoleLogging(IServiceCollection services, InfrastructureOptions options, bool consoleFloor = false) =>
+        services.AddLogging(builder => ConfigureCliLogging(builder, options, consoleFloor));
 
     /// <summary>
     ///     Standalone twin of <see cref="ConfigureConsoleLogging" />: the settings-server acquire
@@ -173,7 +175,7 @@ public sealed class AppRunner
     /// </summary>
     private static ILoggerFactory CreateCliLoggerFactory(InfrastructureOptions options) => LoggerFactory.Create(builder => ConfigureCliLogging(builder, options));
 
-    private static void ConfigureCliLogging(ILoggingBuilder builder, InfrastructureOptions options)
+    private static void ConfigureCliLogging(ILoggingBuilder builder, InfrastructureOptions options, bool consoleFloor = false)
     {
         // A level the operator named applies to this console path too, so a loud CLI or proxy run
         // can be quietened without switching destination (ADR-0156 amendment, 2026-12-05).
@@ -182,9 +184,13 @@ public sealed class AppRunner
             builder.SetMinimumLevel(level);
         }
 
-        // The same console floor the serve host applies: Warning unless a source named a level.
-        // A bare launch is the proxy, and its HttpClient relay lines were the reported noise.
-        HostLogging.ApplyConsoleFloor(builder, options);
+        // The serve host's Warning floor reaches the bare launch (the proxy), whose console showed
+        // one HttpClient line per relayed request. One-shot CLI commands keep the host default: their
+        // Information lines are how a command discloses the shared backend it leaves behind.
+        if (consoleFloor)
+        {
+            HostLogging.ApplyConsoleFloor(builder, options);
+        }
 
         if (options.Quiet)
         {

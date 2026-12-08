@@ -249,7 +249,7 @@ public sealed class CliBankWriteTests : IAsyncLifetime
         var run = await RaccoonProcess.RunAsync(
             [
                 "--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture),
-                "settings", "sweep", "threshold", "set", "0.42"
+                "settings", "maintenance", "sweep", "threshold", "0.42"
             ],
             HardCap, TestContext.Current.CancellationToken);
         run.ExitCode.ShouldBe(0, $"the writer must exit cleanly; stderr: {run.Stderr}");

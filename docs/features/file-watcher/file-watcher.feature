@@ -46,7 +46,7 @@ Feature: File watcher
         # 2026-08-04 (f): the CLI is the ONLY channel for watch config — no MCP
         # tools, no env/args, no config-file edits; commands run by the user so
         # no access-tier checks apply. Format: settings watch enable|disable {project-id|*}
-        # {true|false} and settings ingest scope add|remove|list {project-id|*} {path};
+        # {true|false} and settings security scope add|remove|list {project-id|*} {path};
         # "*" matches all projects and the more specific entry wins.
         Scenario: settings watch enable returns a message to add a scope
             When the user runs settings watch enable * true
@@ -54,7 +54,7 @@ Feature: File watcher
 
         Scenario: The scope allowlist is managed add/remove/list
             Given a scope allowlist containing "/repo"
-            When the user runs settings ingest scope add * /docs
+            When the user runs settings security scope add * /docs
             Then the allowlist contains "/repo" and "/docs"
 
         Scenario: A more specific project setting overrides the wildcard

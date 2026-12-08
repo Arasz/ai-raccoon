@@ -242,7 +242,7 @@ public sealed class SqliteSettingsStoreTests : IAsyncLifetime
             .ShouldBeNull();
 
         var run = await RaccoonProcess.RunAsync(
-            ["--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture), "settings", "queryguard", "disable"],
+            ["--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture), "settings", "search", "guard", "disable"],
             TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
         run.ExitCode.ShouldBe(0, $"the writer process must exit cleanly; stderr: {run.Stderr}");
 
@@ -276,7 +276,7 @@ public sealed class SqliteSettingsStoreTests : IAsyncLifetime
             .ShouldBeNull(); // populates the decorator's cache with "absent"
 
         var run = await RaccoonProcess.RunAsync(
-            ["--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture), "settings", "queryguard", "disable"],
+            ["--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture), "settings", "search", "guard", "disable"],
             TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
         run.ExitCode.ShouldBe(0, $"the writer process must exit cleanly; stderr: {run.Stderr}");
 
