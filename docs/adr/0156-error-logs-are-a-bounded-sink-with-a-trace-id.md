@@ -241,8 +241,10 @@ A disclosure is not a log record. It is the command's word about what it did, or
 it is owed to the operator whatever level is configured. Such lines now go through
 `IDisclosureOutput` straight to the console's error stream — the stream every `ai-raccoon:` line
 already uses — and never through the logging pipeline, so no console floor, `--log-level`, or
-quiet-mode file floor can hide them. `CliSettingsBackend`'s event 687 retires with this, and the id
-is not reused.
+quiet-mode file floor can hide them. `--quiet` is the exception, and it is a mode rather than a
+level: it asks for a silent stderr, which the reference names as a promise for the verbs built for
+scripts, so the composition passes `NullDisclosureOutput` there and writes nothing.
+`CliSettingsBackend`'s event 687 retires with this, and the id is not reused.
 
 The floor itself is unchanged for genuine log records, which is what it was introduced for: the
 `System.Net.Http.HttpClient` relay lines still stay quiet at `Warning`.

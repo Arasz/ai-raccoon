@@ -37,7 +37,8 @@ internal static class CliSettingsBackend
         using var proverClient = new HttpClient();
         var prover = new IdentityProver(config.Options, proverClient);
         return await AcquireAsync(launcher, prover, probe, Environment.ProcessPath, config,
-            loggerFactory.CreateLogger("AiRaccoon.Settings.CliSettingsBackend"), new ConsoleDisclosureOutput(), ctx);
+            loggerFactory.CreateLogger("AiRaccoon.Settings.CliSettingsBackend"),
+            config.Options.Quiet ? new NullDisclosureOutput() : new ConsoleDisclosureOutput(), ctx);
     }
 
     /// <summary>
