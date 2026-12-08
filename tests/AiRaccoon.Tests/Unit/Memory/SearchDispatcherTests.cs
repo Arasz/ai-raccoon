@@ -12,7 +12,7 @@ namespace AiRaccoon.Tests.Unit.Memory;
 ///     (§3.6), the code leg's own Warning forwarded verbatim (no more hardcoded
 ///     EngineNotConfigured), and the degraded-mode witness: a configured-but-unloadable code engine
 ///     refuses kind=code searches while kind=memory searches (which never touch the code engine)
-///     stay unaffected (docs/work/2026-08-21-code-search-implementation-plan.md §3.3/§12.2 H5).
+///     stay unaffected (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.3/§12.2 H5).
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Unit)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]

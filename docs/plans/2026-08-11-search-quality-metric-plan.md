@@ -1,7 +1,7 @@
 # Plan: Integrated search-quality metric
 
 **Date:** 2026-08-11
-**Based on:** `docs/work/2026-08-11-auto-grading.md` research record + expert reviews (architect + engineer)
+**Based on:** `docs/work/records/indexed/2026-08-11-auto-grading.md` research record + expert reviews (architect + engineer)
 **Goal:** First iteration of a universal memory_search quality metric: follow-through rate + coverage + usefulness grade, with correlation-id plumbing for future LLM-as-judge auto-grading.
 
 ## Design principle: signals are collected together

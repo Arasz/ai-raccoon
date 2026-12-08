@@ -8,7 +8,7 @@ namespace AiRaccoon.Observability;
 /// <summary>
 ///     The IOperationTelemetry port over the "AiRaccoon.Background" Meter and ActivitySource: one
 ///     duration and one pass measurement always, a span only when NoteWork() was called or the
-///     outcome is failure/unknown (WP13 span-volume fix, docs/work/2026-08-09-otlp-fix-plan.md).
+///     outcome is failure/unknown (WP13 span-volume fix, docs/work/records/indexed/2026-08-09-otlp-fix-plan.md).
 ///     Creating a Meter starts no thread, so ADR-0009's zero-threads-when-unconfigured guarantee holds.
 /// </summary>
 public sealed class BackgroundTelemetry : IOperationTelemetry, IDisposable

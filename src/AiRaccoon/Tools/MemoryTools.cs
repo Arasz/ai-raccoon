@@ -21,7 +21,7 @@ using ModelContextProtocol.Server;
 
 namespace AiRaccoon.Tools;
 
-/// <summary>Thin MCP tools over IMemoryStore — no business logic here (see docs/work/features-agent-memory/spec-issue-1.md §6.1).</summary>
+/// <summary>Thin MCP tools over IMemoryStore — no business logic here (see docs/work/records/wip/features-agent-memory/spec-issue-1.md §6.1).</summary>
 public sealed partial class MemoryTools(
     IMemoryStore store,
     IToolGate gate,
@@ -562,7 +562,7 @@ public sealed partial class MemoryTools(
     ///     degraded-mode note (the memory engine's, or the code section's): a non-null value never
     ///     changes Results. Code is null (and omitted from the wire,
     ///     <see cref="JsonIgnoreCondition.WhenWritingNull" />) for kind=memory — the pinned envelope
-    ///     contract (docs/work/2026-08-21-code-search-implementation-plan.md §3.6): kind=memory
+    ///     contract (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.6): kind=memory
     ///     serializes the exact legacy shape, no "code" key at all.
     ///     Unranked is the explicit marker for rankings with no absolute relevance backing, and
     ///     Truncation reports the floor cuts behind a response short of its limit; both are omitted

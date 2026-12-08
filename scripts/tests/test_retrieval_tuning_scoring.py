@@ -1,7 +1,7 @@
 """Hand-computed unit tests for retrieval_tuning.scoring (pure functions).
 
 RED-first: every expected value below is computed by hand from the definitions in
-docs/work/2026-08-21-parameter-tuning-plan.md section 7.1 (binary gains, log2
+docs/work/records/indexed/2026-08-21-parameter-tuning-plan.md section 7.1 (binary gains, log2
 discount, nDCG@5 / MRR@5 / hit@3 / hit@1) — no implementation was consulted.
 """
 

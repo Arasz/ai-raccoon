@@ -209,7 +209,7 @@ public sealed class CodeCorpusFeatureContext : IDisposable
 
     /// <summary>Adds one path to the global ingest-scope allowlist, keeping what is already there —
     /// needed even without a watch: FileIngestor's ignore-root resolution falls back to a scope
-    /// allowlist entry when no watch covers the target (docs/work/2026-08-21-code-search-implementation-plan.md §2.1).</summary>
+    /// allowlist entry when no watch covers the target (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §2.1).</summary>
     public async Task AddWatchScopeGlobalAsync(string path, CancellationToken cancellationToken = default)
     {
         var existing = IngestScopeKeys.Parse(

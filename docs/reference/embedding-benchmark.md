@@ -38,7 +38,7 @@ engine together — on the 12-language, 332-query code corpus (`scripts/retrieva
 | bundled granite fp16, same baseline stack | 0.603 | 0.554 | 0.660 | 44 s |
 | granite + HTML/CSS/SQL indexing + identifier-split keyword column (shipped) | **0.824** | **0.768** | **0.892** | 32 s |
 
-**Evidence:** [`docs/work/2026-09-23-code-retrieval-eval-results.md`](../work/2026-09-23-code-retrieval-eval-results.md) (F11, F12).
+**Evidence:** [`docs/work/records/indexed/2026-09-23-code-retrieval-eval-results.md`](../work/2026-09-23-code-retrieval-eval-results.md) (F11, F12).
 
 ### Latency (Apple M4, ORT 1.30.0, one row per run)
 

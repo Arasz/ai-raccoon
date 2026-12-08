@@ -14,7 +14,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Embedding;
 
 /// <summary>
-///     WP11-B2 (docs/work/2026-08-22-post-delta-3-plan.md, owner ruling G17): the embed topic's
+///     WP11-B2 (docs/work/records/indexed/2026-08-22-post-delta-3-plan.md, owner ruling G17): the embed topic's
 ///     single consumer. Fakes for <see cref="IEntryEmbedder" />/<see cref="ICodeEmbedder" /> — no
 ///     real ONNX — but a real bank connection (opening one is cheap; the fakes never touch its
 ///     content), matching this suite's neighbours (PendingEmbedJobTests, CodeReindexJobTests).
@@ -150,7 +150,7 @@ public sealed class EmbedDrainServiceTests : IDisposable
         await service.StopAsync(TestContext.Current.CancellationToken);
     }
 
-    /// <summary>E5 (WP1, docs/work/2026-08-23-post-delta-4-plan.md): a partial-budget drain does
+    /// <summary>E5 (WP1, docs/work/records/indexed/2026-08-23-post-delta-4-plan.md): a partial-budget drain does
     /// not re-signal — only a full row budget does (see <c>EmbedDrainContinuousTests</c> for that
     /// half), so the pump stays empty until an external producer signals again.</summary>
     [RetryFact]

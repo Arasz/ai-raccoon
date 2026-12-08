@@ -20,7 +20,7 @@ namespace AiRaccoon.Tests.Integration.Sync;
 ///     unaffected, a legacy remote blob with no tag follows the documented accept-with-warning
 ///     migration path, and a downgrade attempt against an objectKey that has already carried a
 ///     verified tag is refused rather than silently trusted (S2,
-///     docs/work/2026-08-21-delta-review-fix-plan.md).
+///     docs/work/records/indexed/2026-08-21-delta-review-fix-plan.md).
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]

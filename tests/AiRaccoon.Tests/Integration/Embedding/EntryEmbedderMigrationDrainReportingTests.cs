@@ -19,7 +19,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Embedding;
 
 /// <summary>
-///     LANE P4 (docs/work/2026-08-26-doctor-parity-moe-p4-observability.md): the migration relay
+///     LANE P4 (docs/work/records/indexed/2026-08-26-doctor-parity-moe-p4-observability.md): the migration relay
 ///     (<see cref="EntryEmbedder.DrainMigrationAsync" />) reports through the same
 ///     <see cref="EmbedDrainReporter" /> as the pump drain — 1008 start with rows owed, 1003 finish
 ///     with rows, 1005 failure, the same drain.memory.* series, and one embed.drain span with

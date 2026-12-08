@@ -11,7 +11,7 @@ namespace AiRaccoon.Infrastructure.Embedding;
 
 /// <summary>
 ///     IEmbeddingGenerator over an ONNX embedding model (FR-NM-3; see
-///     docs/work/features-native-memory/native-memory.feature): one session run per text, then the
+///     docs/work/records/wip/features-native-memory/native-memory.feature): one session run per text, then the
 ///     manifest-selected pooling (mean | cls | model-output) and normalization (l2 | none). The
 ///     bundled all-MiniLM-L6-v2 path — wordpiece tokenizer, mean-pool + L2, 256 window — is the
 ///     default descriptor and is behavior-preserved (G3 golden vectors).
@@ -666,7 +666,7 @@ internal sealed partial class OnnxEmbeddingGenerator : ILocalEmbeddingGenerator
 
     /// <summary>
     ///     The plugin dylib ships beside the MLX runtime libraries it loads via @loader_path
-    ///     (docs/work/2026-09-24-onnx-runtime-providers-gpu-mlx.md F7); null unless all four are present.
+    ///     (docs/work/records/indexed/2026-09-24-onnx-runtime-providers-gpu-mlx.md F7); null unless all four are present.
     /// </summary>
     internal static string? ResolveMlxPluginDirectory(string baseDirectory)
     {
@@ -777,7 +777,7 @@ internal sealed partial class OnnxEmbeddingGenerator : ILocalEmbeddingGenerator
     }
 
     // One row per session run: ORT keeps each run's activation peak, and a 32 x 510 batch on a 400M
-    // model holds 3-7 GB for no per-row speedup (docs/work/2026-09-23-server-memory-usage.md F5/F6).
+    // model holds 3-7 GB for no per-row speedup (docs/work/records/indexed/2026-09-23-server-memory-usage.md F5/F6).
     private GeneratedEmbeddings<Embedding<float>> RunEachRow(
         IReadOnlyList<EncodedText> items, GeneratedEmbeddings<Embedding<float>> embeddings,
         CancellationToken cancellationToken)

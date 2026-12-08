@@ -1,7 +1,7 @@
 # Queue hygiene: exclude already-shared from propose, persist discards — plan (2026-08-11)
 
 Task: `mem-imp-1`. Implements recommendation 2 of
-`docs/work/2026-08-11-ai-raccoon-diagnostic.md`: the propose tier must stop re-queueing
+`docs/work/records/indexed/2026-08-11-ai-raccoon-diagnostic.md`: the propose tier must stop re-queueing
 content that is already in the shared tier or that an agent explicitly discarded.
 
 ## Evidence (measured 2026-08-11, live bank copy)
@@ -124,7 +124,7 @@ tool's advisory candidate list may re-show them — documented in the ADR.
 - Update `docs/reference/agent-memory-server.md` (propose-tier + discard semantics),
   `docs/adr/0007-propose-tier.md` (one paragraph pointer), `docs/explanation/architecture.md`
   schema table if it lists tables.
-- Outcome note: `docs/work/2026-08-11-mem-imp-1-queue-hygiene.md`.
+- Outcome note: `docs/work/records/indexed/2026-08-11-mem-imp-1-queue-hygiene.md`.
 - Version bump **1.6.5** (review F8 — four pins): `src/AiRaccoon/AiRaccoon.csproj`
   (PackageVersion/InformationalVersion/AssemblyVersion),
   `src/AiRaccoon/.mcp/server.json` (lines 5/10 — REQUIRED by

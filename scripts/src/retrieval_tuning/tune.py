@@ -14,7 +14,7 @@ Every trial writes ALL NINE knobs explicitly through settings.py — the
 harness never relies on inherited bank settings rows (the memory-db copy
 inherits fusion=true + structureAlpha=0.5 from the live bank, plan §1).
 
-Output: docs/work/2026-08-21-tuned-parameters.json (all 9 tuned values +
+Output: docs/work/records/wip/2026-08-21-tuned-parameters.json (all 9 tuned values +
 eval metrics + study id + run date); the full study stays in scratch.
 
 Usage:
@@ -332,7 +332,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
                         help="Optuna study name")
     parser.add_argument("--binary", default=DEFAULT_BINARY,
                         help="ai-raccoon binary for the scratch server")
-    parser.add_argument("--out", default="docs/work/2026-08-21-tuned-parameters.json",
+    parser.add_argument("--out", default="docs/work/records/wip/2026-08-21-tuned-parameters.json",
                         help="Tuned-parameters JSON output path")
     parser.add_argument("--limit", type=int, default=None,
                         help="Top-k eval-subset for dry runs (plan §11)")

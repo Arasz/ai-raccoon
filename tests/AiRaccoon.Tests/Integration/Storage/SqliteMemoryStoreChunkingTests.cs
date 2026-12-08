@@ -16,7 +16,7 @@ namespace AiRaccoon.Tests.Integration.Storage;
 
 /// <summary>
 ///     Ingest chunking respects the embedding engine's token window (docs/work/2026-08-03-native-memory-plan.md
-///     §8); bounds, not sizes, are pinned by FR-NM-10 (docs/work/features-native-memory/native-memory.feature).
+///     §8); bounds, not sizes, are pinned by FR-NM-10 (docs/work/records/wip/features-native-memory/native-memory.feature).
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Slow)]

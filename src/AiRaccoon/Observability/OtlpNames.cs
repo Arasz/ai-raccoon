@@ -2,7 +2,7 @@ namespace AiRaccoon.Observability;
 
 /// <summary>
 ///     Single source of truth for meter/ActivitySource scope names and OTel instrument names
-///     (docs/work/2026-08-09-otlp-fix-plan.md "Naming consolidation"). OtlpExport and
+///     (docs/work/records/indexed/2026-08-09-otlp-fix-plan.md "Naming consolidation"). OtlpExport and
 ///     MonitoringCommandRenderer derive their meter/provider lists from this instead of repeating the
 ///     literals; the guard in OtlpNamesRegistryTests keeps it honest against what the DI container
 ///     actually creates.
@@ -30,7 +30,7 @@ public static class OtlpNames
     public const string AspNetCoreScope = "Microsoft.AspNetCore";
 
     /// <summary>
-    ///     Self-instrumenting since .NET 9 (docs/work/2026-08-09-otlp-fix-plan.md WP12) — no
+    ///     Self-instrumenting since .NET 9 (docs/work/records/indexed/2026-08-09-otlp-fix-plan.md WP12) — no
     ///     OpenTelemetry.Instrumentation.Http package. Covers embedding-endpoint and Azure Blob calls,
     ///     since Blob traffic rides HttpClient too.
     /// </summary>

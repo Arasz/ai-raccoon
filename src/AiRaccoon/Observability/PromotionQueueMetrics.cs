@@ -81,7 +81,7 @@ public sealed class PromotionQueueMetrics : IPromotionQueueMetrics, IDisposable
     }
 
     // outcome (promoted|discarded) costs two series, so the cardinality reasoning that omits
-    // project_id here (ADR-0009) does not apply (docs/work/2026-08-09-otlp-fix-plan.md WP10).
+    // project_id here (ADR-0009) does not apply (docs/work/records/indexed/2026-08-09-otlp-fix-plan.md WP10).
     public void RecordPromoted(string projectId, double waitSeconds)
     {
         _promoted.Add(1, new TagList { { "project_id", projectId } });

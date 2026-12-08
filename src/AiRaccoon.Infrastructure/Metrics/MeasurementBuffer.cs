@@ -5,7 +5,7 @@ using AiRaccoon.Core.Metrics;
 namespace AiRaccoon.Infrastructure.Metrics;
 
 /// <summary>
-///     Thin adapter over the metrics topic's <see cref="EventPump{T}" /> (docs/work/2026-08-22-post-delta-3-plan.md
+///     Thin adapter over the metrics topic's <see cref="EventPump{T}" /> (docs/work/records/indexed/2026-08-22-post-delta-3-plan.md
 ///     WP11-B1): every measurement is distinct data, so this topic never coalesces. The channel's
 ///     fixed ceiling is <see cref="MetricsConfigKeys.MaxBufferCapacity" />; the effective cap an
 ///     operator sets stays a runtime-mutable reservation ahead of it (<see cref="ApplyCapacity" />).

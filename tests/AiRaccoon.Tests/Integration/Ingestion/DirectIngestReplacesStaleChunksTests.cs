@@ -14,7 +14,7 @@ using SqliteMemoryStore = AiRaccoon.Infrastructure.Sqlite.Memory.SqliteMemorySto
 namespace AiRaccoon.Tests.Integration.Ingestion;
 
 /// <summary>
-///     Defect B (docs/work/2026-08-21-restart-probe-and-reingest-stale-chunks-plan.md): re-ingesting
+///     Defect B (docs/work/records/indexed/2026-08-21-restart-probe-and-reingest-stale-chunks-plan.md): re-ingesting
 ///     a file through `ingest_file` left its previous chunk set behind, so a file that
 ///     re-chunks to a different count kept every index the new set did not overwrite and search
 ///     returned content the file no longer contains. The watch-digest path already
@@ -178,7 +178,7 @@ public sealed class DirectIngestReplacesStaleChunksTests : IDisposable
     }
 
     /// <summary>
-    ///     #485 (docs/work/2026-08-23-post-delta-4-plan.md §WP2): the directory walk passed
+    ///     #485 (docs/work/records/indexed/2026-08-23-post-delta-4-plan.md §WP2): the directory walk passed
     ///     `keepCode: null` for every walked file, so a code file that re-chunks to fewer blocks
     ///     through `ingest_directory` stranded its old `code_entries` rows — the same defect
     ///     B6 fixed for the memory corpus, left open for code (single-file leg fixed by #481).

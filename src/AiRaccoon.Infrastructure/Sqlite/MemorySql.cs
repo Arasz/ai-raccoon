@@ -3,12 +3,12 @@ using AiRaccoon.Infrastructure.Sqlite.Memory;
 
 namespace AiRaccoon.Infrastructure.Sqlite;
 
-/// <summary>SQL over our memory.db tables (see docs/work/archive/2026-08-03-native-memory-plan.md §2.2); kept in one place so the store stays thin.</summary>
+/// <summary>SQL over our memory.db tables (see docs/work/records/indexed/2026-08-03-native-memory-plan.md §2.2); kept in one place so the store stays thin.</summary>
 internal static class MemorySql
 {
     // ON CONFLICT DO NOTHING is bare — expression/partial indexes can't be a conflict target — so
     // concurrent same-bucket inserts converge; the loser re-reads by bucket key
-    // (docs/work/archive/2026-08-06-extraction-followups-plan.md).
+    // (docs/work/records/indexed/2026-08-06-extraction-followups-plan.md).
     // chunkIndex/totalChunks are written by the caller, not derived here (GH #371): a caller that
     // knows the row's real document position (FileIngestor) passes it directly; one that doesn't
     // passes -1 (docs/plans/2026-08-08-search-knn-perf.md §3.3 sentinel), leaving it for
@@ -53,7 +53,7 @@ internal static class MemorySql
                                             WHERE scope = 'shared'
                                             """;
 
-    // Global content dedup (FR-NM-7; see docs/work/features-native-memory/native-memory.feature): the earliest committed row (workspace_id IS NULL) holding
+    // Global content dedup (FR-NM-7; see docs/work/records/wip/features-native-memory/native-memory.feature): the earliest committed row (workspace_id IS NULL) holding
     // this value, across every scope of the project — writing identical content returns it.
     public const string SelectCommittedByValue = """
                                                  SELECT id AS Id, hash AS Hash, path AS Path, value AS Value, scope AS Scope,
@@ -689,7 +689,7 @@ internal static class MemorySql
                                                      AND workspace_id IS @workspaceId
                                                    """;
 
-    // Code corpus (docs/work/2026-08-21-code-search-implementation-plan.md §3.4): dedup key is
+    // Code corpus (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.4): dedup key is
     // (project_id, path, hash) — no bucket (scope/context_label/workspace_id) columns, code is
     // project-scoped only. Same ON CONFLICT DO NOTHING + post-conflict re-read shape as
     // InsertEntry/SelectChunkIdByPathAndHashInBucket above.

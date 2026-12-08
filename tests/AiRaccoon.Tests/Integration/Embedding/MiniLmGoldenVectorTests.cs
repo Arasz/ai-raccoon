@@ -10,7 +10,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Embedding;
 
 /// <summary>
-///     G3 golden-vector gate (docs/work/2026-08-21-arbitrary-embedding-models-plan.md): MiniLM
+///     G3 golden-vector gate (docs/work/records/indexed/2026-08-21-arbitrary-embedding-models-plan.md): MiniLM
 ///     embeddings of the eval-set-100 query texts captured from the CURRENT generator and committed,
 ///     then re-embedded after the WP3 engine generalization. Pass condition: same-arch
 ///     byte-identical vectors plus the tolerance secondaries (L2 ≤ 1e-6 and token-id equality).

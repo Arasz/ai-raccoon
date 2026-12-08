@@ -5,7 +5,7 @@ namespace AiRaccoon.Core.Memory;
 /// <summary>
 ///     One provider of search-parameter values. Null = no opinion; the next source decides.
 ///     Per-call values come from <see cref="SearchQuery" />; bank defaults come from the
-///     store's settings snapshot (docs/work/2026-08-20-search-parameters-plan.md).
+///     store's settings snapshot (docs/work/records/indexed/2026-08-20-search-parameters-plan.md).
 /// </summary>
 public interface ISearchParametersSource
 {

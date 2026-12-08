@@ -19,7 +19,7 @@ using SqliteMemoryStore = AiRaccoon.Infrastructure.Sqlite.Memory.SqliteMemorySto
 namespace AiRaccoon.Tests.Integration;
 
 /// <summary>
-///     WP1 golden capture (docs/work/2026-08-21-code-search-implementation-plan.md §3.6): the
+///     WP1 golden capture (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.6): the
 ///     exact <c>query</c> response BEFORE the `kind` parameter exists, committed as
 ///     <c>Resources/golden-memory-search-response.json</c> — see the sibling README. WP6-T01
 ///     regenerates this same response after the envelope change and diffs it against the

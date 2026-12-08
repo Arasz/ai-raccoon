@@ -8,7 +8,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration;
 
 /// <summary>
-///     WP1 (docs/work/2026-08-21-code-search-implementation-plan.md §3.1): the code corpus
+///     WP1 (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.1): the code corpus
 ///     (<c>code_entries</c>/<c>code_fts</c>/<c>vec_code</c>) lives in the same digest-gated
 ///     additive <c>Ddl</c> block as <c>metrics</c> — purely additive, no ladder step, no
 ///     <see cref="MemorySchema.CurrentVersion" /> bump.

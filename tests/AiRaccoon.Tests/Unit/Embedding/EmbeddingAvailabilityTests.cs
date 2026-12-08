@@ -7,7 +7,7 @@ using EmbeddingAvailability = AiRaccoon.Setup.Models.EmbeddingAvailability;
 
 namespace AiRaccoon.Tests.Unit.Embedding;
 
-/// <summary>The startup bootstrap warns (never fails) when the bundled model is unavailable (see docs/work/features-native-memory/native-memory.feature).</summary>
+/// <summary>The startup bootstrap warns (never fails) when the bundled model is unavailable (see docs/work/records/wip/features-native-memory/native-memory.feature).</summary>
 [Trait(TestCategories.Category, TestCategories.Unit)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]
 public sealed class EmbeddingAvailabilityTests

@@ -20,7 +20,7 @@ The item-3 claim committed five methodological errors. Each maps to a rule below
 | E4 | Zero content reads | No bank row was read for quality; "samples" illustrated score buckets. | §3 step 2, G1 |
 | E5 | Unprobed retrieval claim | "Retrieval surfaces what's there" was asserted from zero queries; four probes later hit rank-1 on tail docs. | §3 step 4, G5 |
 
-Prior art: `docs/work/2026-09-03-bank-content-quality.md` (partial audit — did steps 0,1,4;
+Prior art: `docs/work/records/indexed/2026-09-03-bank-content-quality.md` (partial audit — did steps 0,1,4;
 skipped 2,3), the 4-probe tail-doc grading (2026-09-03 session), the ignore-gap fix
 (`4c276fe8`, removed 788 fixture rows — bank state changed; see §5).
 
@@ -67,7 +67,7 @@ Stratify, then random-sample within strata (order by `RANDOM()`), minimum n:
 | `code_entries` (~7000) | 8 | separate corpus, separate quality shape |
 
 Read **full values** (`memory_get`/`code_get` by hash — snippets are E4-adjacent), grade
-each 0–4 against `docs/work/promotion-scoring-eval/RUBRIC.md`, record hash + grade +
+each 0–4 against `docs/work/records/wip/promotion-scoring-eval/RUBRIC.md`, record hash + grade +
 one-line why. Report stratum means **with n** — never a bank-wide mean without its
 sampling weights.
 
@@ -97,7 +97,7 @@ sampling weights.
 Evidence-first record (`MEASURED`/`READ`/`INFERRED`/`UNVERIFIED` per finding, grade mix
 up front, non-empty `Still open`), rendered via
 `.ai-badger/skills/evidence-first-research/scripts/render_report.py`.
-Template/worked example: `docs/work/2026-09-03-bank-content-quality.md`.
+Template/worked example: `docs/work/records/indexed/2026-09-03-bank-content-quality.md`.
 A verdict sentence without a hash, a command, or a probe behind it is E4 and fails G1.
 
 ## 4. Acceptance gates (auditor self-check; reviewer re-check)

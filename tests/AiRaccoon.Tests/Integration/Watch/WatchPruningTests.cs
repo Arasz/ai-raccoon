@@ -10,7 +10,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Watch;
 
 /// <summary>
-///     No-overlapping-watches against a real SQLite bank (docs/work/2026-08-21-code-search-implementation-plan.md
+///     No-overlapping-watches against a real SQLite bank (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md
 ///     §2.2/§5.5): symlink tie-break (real filesystem, unlike WatchOverlapResolverTests' fabricated
 ///     paths), ResolveAndAddAsync's one-transaction atomicity — a kill-9 between the prune and the
 ///     register must leave either the old watches or the new watch, never an unwatched path

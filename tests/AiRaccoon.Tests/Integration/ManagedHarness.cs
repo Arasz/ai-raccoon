@@ -12,7 +12,7 @@ using SqliteMemoryStore = AiRaccoon.Infrastructure.Sqlite.Memory.SqliteMemorySto
 namespace AiRaccoon.Tests.Integration;
 
 /// <summary>
-///     The managed side of the native-memory parity gate (docs/work/features-native-memory/native-memory.feature):
+///     The managed side of the native-memory parity gate (docs/work/records/wip/features-native-memory/native-memory.feature):
 ///     the FTS5+vec0 store, fused with RRF, queried via SweepRunner's RankSource plug point over the
 ///     bundled int8 ONNX engine — the measured counterpart to the vendored sqlite-memory reference oracle.
 /// </summary>

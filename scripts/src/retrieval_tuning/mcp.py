@@ -128,7 +128,7 @@ class MCPClient:
         """Dig the ranked result list out of the tool text payload.
 
         `entry_type="code"` reads the 'code' key (the code-corpus section, plan
-        docs/work/2026-08-21-code-search-implementation-plan.md §3.6); any other
+        docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.6); any other
         entry_type (including None/"memory"/"memory,code,file") reads the 'results' key — the
         harness only ever scores one section per call, so entry_type="memory,code,file" reads the
         memory leg, matching every existing corpus entry's (non-code) scoring.

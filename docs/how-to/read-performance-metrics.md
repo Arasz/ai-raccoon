@@ -150,7 +150,7 @@ looks like something it is not:
 ## What is not read back yet
 
 Some of what the owner-elicited spec describes is deferred past this first phase — see
-`docs/work/specs/PerformanceMetrics.feature` and
+`docs/work/records/wip/specs/PerformanceMetrics.feature` and
 [the implementation plan](../plans/2026-08-15-performance-metrics-implementation.md) §5 for the
 full list and why each is safe to defer:
 

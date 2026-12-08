@@ -3,7 +3,7 @@ using AiRaccoon.Core.Projects;
 namespace AiRaccoon.Core.Access;
 
 /// <summary>
-///     Mode resolution (FR-NM-2; docs/work/features-native-memory/native-memory.feature): a per-project
+///     Mode resolution (FR-NM-2; docs/work/records/wip/features-native-memory/native-memory.feature): a per-project
 ///     setting overrides the global default (rw); modes live in the settings keys below.
 /// </summary>
 public static class AccessModePolicy

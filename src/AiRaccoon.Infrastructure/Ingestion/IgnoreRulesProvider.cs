@@ -7,7 +7,7 @@ using Microsoft.Extensions.Primitives;
 namespace AiRaccoon.Infrastructure.Ingestion;
 
 /// <summary>
-///     Reads and parses `&lt;root&gt;/ai-raccoon.ignore` (docs/work/2026-08-21-code-search-implementation-plan.md
+///     Reads and parses `&lt;root&gt;/ai-raccoon.ignore` (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md
 ///     §2.1/§5.2): one file per watch/ingest root, never nested discovery. An unchanged file is
 ///     answered from the last parse; a change shows by the next load, at most one polling interval
 ///     (4 s) late unless the root's digest invalidates it first.

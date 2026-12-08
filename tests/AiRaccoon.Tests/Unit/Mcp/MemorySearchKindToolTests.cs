@@ -20,7 +20,7 @@ using Xunit;
 namespace AiRaccoon.Tests.Unit.Mcp;
 
 /// <summary>
-///     WP6 — query kind (docs/work/2026-08-21-code-search-implementation-plan.md §3.6):
+///     WP6 — query kind (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.6):
 ///     kind=memory|code|both, the pinned results/code envelope, the search_quality recording rule
 ///     for every kind (ADR-0094: both records the memory leg, code its count with no files), and
 ///     the FTS5-only-mode code section warning. WP6-T02…T06/T12.

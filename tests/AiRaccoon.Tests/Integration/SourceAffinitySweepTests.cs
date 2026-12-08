@@ -18,7 +18,7 @@ namespace AiRaccoon.Tests.Integration;
 /// <summary>
 ///     Wave 3 sweep (see docs/plans/retrieval-improvement-c.md §3 Wave 3): λ, consolidation
 ///     threshold, doc-score formula over the grid; pins the chosen configuration (the
-///     defaults) to the Wave 3 gates. Full matrix in docs/work/2026-08-04-wave3-source-affinity-sweep.md.
+///     defaults) to the Wave 3 gates. Full matrix in docs/work/records/indexed/2026-08-04-wave3-source-affinity-sweep.md.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Retrieval)]
 [Trait(TestCategories.Speed, TestCategories.Nightly)]
@@ -165,7 +165,7 @@ public sealed class SourceAffinitySweepTests : IDisposable
 
         // known regression (WP3b): the gate below used to require staying within 0.001 of the
         // λ=0 baseline (chosen.AdrNdcg5 >= baseline.AdrNdcg5 - 0.001). On the denser corpus the
-        // gap is pinned at exactly ~0.0756 -- see docs/work/2026-08-14-retrieval-rank-regressions.md.
+        // gap is pinned at exactly ~0.0756 -- see docs/work/records/indexed/2026-08-14-retrieval-rank-regressions.md.
         // Restored to the gate's original form — an upper bound on how far the chosen affinity
         // config may fall behind the λ=0 baseline — rather than the exact value it was quarantined
         // at while the gap was 0.0756. Dropping the section FTS weight 16 -> 4 (docs/adr/0044)

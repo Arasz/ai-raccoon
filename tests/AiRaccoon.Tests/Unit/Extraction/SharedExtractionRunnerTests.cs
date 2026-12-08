@@ -213,7 +213,7 @@ public sealed class SharedExtractionRunnerTests
     }
 
     /// <summary>The defect this cap fixes: one document's chunks must not flood the queue in a single
-    /// pass (docs/work/2026-08-09-promotion-scoring-measurement.md — 33 slots from one document).</summary>
+    /// pass (docs/work/records/indexed/2026-08-09-promotion-scoring-measurement.md — 33 slots from one document).</summary>
     [Fact]
     public async Task ProposeAsync_AppliesThePerDocumentCap_ToNewlyQueuedCandidates()
     {

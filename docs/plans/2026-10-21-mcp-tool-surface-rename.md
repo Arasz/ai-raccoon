@@ -236,7 +236,7 @@ and no changelog entry, and it merges with the parameter and the TTL rule — or
 ### The 2.1.0 scope (ruled by the owner on 2026-10-22)
 
 **Everything the review of this branch found ships in 2.1.0.** The list lives in
-`docs/work/2026-10-22-entry-type-classifier-fix-list.md` under "The 2.1.0 scope", and 2.1.0
+`docs/work/records/indexed/2026-10-22-entry-type-classifier-fix-list.md` under "The 2.1.0 scope", and 2.1.0
 carries all of it:
 
 1. **The parameter's wiring** — `query` takes the entry-type parameter (default: the sum),

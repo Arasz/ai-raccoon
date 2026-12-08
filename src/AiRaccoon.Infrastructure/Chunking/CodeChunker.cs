@@ -5,7 +5,7 @@ using CommunityToolkit.Diagnostics;
 namespace AiRaccoon.Infrastructure.Chunking;
 
 /// <summary>
-///     Line-range code splitter (docs/work/2026-08-21-code-search-implementation-plan.md §3.4, no
+///     Line-range code splitter (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.4, no
 ///     AST in v1): the primary unit is a blank-line block; packing prefers to end a chunk at the
 ///     last brace-balance-0 boundary reachable within the token budget, else the budget wins. A
 ///     unit too big to fit alone falls back to per-line units, and a single line too big to fit

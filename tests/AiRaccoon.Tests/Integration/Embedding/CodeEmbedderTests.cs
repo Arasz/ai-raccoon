@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace AiRaccoon.Tests.Integration.Embedding;
 
 /// <summary>
-///     WP5 — <c>CodeEmbedder</c> (docs/work/2026-08-21-code-search-implementation-plan.md §12.2
+///     WP5 — <c>CodeEmbedder</c> (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §12.2
 ///     H5): resolves the code engine via the keyed <see cref="IEmbeddingService.CreateGenerator" />
 ///     seam, degrades to <see cref="QueryVector.Empty" /> when unconfigured, and refuses actionably
 ///     when configured but unloadable. Uses a fake <see cref="IEmbeddingService" /> throughout — no

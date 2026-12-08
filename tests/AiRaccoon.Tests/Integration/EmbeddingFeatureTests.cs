@@ -14,7 +14,7 @@ using SqliteMemoryStore = AiRaccoon.Infrastructure.Sqlite.Memory.SqliteMemorySto
 namespace AiRaccoon.Tests.Integration;
 
 /// <summary>
-///     Store-level embedding scenarios (docs/work/features-native-memory/native-memory.feature):
+///     Store-level embedding scenarios (docs/work/records/wip/features-native-memory/native-memory.feature):
 ///     pluggable engines, sync/deferred embed on write, embed_pending processing, and re-embed
 ///     on engine change — against the real local engine and a fake OpenAI-compatible endpoint.
 /// </summary>

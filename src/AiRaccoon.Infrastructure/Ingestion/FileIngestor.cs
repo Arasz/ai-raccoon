@@ -189,7 +189,7 @@ public sealed class FileIngestor(
 
     /// <summary>
     ///     Explicit single-file ingest also routes code extensions to the code corpus
-    ///     (docs/work/2026-08-21-code-search-implementation-plan.md §12.4). Fingerprint-eligible
+    ///     (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §12.4). Fingerprint-eligible
     ///     when chunking produced rows, or when zero rows is because the content is
     ///     empty/whitespace-only — never for a stand-in chunker's zero rows on real content.
     /// </summary>

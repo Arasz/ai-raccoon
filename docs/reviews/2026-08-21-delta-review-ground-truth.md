@@ -17,7 +17,7 @@ merged feature (#404), run in an isolated worktree.
   - The 1 failure: `WatchIntegrationTests.DeletedDirectory_Cascades_RemovesChunksAndFingerprintsOfNestedFiles`
     — "StepUntilAsync gave up after 600 steps: fake-time budget expired (fake 60s/60s, real 18.2s/30s)".
     **Passes in isolation** (re-run: 1/1 passed, 1 s). Same shape as the resolved suite-hang
-    observation in `docs/work/2026-08-20-tests-after-memory-store-refactor.md` (full-suite
+    observation in `docs/work/records/indexed/2026-08-20-tests-after-memory-store-refactor.md` (full-suite
     interaction, not reproducible alone). Not in `known-flakes.json`.
   - Skips are `Assert.Skip` env-gated probes (golden capture, real-data, harness), not silent
     `return`s. 32 files carry `Speed=Nightly`; CI's build-slow job covers `Speed=Slow` — verify

@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "results-dir": "docs/work/checklist",
+ "results-dir": "docs/checklist/runs",
  "rules": [
   "Read the live bank ~/.ai-raccoon read-only only (?mode=ro or PRAGMA query_only=1).",
   "Use a scratch --data-root for every write.",

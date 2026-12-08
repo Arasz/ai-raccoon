@@ -14,7 +14,7 @@ using Microsoft.Data.Sqlite;
 namespace AiRaccoon.Infrastructure.Sqlite;
 
 /// <summary>
-///     Single-file bank schema (see docs/work/archive/2026-08-03-native-memory-plan.md §2.2): entries, workspaces, settings, an FTS5
+///     Single-file bank schema (see docs/work/records/indexed/2026-08-03-native-memory-plan.md §2.2): entries, workspaces, settings, an FTS5
 ///     external-content index (value, source_file, section) and content + structure vec0
 ///     tables. Idempotent on every bank open; legacy banks migrate (see MigrateAsync).
 /// </summary>
@@ -648,7 +648,7 @@ internal static class MemorySchema
                                               finished_at  INTEGER NULL
                                           );
 
-                                          -- Code corpus (docs/work/2026-08-21-code-search-implementation-plan.md §3.1): a second,
+                                          -- Code corpus (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.1): a second,
                                           -- code-only corpus alongside entries — additive, digest-gated, no ladder step, no
                                           -- CurrentVersion bump (metrics-table precedent above). Project-scoped only: no
                                           -- scope/workspace_id/agent_id, no rating/ttl_days/access_count (no degradation — code is
@@ -816,7 +816,7 @@ internal static class MemorySchema
     ///     (pruned list empty on a fresh bank or when nothing overlapped; warnings non-empty only
     ///     when a project's rows could not be resolved) — <see cref="SqliteConnectionFactory.InitializeAsync" />
     ///     is the one caller that owns a logger and reports both
-    ///     (docs/work/2026-08-21-code-search-implementation-plan.md §4). MemorySchema itself stays
+    ///     (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §4). MemorySchema itself stays
     ///     silent and only returns data.
     /// </summary>
     public static async Task<WatchOverlapPruneResult> EnsureAsync(SqliteConnection connection, CancellationToken cancellationToken)
@@ -2645,7 +2645,7 @@ internal static class MemorySchema
             }, cancellationToken);
         }
 
-        // Bucket-uniqueness indexes (docs/work/archive/2026-08-06-extraction-followups-plan.md): one
+        // Bucket-uniqueness indexes (docs/work/records/indexed/2026-08-06-extraction-followups-plan.md): one
         // row per (path, hash) in the shared tier, and per (path, hash, project, scope,
         // context-label) in the committed tiers. A violating legacy bank is deduped before the
         // indexes are created (survivor = earliest row), so creation can never fail on a real bank;

@@ -9,7 +9,7 @@ using Microsoft.Data.Sqlite;
 namespace AiRaccoon.Infrastructure.Sqlite.Code;
 
 /// <summary>
-///     Hybrid code search (WP5, docs/work/2026-08-21-code-search-implementation-plan.md §3.6):
+///     Hybrid code search (WP5, docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.6):
 ///     FTS5 (code_fts) + vec0 (vec_code, ctx = project_id) fused by the same weighted
 ///     reciprocal-rank-fusion shape as memory's own fusion (weight / (k + rank), max-normalized —
 ///     <see cref="AiRaccoon.Infrastructure.Sqlite.Memory.ReciprocalRankFusion" />), computed inline

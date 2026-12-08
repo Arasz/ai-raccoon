@@ -6,7 +6,7 @@ namespace AiRaccoon.Tests.Unit.Memory;
 
 /// <summary>
 ///     Acceptance fixtures for the five channel families v3 adds over v2 (docs/adr/0018-promotion-scoring-v2.md
-///     v3 section, docs/work/2026-08-08-promotion-scoring-round2.md). Content is invented — this repo is
+///     v3 section, docs/work/records/indexed/2026-08-08-promotion-scoring-round2.md). Content is invented — this repo is
 ///     public and the real labeled pool quotes private docs.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Unit)]

@@ -201,7 +201,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     [RetryFact]
     public async Task Search_WithoutEmbeddingEngine_KeywordOnlyQuery_ReturnsKeywordResultsAboveMinScore()
     {
-        // No embedding engine means the vec modality is absent (docs/work/features-native-memory/native-memory.feature);
+        // No embedding engine means the vec modality is absent (docs/work/records/wip/features-native-memory/native-memory.feature);
         // the keyword query must still return results above the minimum score without crashing.
         var entry = await _store.WriteAsync(
             new MemoryWriteRequest("acme", "the only exact keyword phrase present is ziggurat"),
@@ -629,7 +629,7 @@ public sealed class SqliteMemoryStoreTests : IDisposable
 
         var result = await _store.EmbedPendingAsync("acme", null, TestContext.Current.CancellationToken);
 
-        result.Processed.ShouldBe(0); // no engine configured → nothing can be embedded (docs/work/features-native-memory/native-memory.feature)
+        result.Processed.ShouldBe(0); // no engine configured → nothing can be embedded (docs/work/records/wip/features-native-memory/native-memory.feature)
         result.Pending.ShouldBe(1);
     }
 

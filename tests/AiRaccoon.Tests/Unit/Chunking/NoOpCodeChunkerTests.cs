@@ -7,7 +7,7 @@ using Xunit;
 namespace AiRaccoon.Tests.Unit.Chunking;
 
 /// <summary>
-///     Interim `ICodeChunker` (docs/work/2026-08-21-code-search-implementation-plan.md §12.5, Wave
+///     Interim `ICodeChunker` (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §12.5, Wave
 ///     3): zero chunks until the real `CodeChunker` (WP2, engine-blocked) replaces this
 ///     registration; a single Information line marks the gap once per process, not once per file.
 /// </summary>

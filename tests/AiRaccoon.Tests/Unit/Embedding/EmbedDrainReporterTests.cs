@@ -10,7 +10,7 @@ using Xunit;
 namespace AiRaccoon.Tests.Unit.Embedding;
 
 /// <summary>
-///     WP-P4-1 (docs/work/2026-08-26-doctor-parity-moe-p4-observability.md): the embed drain's
+///     WP-P4-1 (docs/work/records/indexed/2026-08-26-doctor-parity-moe-p4-observability.md): the embed drain's
 ///     log + metric surface moves out of <see cref="EmbedDrainService" /> into one
 ///     <see cref="EmbedDrainReporter" /> that BOTH drain paths call. These tests pin the moved
 ///     surface's ids, levels, templates and series; the category pin lives in

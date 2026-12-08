@@ -44,10 +44,10 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ReqnrollFeatureFiles Include="..\..\docs\work\features-agent-memory\agent-memory.feature">
+        <ReqnrollFeatureFiles Include="..\..\docs\work\records\wip\features-agent-memory\agent-memory.feature">
             <Link>BDD\features-agent-memory\agent-memory.feature</Link>
         </ReqnrollFeatureFiles>
-        <ReqnrollFeatureFiles Include="..\..\docs\work\features-native-memory\native-memory.feature">
+        <ReqnrollFeatureFiles Include="..\..\docs\work\records\wip\features-native-memory\native-memory.feature">
             <Link>BDD\features-native-memory\native-memory.feature</Link>
         </ReqnrollFeatureFiles>
         <ReqnrollFeatureFiles Include="..\..\docs\features\file-watcher\file-watcher.feature">
@@ -62,7 +62,7 @@
         <ReqnrollFeatureFiles Include="..\..\docs\features\code-corpus\code-corpus.feature">
             <Link>BDD\features-code-corpus\code-corpus.feature</Link>
         </ReqnrollFeatureFiles>
-        <ReqnrollFeatureFiles Include="..\..\docs\work\features-single-project-id\single-project-id.feature">
+        <ReqnrollFeatureFiles Include="..\..\docs\work\records\wip\features-single-project-id\single-project-id.feature">
             <Link>BDD\features-single-project-id\single-project-id.feature</Link>
         </ReqnrollFeatureFiles>
     </ItemGroup>

@@ -6,7 +6,7 @@ using Xunit;
 namespace AiRaccoon.Tests.Unit.Ingestion;
 
 /// <summary>
-///     Corpus classification (docs/work/2026-08-21-code-search-implementation-plan.md §3.4): memory
+///     Corpus classification (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.4): memory
 ///     wins on overlap (unreachable given disjoint registries, kept as the runtime rule for future
 ///     drift) — a `.md` file inside a code directory still routes to memory.
 /// </summary>

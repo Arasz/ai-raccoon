@@ -9,7 +9,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Storage;
 
 /// <summary>
-///     WP1 (docs/work/2026-08-21-code-search-implementation-plan.md §3.1): table-level round-trip
+///     WP1 (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.1): table-level round-trip
 ///     coverage for the code corpus objects — no <c>CodeIngestor</c>/store exists yet (WP3), so
 ///     these drive <c>code_entries</c>/<c>code_fts</c>/<c>vec_code</c> directly with raw SQL,
 ///     mirroring <see cref="AiRaccoon.Tests.Integration.Storage.SqliteVectorTests" />.

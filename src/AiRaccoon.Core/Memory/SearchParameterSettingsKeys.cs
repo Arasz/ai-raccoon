@@ -5,7 +5,7 @@ namespace AiRaccoon.Core.Memory;
 
 /// <summary>
 ///     Settings keys, parse helpers and fallback defaults for every search parameter
-///     (docs/work/2026-08-20-search-parameters-plan.md). Mirrors the FusionConfigKeys
+///     (docs/work/records/indexed/2026-08-20-search-parameters-plan.md). Mirrors the FusionConfigKeys
 ///     pattern: an absent or malformed setting reads as null so the caller falls back
 ///     — a bad setting can never crash a search.
 /// </summary>

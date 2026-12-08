@@ -1,7 +1,7 @@
 # QA session: MLX padding memory vs equal-length rows
 
 **Date:** 2026-09-25
-**Context:** the MLX re-run of the chunk-size arms, `docs/work/2026-09-25-chunk-size-vs-attention-window-mlx.md` (PR #738), and its probes.
+**Context:** the MLX re-run of the chunk-size arms, `docs/work/records/indexed/2026-09-25-chunk-size-vs-attention-window-mlx.md` (PR #738), and its probes.
 
 ## Main motive
 
@@ -23,7 +23,7 @@ The MLX record recommends padding every row to a multiple of 64 tokens, because 
 
    Padded and equal-length runs match on memory (1 MiB apart) and CPU. Time is 5 ms apart per run, and that gap is inferred to be noise: both do the same 1024-position matmuls. Pad tokens are not free. They pass through every layer, so each row costs its padded length rather than its real length. That is at most 63 extra tokens per row, and the padded harness arms still ran at 46-57 ms per 1k real tokens. What padding removes is the per-shape cost: each extra length adds about 185-275 MiB and a compile (64 shapes at about 1,000 tokens reached 17.6 GB and 5.6× the CPU). The padded 1022 arm peaked at 3.7 GB because it produced 16 shapes, not 1. So the footprint at a padded budget is set by how many buckets are reached, about 230 MiB per bucket near 1024 tokens. The MLX documentation says the same thing about its own compile cache: changing the shape of an input recompiles, so the cache ends up with one entry per shape. Its free-buffer cache also defaults to the memory limit, which fits the ~75% RAM plateau (inferred; the plugin's limit was not read directly).
 
-   Grounding: memory/code: the probe above (`eq.py`, run 2026-09-25, `process_memory.memory_kib` from PR #738); `docs/work/2026-09-25-chunk-size-vs-attention-window-mlx.md` F2/F3 and `docs/work/chunk-window-mlx-pad64/*.json`. Web: MLX "Compilation" docs (recompile on shape change); MLX `set_cache_limit` docs (cache limit defaults to the memory limit).
+   Grounding: memory/code: the probe above (`eq.py`, run 2026-09-25, `process_memory.memory_kib` from PR #738); `docs/work/records/indexed/2026-09-25-chunk-size-vs-attention-window-mlx.md` F2/F3 and `docs/work/chunk-window-mlx-pad64/*.json`. Web: MLX "Compilation" docs (recompile on shape change); MLX `set_cache_limit` docs (cache limit defaults to the memory limit).
 
 ## Open / unanswered questions
 
@@ -32,7 +32,7 @@ The MLX record recommends padding every row to a multiple of 64 tokens, because 
 
 ## Source links
 
-- `docs/work/2026-09-25-chunk-size-vs-attention-window-mlx.md`
+- `docs/work/records/indexed/2026-09-25-chunk-size-vs-attention-window-mlx.md`
 - `docs/work/chunk-window-mlx/*.json`, `docs/work/chunk-window-mlx-pad64/*.json`
 - `scripts/src/retrieval_tuning/process_memory.py`, `scripts/src/retrieval_tuning/padding.py`
 - https://github.com/Arasz/ai-raccoon/pull/738, https://github.com/Arasz/ai-raccoon/issues/739

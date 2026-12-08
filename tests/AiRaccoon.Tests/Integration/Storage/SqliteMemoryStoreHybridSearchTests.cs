@@ -13,7 +13,7 @@ using SqliteMemoryStore = AiRaccoon.Infrastructure.Sqlite.Memory.SqliteMemorySto
 namespace AiRaccoon.Tests.Integration.Storage;
 
 /// <summary>
-///     FR-NM-4 (see docs/work/features-native-memory/native-memory.feature) hybrid search scenarios with a real vector modality: the store is configured
+///     FR-NM-4 (see docs/work/records/wip/features-native-memory/native-memory.feature) hybrid search scenarios with a real vector modality: the store is configured
 ///     with the fake OpenAI-compatible endpoint so rows embed (deterministic vectors) and the
 ///     vec0 list is populated, exercising the RRF fusion across FTS5 and vec0.
 /// </summary>
@@ -71,7 +71,7 @@ public sealed class SqliteMemoryStoreHybridSearchTests : IAsyncLifetime
     [RetryFact]
     public async Task Search_VectorOnlyHit_SnippetFallsBackToTrimmedValue_WithEllipsis()
     {
-        // A vector-only hit has no FTS5 snippet(); FR-NM-4 s1 (docs/work/features-native-memory/native-memory.feature)
+        // A vector-only hit has no FTS5 snippet(); FR-NM-4 s1 (docs/work/records/wip/features-native-memory/native-memory.feature)
         // still requires one, so the value is trimmed to ~200 chars, '…'-marked, keyed by hash.
         await _store.SetSettingAsync(EmbeddingSettingsKeys.ApiKey, "test-key-123", TestContext.Current.CancellationToken);
         await TestData.ConfigureAndDrainEmbeddingAsync(_store, _factory, TestData.CreateEmbeddingService(),
@@ -275,7 +275,7 @@ public sealed class SqliteMemoryStoreHybridSearchTests : IAsyncLifetime
         // keywordFavoured is FTS-only: written before the bank's first-ever configure below, whose
         // drain is a no-op (no prior engine to migrate from), so it stays pending. vectorFavoured is
         // vector-only (written after). The RRF winner then depends purely on the configured
-        // weights (FR-NM-4 s3; docs/work/features-native-memory/native-memory.feature).
+        // weights (FR-NM-4 s3; docs/work/records/wip/features-native-memory/native-memory.feature).
         var keywordFavoured = await _store.WriteAsync(
             new MemoryWriteRequest("acme", "api contract design"),
             TestContext.Current.CancellationToken);
@@ -308,7 +308,7 @@ public sealed class SqliteMemoryStoreHybridSearchTests : IAsyncLifetime
     [RetryFact]
     public async Task Search_ScopeShared_ExcludesProjectOnlyFacts()
     {
-        // FR-NM-4 s4 (see docs/work/features-native-memory/native-memory.feature): scope selection is unchanged — a project-only fact is invisible to a
+        // FR-NM-4 s4 (see docs/work/records/wip/features-native-memory/native-memory.feature): scope selection is unchanged — a project-only fact is invisible to a
         // shared-scope search, while scope all still finds it.
         var entry = await _store.WriteAsync(
             new MemoryWriteRequest("acme", "project only fact about container registries"),

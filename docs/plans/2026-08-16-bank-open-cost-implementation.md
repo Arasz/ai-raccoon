@@ -97,7 +97,7 @@ as a whole rather than as a sum of attributed parts.
 | Metrics liveness | `MetricsFlusher.cs:179,197` re-read two keys every tick; PR #352 proved a write takes effect without restart | Any cache must invalidate or exempt these. |
 | Forward-version write guard | ADR-0019; `MemorySchema.cs:372-376`; `SyncService.cs:252` refuses `remoteVersion > CurrentVersion` | **A `CurrentVersion` bump locks every installed older binary out read-write and makes every older peer reject our sync snapshots.** |
 | `Ddl` reaches every bank on every open | ADR-0023 `docs/adr/0023-promotion-queue-entries-delete-invalidation.md:73-81` — *"Do not 'fix' this by bumping `CurrentVersion`"* | Any change to when `Ddl` runs amends ADR-0023 and must preserve reachability by some other mechanism. |
-| Single config channel | `docs/work/archive/2026-08-04-cli-config-findings.md:4,56-58` | No new MCP **tool** may mutate configuration. Constrains the *tool surface*, not the transport. |
+| Single config channel | `docs/work/records/indexed/2026-08-04-cli-config-findings.md:4,56-58` | No new MCP **tool** may mutate configuration. Constrains the *tool surface*, not the transport. |
 | `--transport stdio` | ADR-0020:87-88 — *"the escape hatch and the E2E suite depends on it"* | No exclusivity mechanism may refuse a stdio server while `serve` holds the data root. |
 
 **Test gaps to close, not assume:** no `QueryGuardServiceTests`, no `SqliteSettingsStoreTests`

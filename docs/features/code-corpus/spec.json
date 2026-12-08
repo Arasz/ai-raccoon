@@ -5,7 +5,7 @@
     "specFile": "docs/features/code-corpus/code-corpus.feature",
     "gate": {
         "ownerGateReview": {
-            "form": "MoE plan + pre-implementation audit, docs/work/2026-08-21-code-search-implementation-plan.md rev 3",
+            "form": "MoE plan + pre-implementation audit, docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md rev 3",
             "feedback": "docs/work/2026-08-21-code-search-plan-review-{architect,codereviewer}.md; §11 review dispositions; §12 pre-implementation audit",
             "answered": 14,
             "open": 2,
@@ -64,7 +64,7 @@
             "feature": "docs/features/code-corpus/code-corpus.feature",
             "manifest": "docs/features/code-corpus/spec.json",
             "implementation": "src/AiRaccoon.Core (CodeChunk, IgnoreRules, WatchOverlapResolver, code domain types) + src/AiRaccoon.Infrastructure (CodeChunker, code schema/store, sync strip, code-reindex job) + src/AiRaccoon (CodeTools, MemoryTools kind param, model set code local CLI)",
-            "tests": "tests/AiRaccoon.Tests (scenario + unit + integration, per the WP1-WP8 catalog in docs/work/2026-08-21-code-search-moe-qa.md)"
+            "tests": "tests/AiRaccoon.Tests (scenario + unit + integration, per the WP1-WP8 catalog in docs/work/records/indexed/2026-08-21-code-search-moe-qa.md)"
         },
         "risks": [
             "Sync leakage is the highest-risk surface: a snapshot missing even one code-adjacent table (or its FTS5/vec0 shadow tables) leaks source content off-machine — gated on all three push call sites",

@@ -9,7 +9,7 @@ namespace AiRaccoon.Infrastructure.Watch;
 ///     IWatchService impl: add/remove/status with enable + scope + existence validation, per-
 ///     (projectId, path) idempotency and normalized identity (docs/plans/file-watcher-implementation.md D3);
 ///     the pipeline owns runtime status. No-overlapping-watches
-///     (docs/work/2026-08-21-code-search-implementation-plan.md §2.2/§5.5): reject-if-contained
+///     (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §2.2/§5.5): reject-if-contained
 ///     before prune+register, both resolved through the shared <see cref="IWatchOverlapResolver" />
 ///     (the same instance the v11 ladder migration uses).
 /// </summary>

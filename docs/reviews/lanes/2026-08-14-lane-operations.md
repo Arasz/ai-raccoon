@@ -156,7 +156,7 @@ vs this 1 direct call.**
 
 ### F8 — The BDD scenario for the store's own metrics/tracing is an unimplemented stub, so nothing asserts the telemetry wiring end to end [READ]
 **Severity:** LOW
-**Evidence:** `docs/work/features-native-memory/native-memory.feature:70-72` — `@ignore` scenario with
+**Evidence:** `docs/work/records/wip/features-native-memory/native-memory.feature:70-72` — `@ignore` scenario with
 zero Given/When/Then steps, only a comment. The underlying pieces are unit-tested individually
 (`tests/AiRaccoon.Tests/Unit/Observability/ToolCallMetricsTests.cs`, `ToolExecutionActivityTests.cs`,
 `Integration/Observability/OtlpExportTests.cs`).

@@ -20,7 +20,7 @@ using AiRaccoon.Core.Memory;
 namespace AiRaccoon.Tests.Integration.Storage;
 
 /// <summary>
-///     WP3-partial digest delete-BOTH legs (docs/work/2026-08-21-code-search-implementation-plan.md
+///     WP3-partial digest delete-BOTH legs (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md
 ///     §3.5): `DeleteSourcePathAsync` and the replace-by-path transaction remove code rows in the
 ///     same transaction as the memory legs — no separate digest-level classification needed, the
 ///     store deletes from both corpora unconditionally and each ingestor self-filters on re-ingest.

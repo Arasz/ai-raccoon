@@ -1,7 +1,7 @@
 namespace AiRaccoon.Infrastructure.Embedding;
 
 /// <summary>
-///     Which bank-wide drain to run (docs/work/2026-08-22-post-delta-3-plan.md WP11-B2). Both
+///     Which bank-wide drain to run (docs/work/records/indexed/2026-08-22-post-delta-3-plan.md WP11-B2). Both
 ///     <see cref="IEntryEmbedder.EmbedPendingBatchAsync" /> and
 ///     <see cref="ICodeEmbedder.EmbedPendingBatchAsync" /> are bank-wide, not project-scoped, so the
 ///     item space is exactly these two values — no project id.

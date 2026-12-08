@@ -10,7 +10,7 @@ namespace AiRaccoon.Infrastructure.Degradation;
 
 /// <summary>
 ///     The reaper: on its cadence it sweeps every project's committed entries against the stored
-///     rating threshold and deletes the expired ones (see docs/work/features-agent-memory/spec-issue-1.md, FR-MEM-1.15).
+///     rating threshold and deletes the expired ones (see docs/work/records/wip/features-agent-memory/spec-issue-1.md, FR-MEM-1.15).
 /// </summary>
 public sealed partial class SweepHostedService(
     IMemoryStore store,

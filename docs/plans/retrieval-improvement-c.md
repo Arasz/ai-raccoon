@@ -191,7 +191,7 @@ source-column fix works without the vector crutch. A query for a source path
 > **Status: DONE ✓ (2026-08-04, branch task/w3-source-affinity, ADR 0005).** Delivered:
 > adjacent-chunk boost (λ), source consolidation and document-first ranking as a pass over
 > the fused candidate list in `SearchResultMerger` (plan C §3 items 1-3), with the sweep
-> (item 4) committed in docs/work/2026-08-04-wave3-source-affinity-sweep.md. Chosen
+> (item 4) committed in docs/work/records/indexed/2026-08-04-wave3-source-affinity-sweep.md. Chosen
 > parameters (the SearchQuery defaults): **λ = 0.1, consolidation threshold = 0.1,
 > document-score formula = Max** (Sum measured identical on every grid point).
 > Measured deviations from the gate as written: A6's file rank was already 2 via W6 and is
@@ -226,7 +226,7 @@ Wave 0 baseline. No regression on invariants.
 > **Status: DONE ✓ (2026-08-04, branch task/w4-rrf-sweep, ADR 0006).** Delivered: the
 > 96-point grid sweep (k {10,30,60,120} × weights {1:1,1:2,2:1} × minScore {0.0,0.3,0.5,0.7}
 > × window {max(3×,100), max(5×,50)}) over the real pipeline with Wave 3 fixed, committed
-> in docs/work/2026-08-04-wave4-rrf-sweep.md. Measured outcome (negative result): the
+> in docs/work/records/indexed/2026-08-04-wave4-rrf-sweep.md. Measured outcome (negative result): the
 > pre-sweep defaults (k=60, 1:1, minScore=0.0, window max(3×,100)) are re-confirmed as
 > the grid optimum — no point beats nDCG@5 0.722 while holding the W3/S2/C2 gates
 > (24 points score higher; each violates ≥1 gate; the best raw point k=120 1:1 scores

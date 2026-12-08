@@ -18,7 +18,7 @@ using Xunit;
 namespace AiRaccoon.Tests.Unit.Mcp;
 
 /// <summary>
-///     Access-mode gating at the MCP tool boundary (docs/work/features-native-memory/native-memory.feature):
+///     Access-mode gating at the MCP tool boundary (docs/work/records/wip/features-native-memory/native-memory.feature):
 ///     reads are allowed in every mode, writes need rw+, removal needs full.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Unit)]

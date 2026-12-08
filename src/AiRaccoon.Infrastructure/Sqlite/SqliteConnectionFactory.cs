@@ -14,7 +14,7 @@ namespace AiRaccoon.Infrastructure.Sqlite;
 /// <summary>
 ///     Opens the install's single memory bank (memory.db) with the shared PRAGMA policy, loads
 ///     vec0 (NuGet), and initializes our schema on first open. There is no second meta database:
-///     every table lives in memory.db (FR-NM-1; see docs/work/features-native-memory/native-memory.feature).
+///     every table lives in memory.db (FR-NM-1; see docs/work/records/wip/features-native-memory/native-memory.feature).
 /// </summary>
 public sealed partial class SqliteConnectionFactory(
     InfrastructureOptions options,
@@ -446,7 +446,7 @@ public sealed partial class SqliteConnectionFactory(
     ///     rethrows on failure so a failed post-open step never leaks a pooled, checked-out
     ///     connection. The one caller with a logger (this method) reports every watch the
     ///     unconditional no-overlapping-watches prune step removed
-    ///     (docs/work/2026-08-21-code-search-implementation-plan.md §4) and every project whose
+    ///     (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §4) and every project whose
     ///     resolution failed and was skipped (S8) — the migration itself stays silent and only
     ///     returns the data.
     /// </summary>

@@ -16,7 +16,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Sync;
 
 /// <summary>
-///     WP7-T04 (docs/work/2026-08-21-code-search-implementation-plan.md §3.7, §12.2 H6): the code
+///     WP7-T04 (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.7, §12.2 H6): the code
 ///     corpus (<c>code_entries</c>/<c>code_fts</c>/<c>vec_code</c>) must never leave the machine
 ///     via cloud sync. <c>StripNonSyncableAsync</c> DROPs those tables — not row-deletion — from
 ///     every pushed snapshot on all three push paths (local, merged, retry-merged,
@@ -593,7 +593,7 @@ public sealed class SyncServiceCodeExclusionTests : IDisposable
         await File.WriteAllBytesAsync(pulledPath, innerBytes, TestContext.Current.CancellationToken);
 
         // The pulled snapshot is itself encrypted (VACUUM INTO of an encrypted bank stays
-        // encrypted, docs/work/archive/2026-08-06-sqlite3mc-feature-surface.md F9), so table
+        // encrypted, docs/work/records/indexed/2026-08-06-sqlite3mc-feature-surface.md F9), so table
         // names must be read back through the same password.
         var tables = new List<string>();
         await using (var check = new SqliteConnection($"Data Source={pulledPath};Password={EncryptedKey};Mode=ReadOnly"))

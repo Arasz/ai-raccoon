@@ -1,5 +1,5 @@
 # Code corpus — semantic code retrieval alongside the memory bank (behavioral contract)
-# Plan: docs/work/2026-08-21-code-search-implementation-plan.md (rev 3)
+# Plan: docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md (rev 3)
 
 @bdd
 Feature: Code corpus

@@ -11,7 +11,7 @@ using Xunit;
 
 namespace AiRaccoon.Tests.BDD;
 
-// Steps for docs/work/features-single-project-id/single-project-id.feature (air-merge P-INT):
+// Steps for docs/work/records/wip/features-single-project-id/single-project-id.feature (air-merge P-INT):
 // the P1 census + P2 repair + P3/P4 enforcement working together. Seeding is raw SQL over the
 // scenario bank (the same seam the P2/P-INT integration tests use); the repair is the real
 // ProjectIdsRepairJob; the scan leg reuses the file-watcher step vocabulary and tick.

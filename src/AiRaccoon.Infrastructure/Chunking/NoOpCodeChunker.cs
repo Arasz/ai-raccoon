@@ -5,7 +5,7 @@ namespace AiRaccoon.Infrastructure.Chunking;
 
 /// <summary>
 ///     Retained as a zero-chunk `ICodeChunker` stand-in for tests that need to pin the B1
-///     fingerprint gate's "no chunks → no fingerprint" behavior (docs/work/2026-08-21-code-search-implementation-plan.md
+///     fingerprint gate's "no chunks → no fingerprint" behavior (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md
 ///     §3.4) — no longer the production registration (that is <c>CodeChunker</c>, WP2). Logs once
 ///     per process, not once per file.
 /// </summary>

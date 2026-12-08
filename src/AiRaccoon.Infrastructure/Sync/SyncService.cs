@@ -451,7 +451,7 @@ public partial class SyncService(
                 // Merge entries: content-addressed near-union (skip duplicates). OR IGNORE also
                 // absorbs the unique-bucket constraints: a replica pushing a row the local bank
                 // already has is silently skipped and converges on the next write
-                // (docs/work/archive/2026-08-06-extraction-followups-plan.md).
+                // (docs/work/records/indexed/2026-08-06-extraction-followups-plan.md).
                 // Air-merge P2: the stored project_id and the tombstone check both fold through
                 // FoldRemoteProjectId, so an unrepaired replica's loser rows land canonical and its
                 // loser pushes stay suppressed by the repair's rewritten (winner-keyed) tombstones.

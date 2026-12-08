@@ -143,7 +143,7 @@ public class FileIngestorSectionColumnTests : IDisposable
     ///     Issue #489: the greedy pack let '## Residual offset' squeeze into the tail of chunk 0
     ///     even though none of its own content fit alongside it, so chunk 0 (all 'Leveled bench'
     ///     content) got mislabeled with the next section's heading. Sizes mirror the checklist
-    ///     fixture (docs/work/checklist/2026-08-22-1.32.0-check.json) that first surfaced it.
+    ///     fixture (docs/checklist/runs/2026-08-22-1.32.0-check.json) that first surfaced it.
     /// </summary>
     [RetryFact]
     public async Task IngestFileAsync_HeadingWouldDangleAtChunkTail_LabelsChunksWithTheirOwnSection()

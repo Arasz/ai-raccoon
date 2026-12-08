@@ -34,7 +34,7 @@ public sealed record WatchOverlapDecision(
     IReadOnlyList<PrunedWatch> Pruned);
 
 /// <summary>
-///     No-overlapping-watches policy (docs/work/2026-08-21-code-search-implementation-plan.md
+///     No-overlapping-watches policy (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md
 ///     §2.2/§5.5): the watch whose scope contains another wins. Containment is
 ///     <see cref="IngestPath.IsWithinScope" /> (separator-aware, symlink-real-path-resolved).
 ///     Mutual containment (two registrations that resolve to the same real path under different

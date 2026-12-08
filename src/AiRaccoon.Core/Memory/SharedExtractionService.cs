@@ -7,7 +7,7 @@ namespace AiRaccoon.Core.Memory;
 /// </summary>
 public sealed class SharedExtractionService : ISharedExtractionService
 {
-    /// <summary>Per-pass candidate cap, shared by the hosted loop and the MCP tool default (single source; see docs/work/archive/2026-08-06-extraction-followups-plan.md S10).</summary>
+    /// <summary>Per-pass candidate cap, shared by the hosted loop and the MCP tool default (single source; see docs/work/records/indexed/2026-08-06-extraction-followups-plan.md S10).</summary>
     public const int DefaultCandidateLimit = 20;
 
     /// <summary>Preview length shared with the propose-tier review tool, so both truncate the same way.</summary>
@@ -19,7 +19,7 @@ public sealed class SharedExtractionService : ISharedExtractionService
     /// <summary>
     ///     Per-source-document cap on how many chunks of one document may occupy the propose
     ///     queue at once — set to 3 pending the final value from labeled data
-    ///     (docs/work/2026-08-09-promotion-scoring-measurement.md: one document held 33 of 965 slots).
+    ///     (docs/work/records/indexed/2026-08-09-promotion-scoring-measurement.md: one document held 33 of 965 slots).
     /// </summary>
     public const int MaxQueuedPerSourceDocument = 3;
 
@@ -120,7 +120,7 @@ public sealed class SharedExtractionService : ISharedExtractionService
     ///     Filters a ranked, not-yet-queued candidate stream to what each source document may
     ///     still admit, given how many of its chunks are already queued — keeping the highest-scoring
     ///     chunks first. Rows with a null source_file are organic notes with no document to flood and are
-    ///     exempt (docs/work/2026-08-09-promotion-scoring-measurement.md).
+    ///     exempt (docs/work/records/indexed/2026-08-09-promotion-scoring-measurement.md).
     /// </summary>
     public static IReadOnlyList<ShareCandidate> CapPerSourceDocument(
         IReadOnlyList<ShareCandidate> rankedNotYetQueued, IReadOnlyDictionary<string, int> queuedCountsBySourceFile)

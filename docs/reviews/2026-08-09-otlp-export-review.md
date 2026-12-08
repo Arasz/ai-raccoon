@@ -165,7 +165,7 @@ Recorded so the next reviewer does not re-derive them:
   dedicated export threads; worst case ~5 s per provider at shutdown, matching the ADR's ceiling.
 - **`service.instance.id` is present** (auto-generated) — a fleet is already distinguishable.
 - **`MCP_TRANSPORT` does not exist** in the code; transport is `--transport`. A stale name inherited
-  from an old note, already corrected once in `docs/work/2026-08-07-moe-f-docs.md:37`.
+  from an old note, already corrected once in `docs/work/records/indexed/2026-08-07-moe-f-docs.md:37`.
 - **No dashboard or alert consumes these metric names** — the rename blast radius is ~35 pinned
   string assertions in the test suite plus 7 documents, not any operator artefact.
 

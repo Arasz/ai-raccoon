@@ -19,7 +19,7 @@ namespace AiRaccoon.Infrastructure.Embedding;
 
 /// <summary>
 ///     Resolves the bank's embedding engine from settings (FR-NM-3; see
-///     docs/work/features-native-memory/native-memory.feature): local → the bundled int8 ONNX model
+///     docs/work/records/wip/features-native-memory/native-memory.feature): local → the bundled int8 ONNX model
 ///     in-process (or a manifest-driven local model directory, WP3), openai → any OpenAI-compatible
 ///     endpoint. A fingerprint change triggers a full re-embed (D7: a manifest's content — including
 ///     per-file sha256s — is part of the local fingerprint, so re-downloaded weights re-embed).
@@ -38,7 +38,7 @@ public sealed partial class EmbeddingService(
     public const string DefaultOpenAiEndpoint = "https://api.openai.com/v1";
 
     /// <summary>
-    ///     Maximum input tokens of the bundled all-MiniLM-L6-v2 model (see docs/work/archive/2026-08-03-native-memory-plan.md
+    ///     Maximum input tokens of the bundled all-MiniLM-L6-v2 model (see docs/work/records/indexed/2026-08-03-native-memory-plan.md
     ///     §8).
     /// </summary>
     public const int BundledModelContextTokens = 256;
@@ -280,7 +280,7 @@ public sealed partial class EmbeddingService(
 
     /// <summary>
     ///     Maximum input tokens the configured engine accepts, so chunk sizes can be clamped to
-    ///     the model's window (see docs/work/archive/2026-08-03-native-memory-plan.md §8); unknown engines default conservatively.
+    ///     the model's window (see docs/work/records/indexed/2026-08-03-native-memory-plan.md §8); unknown engines default conservatively.
     ///     Static and manifest-blind (bundled defaults) — manifest-aware resolution goes through
     ///     <see cref="ResolveChunkBudgetFor" />.
     /// </summary>

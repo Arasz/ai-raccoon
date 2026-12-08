@@ -276,7 +276,7 @@ class TestRefreshParity:
         # on cb99fe6e). Skip with that reason rather than diffing across copies.
         # The project half is additionally red pre-existing (its pinned legacy
         # debris ids were measured on a copy that no longer exists) — recorded in
-        # docs/work/2026-09-30-eval-reanchor-decisions.md, not papered over here.
+        # docs/work/records/indexed/2026-09-30-eval-reanchor-decisions.md, not papered over here.
         if _has_composite_sections(PINNED_COPY):
             pytest.skip(
                 f"frozen P3_BASE {P3_BASE} generator rejects composite section "

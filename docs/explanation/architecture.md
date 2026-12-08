@@ -205,7 +205,7 @@ open: the columns are added and `entries_fts` is dropped, recreated in the three
 shape, and repopulated from `entries` (ADR 0003). V5 banks additionally carry a
 `memory_source` table (canonical source identity: type, locator, section, heading path)
 with a `source_id` FK on entries; `source_file`/`section` remain on entries as
-denormalized FTS-backing columns (see `docs/work/2026-08-11-memory-source-normalization-plan.md`).
+denormalized FTS-backing columns (see `docs/work/records/indexed/2026-08-11-memory-source-normalization-plan.md`).
 
 > **Evidence:** `src/AiRaccoon.Infrastructure/Sqlite/MemorySchema.cs:59-117`
 
@@ -260,7 +260,7 @@ code file also prunes `code_entries` rows its new chunk set no longer covers (#4
 drain, `entryType=code` search naturally degrades to FTS5-only for them (`code_fts` is populated at
 ingest time, independent of `embed_state`).
 
-> **Evidence:** `docs/work/2026-08-21-code-search-implementation-plan.md` §3.1/§3.2/§3.3/§3.8,
+> **Evidence:** `docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md` §3.1/§3.2/§3.3/§3.8,
 > `src/AiRaccoon.Infrastructure/Maintenance/CodeReindexJob.cs`,
 > `src/AiRaccoon.Infrastructure/Embedding/EmbedDrainService.cs`
 
@@ -554,7 +554,7 @@ search" gate.
 **`MetricsRetentionJob`** is one entry in the same job list `VacuumJob` and `ChunkBackfillJob`
 run from (ADR-0070) — every 2 hours it deletes `metrics` rows older than
 `metrics.retention-days.global` (default 28). Retention is best-effort: holding more than the
-window is within contract, not a defect (docs/work/specs/PerformanceMetrics.feature).
+window is within contract, not a defect (docs/work/records/wip/specs/PerformanceMetrics.feature).
 
 **`get_engine_statistics`** derives its series list from the server's own tool inventory
 (`McpToolInventory.Names()`) plus `SearchTimings.SeriesNames` — the nine `search.*` phase names

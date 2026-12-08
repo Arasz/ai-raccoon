@@ -1,5 +1,5 @@
 """Tests for the E2 query-authoring support in retrieval_tuning.code_corpus
-(docs/work/2026-09-23-code-retrieval-eval-plan.md sec E2) and for
+(docs/work/records/indexed/2026-09-23-code-retrieval-eval-plan.md sec E2) and for
 scripts/retrieval_tuning/assemble_code_queries.py.
 
 RED-first, phased leaf-to-root:

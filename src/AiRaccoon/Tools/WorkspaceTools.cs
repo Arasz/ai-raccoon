@@ -11,7 +11,7 @@ using ModelContextProtocol.Server;
 namespace AiRaccoon.Tools;
 
 /// <summary>
-///     Thin MCP tools over WorkspaceService — no business logic here (see docs/work/features-agent-memory/spec-issue-1.md §6.1).
+///     Thin MCP tools over WorkspaceService — no business logic here (see docs/work/records/wip/features-agent-memory/spec-issue-1.md §6.1).
 ///     The whole lifecycle is gated Write, not Destructive: a workspace is a sandbox the caller
 ///     created and never committed, and both terminal transitions are confined to it (ADR-0052).
 /// </summary>

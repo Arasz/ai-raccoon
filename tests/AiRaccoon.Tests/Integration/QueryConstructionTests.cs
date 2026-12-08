@@ -266,7 +266,7 @@ public sealed class QueryConstructionTests : IDisposable
         // signal, not regressions (docs/adr/0004-dual-vector-structure-signal.md).
 
         // C2 is dropped from the hybrid dict after the corpus repin; the FTS-only rank-1 check
-        // below is its gate (docs/work/archive/2026-08-06-baseline-repin-new-corpus.md).
+        // below is its gate (docs/work/records/indexed/2026-08-06-baseline-repin-new-corpus.md).
         //
         // KNOWN REGRESSION (WP3b, 2026-08-14): C2 held FTS-only rank 1 after the provenance
         // cleanup; on the denser corpus it is pinned at exactly rank 3.
@@ -275,7 +275,7 @@ public sealed class QueryConstructionTests : IDisposable
         var c2FtsRank = FirstFileRank(c2FtsOnly, FileLevel(c2.ExpectedSource!));
         c2FtsRank.ShouldBe(3,
             "known regression (WP3b): C2 held FTS-only rank 1; now pinned at exactly rank 3 -- see " +
-            "docs/work/2026-08-14-retrieval-rank-regressions.md; invert when WP3b lands");
+            "docs/work/records/indexed/2026-08-14-retrieval-rank-regressions.md; invert when WP3b lands");
     }
 
     // ------------------------------------------------------------------ helpers

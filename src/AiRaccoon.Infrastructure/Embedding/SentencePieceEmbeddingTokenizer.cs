@@ -14,7 +14,7 @@ public sealed record SentencePieceTokenizerOptions(
 
 /// <summary>
 ///     SentencePiece <see cref="IEmbeddingTokenizer" /> (xlm-roberta family — bge-m3's tokenizer,
-///     docs/work/2026-08-21-arbitrary-embedding-models-plan.md D5). Wraps
+///     docs/work/records/indexed/2026-08-21-arbitrary-embedding-models-plan.md D5). Wraps
 ///     <c>
 ///         Microsoft.ML.Tokenizers.SentencePieceTokenizer.Create(stream, addBeginOfSentence,
 ///         addEndOfSentence, specialTokens)

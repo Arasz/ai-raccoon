@@ -96,7 +96,7 @@ internal static partial class ToolRefusals
         // and stays unmapped (docs/reference/agent-memory-server.md Error shapes).
         [typeof(BundledModelInstallReplacedException)] = "embedding-install-replaced",
         // A configured code engine whose manifest/model files fail to load is a genuine
-        // misconfiguration (docs/work/2026-08-21-code-search-implementation-plan.md §12.2 H5):
+        // misconfiguration (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §12.2 H5):
         // refuse rather than silently degrade like the unconfigured case.
         [typeof(CodeEngineUnloadableException)] = "code-engine-unloadable",
         // Moved out of DirectThrowPrefixes by docs/adr/0065: the consent gate now lives in

@@ -272,7 +272,7 @@ public sealed class SharedExtractionServiceTests
     }
 
     /// <summary>Every eligible chunk of a source document ranks, however many; nothing about RankAll
-    /// itself limits how many chunks of one document may appear (docs/work/2026-08-09-promotion-scoring-measurement.md).
+    /// itself limits how many chunks of one document may appear (docs/work/records/indexed/2026-08-09-promotion-scoring-measurement.md).
     /// The per-document cap lives one layer up, over this unbounded list.</summary>
     [Fact]
     public void RankAll_ManyChunksFromOneDocument_ReturnsAllOfThemUncapped()
@@ -292,7 +292,7 @@ public sealed class SharedExtractionServiceTests
         new(hash, $"{hash}.md", "preview", score, 0.5, 0, Now, [], sourceFile);
 
     /// <summary>Bullet 1 of the fix: a document with more ranked chunks than the cap contributes only
-    /// its highest-scoring ones (docs/work/2026-08-09-promotion-scoring-measurement.md).</summary>
+    /// its highest-scoring ones (docs/work/records/indexed/2026-08-09-promotion-scoring-measurement.md).</summary>
     [Fact]
     public void CapPerSourceDocument_DocumentOverTheCap_KeepsOnlyItsHighestScoringChunks()
     {
