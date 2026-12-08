@@ -11,6 +11,7 @@ What's new list.
 
 Newest first; add each release's line in the same PR that adds its file.
 
+- [5.0.2 — prompts state the ritual](5.0.2-prompts-state-the-ritual.md)
 - [5.0.1 — shorter tool descriptions](5.0.1-shorter-tool-descriptions.md)
 - [5.0.0 — a smaller, typed MCP tool surface](5.0.0-smaller-tool-surface.md)
 - [4.0.2 — MCP tools declare behavior hints](4.0.2-mcp-tool-behavior-hints.md)

@@ -488,7 +488,7 @@ nobody pushes the total over cap.
 
 | Prompt | Purpose |
 |---|---|
-| `memory-usage-guide` | Protocol: always pass `project_id`; **search memory first** (2-3 query formulations) and escalate to web/code search only by result, writing findings back; watch setup (`racmem settings ingest scope add` + `settings watch enable`, then `add_watch`/`status`/`remove`); workspace isolation, promotion via `share_memory`, search scopes, degradation, bulk ingest. |
+| `memory-usage-guide` | Ritual, in order: pass `projectId` and `sessionId`; **search memory first** (2-3 query formulations) and escalate to web/code search only by result, writing findings back and citing source paths; close the loop with `record_usage`; write facts into committed memory or a workspace outbox; promote with `share_memory`; mirror a directory with `add_watch`; `projectId=shared` for documents outside any repository. Mechanics live in each tool's description and parameter schema. |
 | `workspace-consolidation-guide` | Ritual: list the outbox, promote durable facts, drop noise. |
 
 ## Contexts
