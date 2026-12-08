@@ -93,3 +93,10 @@ is property description text, and the exact repeated subtrees — the only thing
 So there is no `$defs` reduction to take. The remaining lever is the length of the property
 descriptions themselves, which is a different decision: `ToolSchemaContractTests` requires a
 description on every property, and a shorter one trades bytes for first-call accuracy.
+
+That lever was priced and declined the same day. The 741 property descriptions carry 37,416
+characters at a median of 49; a 40-character cap would save 9,979 of them — 7% of the
+`tools/list` payload — and shorten 512 of the 741 descriptions, which is the text a model reads
+while choosing a parameter value. The owner ruled to keep them. A future attempt needs a wire-shape
+change (the `ApiEnvelope` meta block repeats at about 900 bytes per document and about 26 KB in
+total, and cannot be `$ref`-shared across documents), not a text edit.
