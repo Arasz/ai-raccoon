@@ -36,7 +36,7 @@ proxy; full servers come only from `serve`).
 | `model code set local <dir>` | Activates a manifest directory for the code corpus |
 | `model download <repo-id> [--revision <rev>] [--file <path>]... [--dir <path>] [--dry-run] [--yes]` | Downloads a Hugging Face embedding model into `<data-root>/models/<slug>` with SHA-256 pins; does not activate it |
 | `watch registered [project-id]` | Lists registered watches (project, path, registered at, last change) from the watches table |
-| `watch add <project-id> <path>` | Registers a watch through the running server, with the same guards as `add_watch`: watching enabled, path inside the ingest scope and existing, no overlap with an existing watch. Prints the registered path, any pruned narrower watches, and `absorbedBy` for an exact re-add. A refusal prints the fix (`settings watch enable …`, `settings ingest scope add …`); exit 18 for an unregistered or retired project, 10 for the other refusals |
+| `watch add <project-id> <path>` | Registers a watch through the running server, with the same guards as `add_watch`: watching enabled, path inside the ingest scope and existing, no overlap with an existing watch. Prints the registered path, any pruned narrower watches, and `absorbedBy` for an exact re-add. A refusal prints the fix (`settings watch enable …`, `settings security scope add …`); exit 18 for an unregistered or retired project, 10 for the other refusals |
 | `watch remove <project-id> <path>` | Removes a watch through the running server, like `remove_watch`. Prints `removed: <path>`, or `not watched: <path> (nothing removed)` when no watch was registered there; exit 0 either way |
 | `watch status [project-id]` | Live watch state from the running server, like `get_watch_status`: state, last sync, last error, and the files the watcher skipped with the reason (`unsupported-type`, `binary`, `unparseable`, `failed`). Without a project id it covers every project that has a watch |
 | `extract prune [--apply]` | Reports (default) or removes `promotion_queue` rows whose backing entry is gone |
@@ -148,72 +148,130 @@ replays the import. An unreadable file exits with the IO failure code. See the
 
 ## settings
 
-Every family below lives under `racmem settings <family> …`, except the operations
-listed above that read a non-settings table or mutate data (`watch registered|add|remove|status`,
-`extract prune`, `noise entries`, `model embedding set`, `model code set`, `encryption`,
-`serve`).
+`settings` is configuration only. A verb that rewrites rows or reads a non-settings table stays at
+the top level: `watch registered|add|remove|status`, `extract prune`, `noise entries`,
+`model embedding set`, `model code set`, `model download`, `encryption`, `serve`.
 
-A per-project write (`access set`, `watch enable|disable`, `watch concurrency`,
-`ingest scope add`) needs a project id the bank knows: registered, or holding rows. An unknown or
-retired id exits 18 and writes nothing. An alias writes its winner's settings, and
-`ingest scope remove` works under any id.
+One verb per action (ADR-0167): a parameter is one command with its value as the argument, and
+`list` is the only read verb. `list` with no target lists every target. Every listed description
+is at most 107 characters; the detail lives here.
+
+A per-project write (`access set`, `watch enable|disable`, `watch concurrency`, `scope add`) needs
+a project id the bank knows: registered, or holding rows. An unknown or retired id exits 18 and
+writes nothing. An alias writes its winner's settings, and `scope remove` works under any id.
+
+`settings` holds seven nodes: `security`, `model`, `search`, `sync`, `watch`, `maintenance`,
+`metrics`.
+
+### settings security
+
+`access` bounds what a caller may do to a project's rows; `scope` bounds which disk paths the
+server may read. Both are server-enforced refusals.
 
 | Command | Purpose |
 |---|---|
-| `settings access default set {ro\|rw\|full}` / `default show` | Global default access mode |
-| `settings access set {project-id\|*} {ro\|rw\|full}` | Per-project access override |
-| `settings access unset {project-id\|*}` | Drops a per-project override |
-| `settings access list` (alias `show`) | Lists the default and every override |
-| `settings model embedding reset` (aliases `unset`, `remove`) / `embedding show` (alias `list`) | Memory engine configuration reset/inspect |
-| `settings model code reset` (aliases `unset`, `remove`) / `code show` (alias `list`) | Code engine configuration reset/inspect; never touches the memory engine |
-| `settings model reset` (aliases `unset`, `remove`) / `model show` (alias `list`) | Same reset/show pair, reported together; `show` also includes the code rows when set |
-| `settings model threads {n}` | ORT intra-op thread cap for local embedding sessions (`0` = ORT default, unset = `max(1, logicalCores/2)`); takes effect on next restart |
-| `settings model device {auto\|gpu\|cpu\|mlx\|coreml\|cuda [path]}` | Where local embedding sessions run: `auto` (default) puts only the bundled model on the GPU; `mlx` is bundled-engine + osx-arm64 only (ADR-0110); `coreml` is bundled-engine + osx-arm64 only, on the Neural Engine (ADR-0118); `cuda` needs a path to a CUDA provider library and applies to every local model (ADR-0112); takes effect on next restart (ADR-0108) |
-| `settings retrieval alpha set {0..1}` / `alpha show` | Dual-vector fusion alpha, default `0.5` |
-| `settings retrieval fusion enable` / `disable` / `show` (alias `list`) | No-fusion-regression reorder, off by default |
-| `settings retrieval rrfk set {n}` / `show` | `retrieval.rrfK`, integer ≥ 1, default `60` |
-| `settings retrieval fts-weight set {n}` / `show` | `retrieval.ftsWeight`, integer ≥ 0, default `1` |
-| `settings retrieval vector-weight set {n}` / `show` | `retrieval.vectorWeight`, integer ≥ 0, default `1` |
-| `settings retrieval source-lambda set {0..1}` / `show` | `retrieval.sourceLambda`, default `0.1` |
-| `settings retrieval consolidation set {n}` / `show` | `retrieval.consolidationThreshold`, ≥ 0, default `0.1` |
-| `settings retrieval doc-formula set {max\|sum}` / `show` | `retrieval.docScoreFormula`, default `max` |
-| `settings retrieval window set {max3x100\|max5x50}` / `show` | `retrieval.candidateWindow`, default `max3x100` |
-| `settings retrieval show-all` (alias `list`) | Every retrieval option with its source (setting or default) |
-| `settings sweep enable` / `disable` | Background reaper kill switch, armed (enabled) by default |
-| `settings sweep interval-hours {1..8760}` | Reaper cadence, default `24`; applies live |
-| `settings sweep threshold set {0..1}` | Sweep rating threshold, default `0.3` |
-| `settings sweep show` (alias `list`) | Whole sweep policy: enabled, interval, threshold |
-| `settings noise enable` / `disable` | Pre-write noise rejection kill switch, armed by default |
-| `settings noise show` (alias `list`) | Whether pre-write noise rejection is enabled |
-| `settings queryguard enable` / `disable` | Read-path query guard kill switch, armed by default |
-| `settings queryguard shadow enable` / `disable` | Shadow mode: records verdicts without acting on them (off by default) |
-| `settings queryguard show` (alias `list`) | Whether the guard and shadow mode are enabled <!-- trust:trustchecked kind=claim id=u-0158-queryguard-cli date=2026-12-06 evidence="src/AiRaccoon/Setup/Cli/CliCommandTree.cs:368" --> |
-| `settings sync add s3 <url> --bucket <name> [--region <name>] [--object-key <key>] [--cli]` | Configures S3-compatible cloud sync |
-| `settings sync add azure <container> [--object-key <key>] [--cli --account <name>]` | Configures Azure Blob cloud sync |
-| `settings sync remove` (aliases `reset`, `unset`) | Back to sync off |
-| `settings sync show` (alias `list`) | Sync configuration with secrets redacted |
-| `settings ingest scope add {project-id\|*} <path>` | Adds a path to the ingest scope allowlist |
-| `settings ingest scope remove {project-id\|*} <path>` | Removes a path from the allowlist |
-| `settings ingest scope list {project-id\|*}` | Lists a target's scope allowlist |
-| `settings watch enable {project-id\|*} {true\|false}` / `disable …` | Enables/disables watching for a target (configuration only) |
+| `settings security access default set {ro\|rw\|full}` | Sets the global default access mode |
+| `settings security access default list` | Effective global default: the stored value, else `rw` |
+| `settings security access set {project-id\|*} {ro\|rw\|full}` | Per-project override; `*` writes the global default |
+| `settings security access unset {project-id\|*}` | Drops a per-project override |
+| `settings security access list` | The default and every override |
+| `settings security scope add {project-id\|*} <path>` | Adds an absolute path to the disk read allowlist; a directory covers its subdirectories |
+| `settings security scope remove {project-id\|*} <path>` | Removes a path from the allowlist |
+| `settings security scope list [project-id\|*]` | One target's paths, or every target's with no argument |
+
+The allowlist is empty by default, so a project ingests nothing until a scope exists. It bounds
+ingest, `watch add` and the file watcher.
+
+### settings model
+
+The engine itself is selected at the top level: `model embedding set` re-embeds the memory bank,
+and `model code set` invalidates the code rows.
+
+| Command | Purpose |
+|---|---|
+| `settings model embedding reset` | Back to no engine, so search is FTS5-only; the code engine is untouched |
+| `settings model code reset` | Deletes only the code engine rows; the memory engine is untouched |
+| `settings model threads {n}` | ONNX Runtime intra-op thread cap for local embedding sessions: `0` lets it choose, unset is `max(1, logicalCores/2)`; takes effect on the next restart |
+| `settings model device {auto\|gpu\|cpu\|mlx\|coreml\|cuda [path]}` | Where local embedding sessions run: `auto` (default) puts only the bundled model on the GPU; `mlx` and `coreml` are bundled-engine, osx-arm64 only (ADR-0110, ADR-0118); `cuda` needs a path to a CUDA provider library (ADR-0112); takes effect on the next restart (ADR-0108) |
+| `settings model list` | The memory engine, and the code engine rows when set |
+
+### settings search
+
+The ranking parameters and the two read-path switches. The stored keys keep their `retrieval.*`
+and `fusion.*` names, so no bank changes.
+
+| Command | Purpose |
+|---|---|
+| `settings search rrfk {n}` | `retrieval.rrfK`, integer ≥ 1, default `60` |
+| `settings search fts-weight {n}` | `retrieval.ftsWeight`, integer ≥ 0, default `1` |
+| `settings search vector-weight {n}` | `retrieval.vectorWeight`, integer ≥ 0, default `1` |
+| `settings search source-lambda {0..1}` | `retrieval.sourceLambda`, default `0.1` |
+| `settings search consolidation {n}` | `retrieval.consolidationThreshold`, ≥ 0, default `0.1` |
+| `settings search doc-formula {max\|sum}` | `retrieval.docScoreFormula`, default `max` |
+| `settings search window {max3x100\|max5x50}` | `retrieval.candidateWindow`, default `max3x100` |
+| `settings search alpha {0..1}` | Dual-vector structure alpha, `retrieval.structureAlpha`, default `0.5` |
+| `settings search fusion enable` / `disable` / `list` | No-fusion-regression reorder; off by default (ADR-0078) |
+| `settings search guard enable` / `disable` | Read-path query guard kill switch, armed by default (ADR-0040) |
+| `settings search guard shadow enable` / `disable` | Shadow mode records verdicts without acting; off by default |
+| `settings search guard list` | Whether the guard and shadow mode are enabled |
+| `settings search list` | Every parameter with its stored value or its default |
+
+### settings sync
+
+| Command | Purpose |
+|---|---|
+| `settings sync add s3 <url> --bucket <name> [--region <name>] [--object-key <key>] [--cli]` | S3-compatible cloud sync; `--cli` uses the AWS credential chain instead of stored keys |
+| `settings sync add azure <container> [--object-key <key>] [--cli --account <name>]` | Azure Blob cloud sync; `--cli` uses `DefaultAzureCredential` |
+| `settings sync remove` | Back to sync off |
+| `settings sync list` | Sync configuration with secrets redacted |
+
+### settings watch
+
+This node configures watching. It registers nothing: `watch add` registers a watch and
+`watch registered` lists them.
+
+| Command | Purpose |
+|---|---|
+| `settings watch enable {project-id\|*} {true\|false}` / `disable …` | Enables or disables watching for a target |
 | `settings watch concurrency {project-id\|*} {1..16}` | Watcher concurrency, default `4` |
-| `settings watch remove {project-id\|*}` | Removes all watch config rows for a target |
-| `settings watch list` (alias `show`) | Each target's watch configuration (enabled, concurrency, scope) |
-| `settings extract enable {true\|false}` | Background shared-extraction kill switch, disabled by default |
-| `settings extract mode {propose\|promote}` | Extraction mode, default `propose` |
-| `settings extract interval {minutes}` | Extraction pass interval, default `30` |
-| `settings extract capacity {n}` | Propose-tier queue capacity, default `1000` |
-| `settings extract auto-promote-threshold {score\|off}` | Score-gated auto-promote threshold, default `off` |
-| `settings extract exclude add/remove/list {prefix}` | `source_file` prefixes excluded from shared-extraction candidacy |
-| `settings extract list` (alias `show`) | Extraction configuration: enabled, mode, interval |
-| `settings maintenance interval {minutes}` | WAL checkpoint interval, default `60` |
-| `settings maintenance vacuum-interval {days}` | VACUUM + ANALYZE interval, default `7` |
-| `settings maintenance embed-rows-per-run {n}` | Embed drain rows per signal, both corpora, default `128`, range `64`–`4096`. Writes `maintenance.embed-rows-per-run.global`; [how-to](how-to/change-the-embed-rows-per-run.md) |
-| `settings maintenance list` (alias `show`) | Bank maintenance configuration |
-| `settings performance buffer-capacity {n}` | Measurement buffer capacity, default `100000`, max `1000000`; takes effect on next restart |
-| `settings performance flush-interval {seconds}` | Metrics flush interval; takes effect on next flush tick |
-| `settings performance retention {days}` | Hot metrics-table retention; takes effect on next maintenance pass |
-| `settings performance list` (alias `show`) | Metrics subsystem configuration |
+| `settings watch remove {project-id\|*}` | Removes every watch config row for a target |
+| `settings watch list` | Each target's watch configuration: enabled, concurrency, scope |
+
+### settings maintenance
+
+Four background rules: the bank file, the shared-extraction service, the expired-entry reaper and
+the pre-write noise filter.
+
+| Command | Purpose |
+|---|---|
+| `settings maintenance store interval {minutes}` | WAL checkpoint interval, default `60` |
+| `settings maintenance store vacuum-interval {days}` | VACUUM + ANALYZE interval, default `7` |
+| `settings maintenance store embed-rows-per-run {n}` | Embed drain rows per signal, both corpora, default `128`, range `64`–`4096`. Writes `maintenance.embed-rows-per-run.global`; [how-to](../how-to/change-the-embed-rows-per-run.md) |
+| `settings maintenance store list` | Checkpoint interval, vacuum interval and embed rows per run |
+| `settings maintenance memory enable {true\|false}` | Background shared-extraction service, disabled by default |
+| `settings maintenance memory mode {propose\|promote}` | Extraction mode, default `propose` |
+| `settings maintenance memory interval {minutes}` | Extraction pass interval, default `30` |
+| `settings maintenance memory capacity {n}` | Propose-tier queue capacity, default `1000` |
+| `settings maintenance memory auto-promote-threshold {score\|off}` | Score-gated auto-promote threshold, default `off` |
+| `settings maintenance memory exclude add\|remove\|list {prefix}` | `source_file` prefixes excluded from shared-extraction candidacy |
+| `settings maintenance memory list` | Enabled, mode, interval, capacity and threshold |
+| `settings maintenance sweep enable` / `disable` | Expired-entry reaper kill switch, armed by default |
+| `settings maintenance sweep interval-hours {1..8760}` | Reaper cadence, default `24`; applies live |
+| `settings maintenance sweep threshold {0..1}` | Rating below which an expired entry is deleted, default `0.3` |
+| `settings maintenance sweep list` | Enabled, interval hours and threshold |
+| `settings maintenance noise enable` / `disable` | Pre-write noise rejection kill switch, armed by default |
+| `settings maintenance noise list` | Whether pre-write noise rejection is enabled |
+
+### settings metrics
+
+Written by the metrics subsystem; the writer is CLI-only configuration.
+
+| Command | Purpose |
+|---|---|
+| `settings metrics buffer-capacity {n}` | Measurement buffer capacity, default `100000`, max `1000000`; takes effect on the next restart |
+| `settings metrics flush-interval {seconds}` | Metrics flush interval; takes effect on the next flush tick |
+| `settings metrics retention {days}` | Hot metrics-table retention, default `28`, max `36500`; takes effect on the next maintenance pass |
+| `settings metrics list` | Buffer capacity, flush interval and retention |
 
 ## serve
 

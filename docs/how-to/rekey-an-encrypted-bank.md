@@ -18,7 +18,7 @@ key in 1Password and run `racmem encryption 1password` again, which rekeys the b
 If you are not sure which source your bank uses:
 
 ```bash
-racmem encryption show
+racmem encryption list
 ```
 
 ## Before you start: stop the server

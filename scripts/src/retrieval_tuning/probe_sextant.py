@@ -281,9 +281,9 @@ def apply_default_settings(binary: str, data_root: str, port: int) -> str:
         "structureAlpha": ("alpha", str(DEFAULTS["structureAlpha"])),
     }
     for verb, value in verbs.values():
-        run_cli(binary, data_root, port, "settings", "retrieval", verb, "set", value)
-    run_cli(binary, data_root, port, "settings", "retrieval", "fusion", "disable")
-    return run_cli(binary, data_root, port, "settings", "retrieval", "show-all")
+        run_cli(binary, data_root, port, "settings", "search", verb, value)
+    run_cli(binary, data_root, port, "settings", "search", "fusion", "disable")
+    return run_cli(binary, data_root, port, "settings", "search", "list")
 
 
 class McpClient:

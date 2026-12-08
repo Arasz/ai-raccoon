@@ -66,7 +66,7 @@ racmem encryption 1password
 # encryption source set to 1password
 ```
 
-Set `AIRACCOON_1PASSWORD_REFERENCE` to change the prompt's default. A reference that does not start with `op://` is refused with exit code `10` (`Usage.InvalidValue`) before `op` runs. The command rekeys the bank to the derived key, so stop any running server first. `racmem encryption show` prints `source: 1password` and the `reference:`; `racmem encryption unset` rekeys back to `AIRACCOON_DB_PASSPHRASE` (which must be set).
+Set `AIRACCOON_1PASSWORD_REFERENCE` to change the prompt's default. A reference that does not start with `op://` is refused with exit code `10` (`Usage.InvalidValue`) before `op` runs. The command rekeys the bank to the derived key, so stop any running server first. `racmem encryption list` prints `source: 1password` and the `reference:`; `racmem encryption unset` rekeys back to `AIRACCOON_DB_PASSPHRASE` (which must be set).
 
 There is no `-t` option, unlike `encryption bitwarden`. A token on the command line is readable through `ps` by any process of the same user, so `op` reads `OP_SERVICE_ACCOUNT_TOKEN` from the environment and nothing else. The server opens the bank at start-up through the same `op read`, so `op` must be reachable there, with the token in the server's own environment.
 
@@ -275,7 +275,7 @@ delivered never reports success:
 | `51`      | `Server.NoToken` — this data root holds no token, so the server on the port cannot be asked anything                                                                                                                                                |
 | `53`      | `Server.RequestTokenRefused` — the server refused the loopback token — it may serve another data root                                                                                                                                               |
 | `57`      | `Server.EndpointMissing` — the server predates this verb (404 on its endpoint)                                                                                                                                                                      |
-| `59`      | `Server.MigrationRefused` — the settings server refused a model verb (`settings model reset`, `model embedding set`) because a model migration outbox row is open (ADR-0076); every MCP tool call is refused until it finishes, and nothing changed |
+| `59`      | `Server.MigrationRefused` — the settings server refused a model verb (`settings model embedding reset`, `model embedding set`) because a model migration outbox row is open (ADR-0076); every MCP tool call is refused until it finishes, and nothing changed |
 | `60`      | `Reach.Unavailable` — no settings server answered at the port within the acquire budget, and none could be started there                                                                                                                            |
 | `62`      | `Reach.StoppedAnswering` — a settings server was acquired but a request failed at the transport; the write certainly did not land                                                                                                                   |
 | `65`      | `Reach.StartFailed` — the backend executable could not be started as a process                                                                                                                                                                      |
@@ -311,9 +311,9 @@ Rejects machine-generated content before it reaches the bank; the rejected text 
 noise store rather than discarded ([ADR-0039](../adr/0039-noise-learning-substrate-and-shadow-mode.md)).
 
 ```bash
-racmem settings noise show        # enabled: True
-racmem settings noise disable     # accept every write, even ones a policy would reject
-racmem settings noise enable      # the default
+racmem settings maintenance noise list        # enabled: True
+racmem settings maintenance noise disable     # accept every write, even ones a policy would reject
+racmem settings maintenance noise enable      # the default
 racmem noise entries              # summarize what has been rejected — reads noise_entries, not settings
 ```
 
@@ -328,9 +328,9 @@ The guard is armed by default.
 
 <!-- trust:trustchecked kind=claim id=u-0158-queryguard-status date=2026-12-06 evidence="src/AiRaccoon/Setup/Cli/Commands/SettingsCommands.cs:763" -->
 ```bash
-racmem settings queryguard show             # enabled: True  shadow: False
-racmem settings queryguard disable          # every query runs untouched
-racmem settings queryguard shadow enable    # record what the guard would have done, without acting on it
+racmem settings search guard list             # enabled: True  shadow: False
+racmem settings search guard disable          # every query runs untouched
+racmem settings search guard shadow enable    # record what the guard would have done, without acting on it
 ```
 
 Shadow mode is the safe way to measure your own traffic before arming anything: verdicts are
@@ -342,17 +342,17 @@ Deletes low-rated, aged project entries on a cadence ([ADR-0025](../adr/0025-the
 On by default; shared-tier entries are exempt, and a project not in `full` access mode is skipped.
 
 ```bash
-racmem settings sweep show                  # enabled: True  interval: 24 h  threshold: 0.3
-racmem settings sweep disable               # the kill switch
-racmem settings sweep interval-hours 168
-racmem settings sweep threshold set 0.55
+racmem settings maintenance sweep list                  # enabled: True  interval: 24 h  threshold: 0.3
+racmem settings maintenance sweep disable               # the kill switch
+racmem settings maintenance sweep interval-hours 168
+racmem settings maintenance sweep threshold 0.55
 ```
 
 ### Retrieval fusion
 
 ```bash
-racmem settings retrieval alpha show        # 0.5
-racmem settings retrieval alpha set 0.7     # 0..1; weights the structure vector against the content vector
+racmem settings search list              # every parameter with its stored value or default
+racmem settings search alpha 0.7         # 0..1; weights the structure vector against the content vector
 ```
 
 #### The no-fusion-regression rule (off by default)
@@ -365,9 +365,9 @@ ranked **1st** by keyword search alone came back **18th** under the default hybr
 This setting enforces that rule as an ordering. It has **no tunable parameter** — it is on or off:
 
 ```bash
-racmem settings retrieval fusion show       # enabled: False  (default: False — off serves the baseline fusion)
-racmem settings retrieval fusion enable
-racmem settings retrieval fusion disable
+racmem settings search fusion list       # enabled: False  (default: False — off serves the baseline fusion)
+racmem settings search fusion enable
+racmem settings search fusion disable
 ```
 
 **It ships off, deliberately.** The offline query corpus cannot adjudicate a fusion change —
@@ -398,10 +398,10 @@ off — these three settings only tune the writer, not whether it runs.
 | Hot-table retention | `metrics.retention-days.global` (best-effort — holding more is not a violation) | `28` days |
 
 ```bash
-racmem settings performance list                  # buffer capacity, flush interval, retention — with take-effect timing
-racmem settings performance buffer-capacity 2000   # takes effect on the next server restart
-racmem settings performance flush-interval 10      # takes effect on the next flush tick
-racmem settings performance retention 60           # takes effect on the next maintenance pass
+racmem settings metrics list                  # buffer capacity, flush interval, retention — with take-effect timing
+racmem settings metrics buffer-capacity 2000   # takes effect on the next server restart
+racmem settings metrics flush-interval 10      # takes effect on the next flush tick
+racmem settings metrics retention 60           # takes effect on the next maintenance pass
 ```
 
 The three knobs take effect on different cadences, and each command's own output states which:

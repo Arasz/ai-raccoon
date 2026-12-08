@@ -20,7 +20,7 @@ public sealed class CliExitCodeMeaningTests : IDisposable
     [InlineData("bogusverb")]
     [InlineData("--attach")]
     [InlineData("serve", "--attach")]
-    [InlineData("settings", "noise", "show", "extra")]
+    [InlineData("settings", "maintenance", "noise", "list", "extra")]
     [InlineData("settings", "maintenance", "sweep")]
     [InlineData("settings", "maintenance", "sweep", "bogus")]
     [InlineData("serve", "--transport", "stdio")]

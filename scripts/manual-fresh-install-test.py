@@ -144,7 +144,7 @@ r = run([os.path.join(TOOLPATH, TOOL), "--version"])
 check(f"--version prints {VERSION}", VERSION in (r.stdout + r.stderr), f"stdout={r.stdout!r} stderr={r.stderr!r}")
 r = run([os.path.join(TOOLPATH, TOOL), "--help"])
 help_text = r.stdout + r.stderr
-check("--help renders verb tree", all(v in help_text for v in ["access", "model", "retrieval", "sync", "watch", "encryption", "--data-root"]), f"stdout={r.stdout!r}")
+check("--help renders verb tree", all(v in help_text for v in ["settings", "model", "watch", "encryption", "decisions", "serve", "--data-root"]), f"stdout={r.stdout!r}")
 
 print("== step 5: model embedding set local (bundled engine) ==")
 r = run([os.path.join(TOOLPATH, TOOL), "--data-root", DATAROOT, "model", "embedding", "set", "local"])
