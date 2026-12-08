@@ -19,6 +19,7 @@ public sealed class LiveDocsNameTests
     [
         "README.md",
         "SECURITY.md",
+        "CONTRIBUTING.md",
         "docs/features/encryption-bitwarden/spec.json",
         "docs/features/encryption-bitwarden/encryption-bitwarden.feature",
     ];

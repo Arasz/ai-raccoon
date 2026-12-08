@@ -1,0 +1,99 @@
+name: Bug report
+description: Something behaves differently from what the documentation says it does.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Search the existing issues first, and open one issue per problem.
+
+        Report a security problem through [private vulnerability reporting](https://github.com/Arasz/racmem/security/advisories/new), never in a public issue. [`SECURITY.md`](https://github.com/Arasz/racmem/blob/main/SECURITY.md) says what to include.
+
+        Remove private paths, memory-bank contents and credentials from everything you paste.
+
+  - type: input
+    id: version
+    attributes:
+      label: racmem version
+      description: The output of `racmem --version`. The `+sha` suffix tells a binary built from source from a released package.
+      placeholder: 6.0.1+db17a26c
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run racmem
+      options:
+        - dotnet tool install -g racmem
+        - Built from source in this repository
+        - Another way, described below
+    validations:
+      required: true
+
+  - type: input
+    id: client
+    attributes:
+      label: MCP client
+      description: The agent or editor that calls the server, and its version.
+      placeholder: Claude Code 2.x, Hermes, Rider built-in client
+    validations:
+      required: true
+
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system and CPU
+      placeholder: macOS 15.3 on Apple M3, Ubuntu 24.04 on x64, Windows 11 on x64
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence that shows the problem. Name the tool call or CLI command, with its arguments.
+      placeholder: |
+        1. racmem ...
+        2. In the agent, call the `query` tool with ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: Paste the error text or the wrong output. A screenshot of text is harder to act on.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and settings
+      description: |
+        Add the log lines of the failing call, collected with `--log-level debug` when you can. The bank's error log names what failed, joined to the metrics of the same call on one trace id. See [Read back the bank's error log](https://github.com/Arasz/racmem/blob/main/docs/how-to/read-error-logs.md).
+        The output of `racmem settings list` helps when the problem depends on configuration.
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I searched the existing issues for this problem.
+          required: true
+        - label: I removed private paths, memory contents and credentials from what I pasted.
+          required: true

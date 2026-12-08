@@ -6,6 +6,7 @@ documentation:
       - any-glob-to-any-file:
           - "docs/**"
           - "README.md"
+          - "CONTRIBUTING.md"
           - "CLAUDE.md"
           - "LICENSE"
 
@@ -51,3 +52,5 @@ github-actions:
   - changed-files:
       - any-glob-to-any-file:
           - ".github/workflows/**"
+          - ".github/ISSUE_TEMPLATE/**"
+          - ".github/pull_request_template.md"
