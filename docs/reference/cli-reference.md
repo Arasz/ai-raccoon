@@ -21,7 +21,7 @@ proxy; full servers come only from `serve`).
 | `--data-root <path>` | any path (`~` expanded); must precede the verb | `~/.ai-raccoon` |
 | `--install-scope` | `user`, `project`; must precede the verb | `user` |
 | `--quiet` | flag | off |
-| `--log-level <level>` | `trace`, `debug`, `information`, `warning`, `error`, `critical`; the console's floor, and the quiet-mode file log's floor under `--quiet` | `warning` when neither the flag nor `AIRACCOON_LOG_LEVEL` names a level (`AIRACCOON_LOG_LEVEL` applies when the flag is absent) |
+| `--log-level <level>` (before the verb) | `trace`, `debug`, `information`, `warning`, `error`, `critical`; the console's floor, and the quiet-mode file log's floor under `--quiet` | `warning` when neither the flag nor `AIRACCOON_LOG_LEVEL` names a level (`AIRACCOON_LOG_LEVEL` applies when the flag is absent) |
 | `--port <n>` | `1`-`65535` | `7721` |
 | `--environment`, `--contentRoot`, `--applicationName` | hidden generic host flags, accepted and ignored | n/a |
 
