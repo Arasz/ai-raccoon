@@ -63,7 +63,12 @@ jobs:
           echo "Changed files:"
           echo "$CHANGED"
 
-          if echo "$CHANGED" | grep -qE "$CODE_REGEX"; then
+          # Here-string, not `echo ... | grep -q`: grep exits at the first match,
+          # the producer then dies of SIGPIPE, and under `set -euo pipefail` the
+          # pipeline reports failure even though it matched. A diff large enough to
+          # still be writing (about 45 KB of filenames) then classified as doc-only
+          # and every dotnet lane skipped while reporting green.
+          if grep -qE "$CODE_REGEX" <<< "$CHANGED"; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
