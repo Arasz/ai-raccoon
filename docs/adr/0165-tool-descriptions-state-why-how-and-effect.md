@@ -79,3 +79,17 @@ Before and after payloads were read from a live `tools/list` on a scratch bank a
 `tests/AiRaccoon.Tests/Unit/Mcp/McpToolDescriptionContractTests.cs`; it reported five failures
 against 5.0.0 and passes after the rewrite. The dimension names and scores come from the TDQS report for v4.0.2 at
 <https://glama.ai/mcp/servers/Arasz/racmem/admin/score>.
+
+## Amendment 2026-12-08 — the `$defs` deferral is withdrawn
+
+This record deferred deduplicating the output schema with `$defs` because the shared envelope and
+decision-result shapes looked repeated. Measured on the 5.0.1 surface, that premise was wrong.
+
+Each tool's `outputSchema` is its own JSON Schema document inside `tools/list`, and `$ref` resolves
+within a document. The 95,606 bytes are 29 genuinely distinct documents: 39% of them (37,416 bytes)
+is property description text, and the exact repeated subtrees — the only thing `$defs` can collapse
+— total 1,097 bytes, 1.1% of the payload.
+
+So there is no `$defs` reduction to take. The remaining lever is the length of the property
+descriptions themselves, which is a different decision: `ToolSchemaContractTests` requires a
+description on every property, and a shorter one trades bytes for first-call accuracy.
