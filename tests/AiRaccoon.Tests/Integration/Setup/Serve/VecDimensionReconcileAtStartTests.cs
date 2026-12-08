@@ -19,7 +19,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Setup.Serve;
 
 /// <summary>
-///     Plan D3 (docs/work/2026-08-21-delta-review-fix-plan.md): the dimension reconcile also runs at
+///     Plan D3 (docs/work/records/indexed/2026-08-21-delta-review-fix-plan.md): the dimension reconcile also runs at
 ///     `serve` open, before the first tool call, so a serverless <c>model set</c> — one that changed
 ///     the engine's dimension without a server around to drain the migration — is caught the moment
 ///     a real server next starts. Server-only by construction (`cli-asks-the-server-acts`): the only

@@ -5,7 +5,7 @@ using Xunit;
 namespace AiRaccoon.Tests.Unit.Watch;
 
 /// <summary>
-///     No-overlapping-watches policy (docs/work/2026-08-21-code-search-implementation-plan.md
+///     No-overlapping-watches policy (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md
 ///     §2.2/§5.5): containment via IngestPath.IsWithinScope, longest-literal-path tie-break for
 ///     real-path-equivalent registrations. The same instance backs both the runtime add path and
 ///     the v11 ladder migration (WatchOverlapResolverTests + MemorySchemaVersionTests both exercise

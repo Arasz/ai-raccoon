@@ -791,7 +791,7 @@ public sealed partial class SqliteMemoryStore(
         }
     }
 
-    /// <summary>add_memory has no caller path; a content-derived name keeps the slot stable (FR-NM-7; see docs/work/features-native-memory/native-memory.feature).</summary>
+    /// <summary>add_memory has no caller path; a content-derived name keeps the slot stable (FR-NM-7; see docs/work/records/wip/features-native-memory/native-memory.feature).</summary>
     private static string WritePathFor(string value) => $"{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)))}.md";
 
     /// <summary>Resolves the memory source for a write, creating the source row if needed.</summary>

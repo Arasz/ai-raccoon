@@ -16,7 +16,7 @@ namespace AiRaccoon.Tests.Integration.Ingestion;
 /// <summary>
 ///     A directory ingest embeds nothing itself — <see cref="FileIngestor" /> does not hold an
 ///     <c>IEntryEmbedder</c> at all — and signals the embed topic once per corpus the walk wrote
-///     rows for (docs/work/2026-08-22-post-delta-3-plan.md).
+///     rows for (docs/work/records/indexed/2026-08-22-post-delta-3-plan.md).
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]

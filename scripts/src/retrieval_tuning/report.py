@@ -2,7 +2,7 @@
 
 Reads the tuned-parameters JSON (tune.py), the matrix CSV (matrix.py), the
 corpora, and optionally the Optuna study DB, and renders
-docs/work/2026-08-21-parameter-tuning-report.md with:
+docs/work/records/indexed/2026-08-21-parameter-tuning-report.md with:
 
 1. defaults-vs-best eval table (nDCG@5 / MRR@5 / hit@3 / hit@1 + the
    file-targeted vs non-file bucket breakdown),
@@ -507,7 +507,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--tuned", required=True, help="tuned-parameters.json from tune.py")
     parser.add_argument("--corpora", default=_default_corpora_dir(),
                         help="Dir holding eval-set-100.json and test-set-10.json")
-    parser.add_argument("--out", default="docs/work/2026-08-21-parameter-tuning-report.md",
+    parser.add_argument("--out", default="docs/work/records/indexed/2026-08-21-parameter-tuning-report.md",
                         help="Report markdown output path")
     parser.add_argument("--live-server", default=None,
                         help="Bank dir: evaluate tuned + defaults over test-set-10 for the "

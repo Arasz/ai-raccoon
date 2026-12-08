@@ -2,7 +2,7 @@ namespace AiRaccoon.Core.Ingestion;
 
 /// <summary>
 ///     Directory names skipped during directory-watch/ingest enumeration by default — dependency
-///     trees, VCS internals and test output (docs/work/2026-08-21-code-search-implementation-plan.md §2.3,
+///     trees, VCS internals and test output (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §2.3,
 ///     owner-approved v1 default, OQ8). `ai-raccoon.ignore` is the user-facing extension surface
 ///     for anything not on this list.
 /// </summary>

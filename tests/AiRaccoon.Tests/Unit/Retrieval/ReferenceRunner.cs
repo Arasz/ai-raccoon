@@ -69,7 +69,7 @@ public static class ReferenceRunner
             connection.LoadExtension(ReferenceAssets.VectorModulePath);
             connection.LoadExtension(ReferenceAssets.MemoryModulePath);
 
-            // Oracle configuration mirrors the production factory (docs/work/features-agent-memory/spec-issue-1.md):
+            // Oracle configuration mirrors the production factory (docs/work/records/wip/features-agent-memory/spec-issue-1.md):
             // deferral on, path-scoped hashes on. Rows stay pending until the explicit embed below.
             SetOption(connection, "defer_embeddings", 1);
             SetOption(connection, "preserve_duplicate_paths", 1);

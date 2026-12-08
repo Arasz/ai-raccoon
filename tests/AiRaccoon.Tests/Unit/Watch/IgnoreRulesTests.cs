@@ -5,7 +5,7 @@ using Xunit;
 namespace AiRaccoon.Tests.Unit.Watch;
 
 /// <summary>
-///     `ai-raccoon.ignore` gitignore-subset parsing/matching (docs/work/2026-08-21-code-search-implementation-plan.md
+///     `ai-raccoon.ignore` gitignore-subset parsing/matching (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md
 ///     §2.1, §5.2): `*`, `**`, trailing `/` directory patterns, leading/anchored `/`, no `!`
 ///     negation, any-match-wins, case per host OS. Pure — no I/O (the file read lives with
 ///     IIgnoreRulesProvider in Infrastructure).

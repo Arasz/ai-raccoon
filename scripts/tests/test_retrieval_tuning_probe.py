@@ -10,7 +10,7 @@ import pytest
 
 from retrieval_tuning import probe_sextant as probe
 
-# Investigation doc appendix (docs/work/2026-08-20-hybrid-retrieval-fusion-investigation.md):
+# Investigation doc appendix (docs/work/records/indexed/2026-08-20-hybrid-retrieval-fusion-investigation.md):
 # label -> 8-char hash prefix of the 9-entry corpus.
 DOC_CORPUS = {
     "astrolabe": "61dfec67",

@@ -263,7 +263,7 @@ this after A1 merges; do not start it in parallel.
 
 Relevant prior art to read first: `docs/explanation/architecture.md` (the rating/degradation
 section), ADR-0018, and the archived memory-model research
-(`docs/work/archive/2026-08-04-memory-model-gap-analysis.md`), which already identified this gap —
+(`docs/work/records/indexed/2026-08-04-memory-model-gap-analysis.md`), which already identified this gap —
 *"we have half-life decay rating… PARTIAL"* — and noted that everything decays at one rate with no
 decay-rate classification. That last point is a natural follow-up once the system works at all:
 a pinned decision and a transient scratch note should not share a half-life.

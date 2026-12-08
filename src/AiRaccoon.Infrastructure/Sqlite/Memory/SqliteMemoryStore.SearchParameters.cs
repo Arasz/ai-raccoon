@@ -10,7 +10,7 @@ public sealed partial class SqliteMemoryStore
 {
     /// <summary>
     ///     The store's search-parameter defaults: one batched settings read on the search's
-    ///     own connection (docs/work/2026-08-20-search-parameters-plan.md §3.2). A setting
+    ///     own connection (docs/work/records/indexed/2026-08-20-search-parameters-plan.md §3.2). A setting
     ///     that is absent or malformed stays null so <see cref="SearchParameters.FromSources" />
     ///     falls back to the canonical constants — a bad setting can never crash a search.
     /// </summary>

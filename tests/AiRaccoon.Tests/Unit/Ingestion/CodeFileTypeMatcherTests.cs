@@ -5,7 +5,7 @@ using Xunit;
 namespace AiRaccoon.Tests.Unit.Ingestion;
 
 /// <summary>
-///     WP3-T01/T02 (docs/work/2026-08-21-code-search-moe-qa.md): code extensions route to the code
+///     WP3-T01/T02 (docs/work/records/indexed/2026-08-21-code-search-moe-qa.md): code extensions route to the code
 ///     path, case-insensitively; docs/unsupported extensions do not.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Unit)]

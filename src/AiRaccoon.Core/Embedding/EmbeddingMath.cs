@@ -4,7 +4,7 @@ namespace AiRaccoon.Core.Embedding;
 
 /// <summary>
 ///     Pooling + normalization over the ONNX model's hidden states (FR-NM-3; see
-///     docs/work/features-native-memory/native-memory.feature). Mean-pool + L2 is the
+///     docs/work/records/wip/features-native-memory/native-memory.feature). Mean-pool + L2 is the
 ///     sentence-transformers semantics for all-MiniLM-L6-v2 and moved here VERBATIM (WP3);
 ///     CLS pooling and the l2/none normalization switch serve manifest models (plan D1).
 /// </summary>

@@ -13,7 +13,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Storage;
 
 /// <summary>
-///     WP3 (docs/work/2026-08-21-code-search-implementation-plan.md §3.4, QA WP3-T04…T09):
+///     WP3 (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.4, QA WP3-T04…T09):
 ///     `CodeIngestor` scope/hidden/dedup/position-refresh behavior, driven by a fake chunker (the
 ///     real `CodeChunker` is engine-blocked — WP2, Wave 3).
 /// </summary>

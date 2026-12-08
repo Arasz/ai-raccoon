@@ -3,7 +3,7 @@ namespace AiRaccoon.Core.Memory;
 /// <summary>
 ///     The propose round-trip for one project: read candidate rows, rank via
 ///     <see cref="SharedExtractionService" />, and persist into the propose tier — shared by the MCP
-///     tool and the background loop (docs/work/features-agent-memory/spec-issue-1.md §6.1).
+///     tool and the background loop (docs/work/records/wip/features-agent-memory/spec-issue-1.md §6.1).
 /// </summary>
 public sealed class SharedExtractionRunner(
     IMemoryStore store,
@@ -14,7 +14,7 @@ public sealed class SharedExtractionRunner(
     /// <summary>
     ///     The propose round-trip for one project: read candidate rows, rank via
     ///     <see cref="SharedExtractionService" />, and persist into the propose tier — shared by the MCP
-    ///     tool and the background loop (docs/work/features-agent-memory/spec-issue-1.md §6.1).
+    ///     tool and the background loop (docs/work/records/wip/features-agent-memory/spec-issue-1.md §6.1).
     /// </summary>
     public async Task<IReadOnlyList<ShareCandidate>> ProposeAsync(
         string projectId,
@@ -47,7 +47,7 @@ public sealed class SharedExtractionRunner(
             // Refreshing an already-queued row and enqueueing a new one are different operations:
             // a queued row is refreshed regardless of rank, but a not-yet-queued row is bounded by
             // `limit` and the per-source-document cap, so one pass cannot insert the whole eligible
-            // pool nor let one document flood the queue (docs/work/2026-08-09-promotion-scoring-measurement.md).
+            // pool nor let one document flood the queue (docs/work/records/indexed/2026-08-09-promotion-scoring-measurement.md).
             var existingQueueRows = await queue.ListAsync(projectId, int.MaxValue, cancellationToken);
             var alreadyQueued = existingQueueRows.Select(r => r.Hash).ToHashSet(StringComparer.Ordinal);
             var queuedCountsBySourceFile = existingQueueRows

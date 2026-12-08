@@ -220,7 +220,7 @@ public sealed class SourceIdentityTests : IDisposable
         hit.ShouldNotBeNull("the screaming-architecture invariant must appear in the FTS-only top 5");
         rank.ShouldBe(3,
             "known regression (WP3b): previously FTS-only rank 1, now pinned at exactly rank 3 -- see " +
-            "docs/work/2026-08-14-retrieval-rank-regressions.md; invert when WP3b lands");
+            "docs/work/records/indexed/2026-08-14-retrieval-rank-regressions.md; invert when WP3b lands");
     }
 
     private static (MemorySearchResult? Hit, int Rank) FindRank(

@@ -98,7 +98,7 @@ Upgrading from an older version? Check [Breaking changes](docs/reference/breakin
 ## Performance
 
 Between 1.44.3 and 1.51.2 the server went from up to a full core of CPU and a 6.8 GB footprint to about 2% of one core and 1.75 GB, and embeds on the GPU with 30-90x less CPU per embed, at unchanged search quality
-([report](docs/work/2026-09-25-performance-cpu-memory-gpu.md)).
+([report](docs/work/records/indexed/2026-09-25-performance-cpu-memory-gpu.md)).
 
 We can only speak for one chip so far: an Apple M4 (Mac16,12). The numbers below come from `scripts/device-benchmark.py`, which drives the shipped product through the same corpus (225 docs files, 4914 chunks) on each device, three repeats
 each. Every other Mac, and every Windows or Linux machine, is unmeasured.
@@ -130,7 +130,7 @@ python3 -m venv .venv && .venv/bin/pip install httpx
 ```
 
 It asks for your password once, for `powermetrics` (add `--no-power` to skip it), and takes 10-15 minutes. Then [open an issue](https://github.com/Arasz/racmem/issues/new?title=Device%20benchmark%3A%20%3Cyour%20chip%3E) and paste the
-`result.md` from the results folder it prints at the end. Full findings: [device benchmark report](docs/work/2026-09-26-device-benchmark-m4.md) and [performance report](docs/work/2026-09-25-performance-cpu-memory-gpu.md).
+`result.md` from the results folder it prints at the end. Full findings: [device benchmark report](docs/work/records/indexed/2026-09-26-device-benchmark-m4.md) and [performance report](docs/work/records/indexed/2026-09-25-performance-cpu-memory-gpu.md).
 
 Retrieval quality on a public dataset is a re-runnable script too: on LongMemEval-S (470 questions, session-level) hybrid search puts an answer session in the top 5 for 97.7% of questions and in the top 10 for 99.6%. Method, caveats and the command: [LongMemEval benchmark](docs/reference/benchmark.md).
 
@@ -163,7 +163,7 @@ Memory and code each have their own engine. Both default to the same bundled mod
 | Remote            | Any OpenAI-compatible `/v1/embeddings` endpoint                                                         | from the endpoint | Memory only                                                                                      |
 
 Against the previous defaults, granite scores memory nDCG@10 0.632 (MiniLM 0.605) and code MRR@10 0.788 over 12 languages (MiniLM 0.643, code-daemon-embed-v1 0.391). With identifier-aware code search on top, code nDCG@5 went from 0.501 to
-0.824. Sources: [ADR-0108](docs/adr/0108-one-bundled-engine-granite-small-fp16-on-the-gpu.md), [code retrieval eval](docs/work/2026-09-23-code-retrieval-eval-results.md). Setup and the full model
+0.824. Sources: [ADR-0108](docs/adr/0108-one-bundled-engine-granite-small-fp16-on-the-gpu.md), [code retrieval eval](docs/work/records/indexed/2026-09-23-code-retrieval-eval-results.md). Setup and the full model
 table: [Configure embedding engines](docs/how-to/configure-embedding-engines.md) · [Benchmarks](docs/reference/embedding-benchmark.md).
 
 ## Running the server

@@ -37,7 +37,7 @@ public interface IMemoryStore : IModelMigrationStore
 
     Task<MemoryStats> GetStatsAsync(string projectId, CancellationToken cancellationToken = default);
 
-    /// <summary>Promotes the content behind hash into the flat shared context; the source project row may stay (see docs/work/features-agent-memory/spec-issue-1.md, FR-MEM-1.21).</summary>
+    /// <summary>Promotes the content behind hash into the flat shared context; the source project row may stay (see docs/work/records/wip/features-agent-memory/spec-issue-1.md, FR-MEM-1.21).</summary>
     Task<MemoryEntryResult> ShareAsync(string projectId, string hash, CancellationToken cancellationToken = default);
 
     /// <summary>Committed project-scoped rows eligible for shared-extraction (scope='project', embedded; TTL rows only when opted in).</summary>
@@ -50,18 +50,18 @@ public interface IMemoryStore : IModelMigrationStore
     /// <summary>Every project id with committed project-scoped rows (the extraction sweep's universe).</summary>
     Task<IReadOnlyList<string>> GetProjectIdsAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>The bank's file tree as returned by get_index (see docs/work/features-agent-memory/spec-issue-1.md §4.1).</summary>
+    /// <summary>The bank's file tree as returned by get_index (see docs/work/records/wip/features-agent-memory/spec-issue-1.md §4.1).</summary>
     Task<string> ListFilesAsync(string projectId, CancellationToken cancellationToken = default);
 
-    /// <summary>Indexes one file into the given context (see docs/work/features-agent-memory/spec-issue-1.md §4.1 ingest_file).</summary>
+    /// <summary>Indexes one file into the given context (see docs/work/records/wip/features-agent-memory/spec-issue-1.md §4.1 ingest_file).</summary>
     Task<int> IngestFileAsync(string projectId, string path, string? context,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Indexes a directory tree into the given context (see docs/work/features-agent-memory/spec-issue-1.md §4.1 ingest_directory).</summary>
+    /// <summary>Indexes a directory tree into the given context (see docs/work/records/wip/features-agent-memory/spec-issue-1.md §4.1 ingest_directory).</summary>
     Task<int> IngestDirectoryAsync(string projectId, string path, string? context,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Embeds pending deferred rows in batches (see docs/work/features-agent-memory/spec-issue-1.md §4.1 embed_deferred_entries).</summary>
+    /// <summary>Embeds pending deferred rows in batches (see docs/work/records/wip/features-agent-memory/spec-issue-1.md §4.1 embed_deferred_entries).</summary>
     Task<EmbedPendingResult> EmbedPendingAsync(string projectId, int? limit,
         CancellationToken cancellationToken = default);
 

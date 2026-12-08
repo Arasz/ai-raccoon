@@ -1,7 +1,7 @@
 # Measurement Run Plan — JSON structural-chunk overlay (covers F4 research STILL OPEN)
 
 Date: 2026-08-13
-Research basis: `docs/work/2026-08-13-f4-json-overlay-consequences.md` (F4 record)
+Research basis: `docs/work/records/indexed/2026-08-13-f4-json-overlay-consequences.md` (F4 record)
 Task: `research-cont` (PR #267); WP5 of the F4 follow-up.
 Status: **plan only — no run yet.** The run is the gate for whether the "no overlay on the JSON
 structural path" decision (D5) should ever be revisited.

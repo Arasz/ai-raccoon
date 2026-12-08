@@ -7,7 +7,7 @@ namespace AiRaccoon.Infrastructure.Workspace;
 
 /// <summary>
 ///     Workspace lifecycle orchestration over IMemoryStore: begin, status, consolidate (outbox → project inbox),
-///     discard (see docs/work/features-agent-memory/spec-issue-1.md §3.2).
+///     discard (see docs/work/records/wip/features-agent-memory/spec-issue-1.md §3.2).
 /// </summary>
 public sealed class WorkspaceService(
     IMemoryStore store,
@@ -64,7 +64,7 @@ public sealed class WorkspaceService(
         {
             var entry = byHash[hash];
             // Promote via memory_add_content, preserving the entry's logical path
-            // (docs/work/features-agent-memory/spec-issue-1.md §3.2); add_content, not add_text, to skip the global content-hash dedup.
+            // (docs/work/records/wip/features-agent-memory/spec-issue-1.md §3.2); add_content, not add_text, to skip the global content-hash dedup.
             await store.AddContentAsync(
                 projectId, entry.Path, entry.Value, ContextNaming.ProjectContext(projectId),
                 classifier.FromStoredValue(entry.EntryKind), cancellationToken: cancellationToken);

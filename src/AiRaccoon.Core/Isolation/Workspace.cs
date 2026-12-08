@@ -28,7 +28,7 @@ public sealed record Workspace
 
     public WorkspaceStatus Status { get; }
 
-    /// <summary>Provenance only, not an identity — see docs/work/2026-08-09-memory-as-a-communication-layer-feedback.md §D2.</summary>
+    /// <summary>Provenance only, not an identity — see docs/work/records/indexed/2026-08-09-memory-as-a-communication-layer-feedback.md §D2.</summary>
     public string? AgentId { get; }
 
     public string? Name { get; }

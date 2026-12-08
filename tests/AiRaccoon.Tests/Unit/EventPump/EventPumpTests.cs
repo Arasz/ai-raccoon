@@ -6,7 +6,7 @@ namespace AiRaccoon.Tests.Unit.EventPump;
 
 /// <summary>
 ///     The bounded-channel pump's own contract, extracted from the metrics buffer (owner ruling
-///     G17, docs/work/2026-08-22-post-delta-3-plan.md WP11-B1): capacity enforcement, FIFO
+///     G17, docs/work/records/indexed/2026-08-22-post-delta-3-plan.md WP11-B1): capacity enforcement, FIFO
 ///     draining, coalescing, and the wake-up a plain queue cannot give. Counts and ordering only —
 ///     no wall-clock assertions (owner ruling #464).
 /// </summary>

@@ -1,5 +1,5 @@
 """compare_code_eval: the Keep/drop rule, exactly as
-docs/work/2026-09-23-code-retrieval-eval-plan.md states it (RED-first, no
+docs/work/records/indexed/2026-09-23-code-retrieval-eval-plan.md states it (RED-first, no
 implementation consulted):
 
 1. Paired bootstrap (>=2000 resamples, fixed seed) over held-out per-query

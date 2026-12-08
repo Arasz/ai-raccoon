@@ -5,7 +5,7 @@ namespace AiRaccoon.Setup.Models;
 
 /// <summary>
 ///     Best-effort startup check for the bundled ONNX model (FR-NM-3; see
-///     docs/work/features-native-memory/native-memory.feature): warns on stderr, never fails the boot.
+///     docs/work/records/wip/features-native-memory/native-memory.feature): warns on stderr, never fails the boot.
 /// </summary>
 public sealed partial class EmbeddingAvailability(ILogger<EmbeddingAvailability> logger, IBundledModel bundledModel) : IEmbeddingAvailability
 {

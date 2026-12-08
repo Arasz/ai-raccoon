@@ -8,7 +8,7 @@ namespace AiRaccoon.Tests.Integration.Embedding;
 /// <summary>
 ///     Gate: the bundled int8 ONNX model (and its BERT vocab) must exist and verify after
 ///     bootstrap; fails rather than skips when missing or mismatched. The default engine
-///     must ship inside the tool package (docs/work/features-native-memory/native-memory.feature).
+///     must ship inside the tool package (docs/work/records/wip/features-native-memory/native-memory.feature).
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Slow)]

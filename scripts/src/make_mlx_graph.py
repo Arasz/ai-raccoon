@@ -4,7 +4,7 @@ onnxruntime MLX plugin EP can claim the whole graph as one fused subgraph (ADR-0
 Every original initializer keeps pointing at the unchanged model_fp16.onnx_data — this only
 rewrites node topology, never touches external-data weights. Measured against the plugin: the
 rewritten graph claims 547/547 nodes in one fused subgraph, at cosine 0.999999 against the
-original CPU output (docs/work/2026-09-24-onnx-runtime-providers-gpu-mlx.md F17/F27).
+original CPU output (docs/work/records/indexed/2026-09-24-onnx-runtime-providers-gpu-mlx.md F17/F27).
 
 Usage: python3 scripts/src/make_mlx_graph.py <model_fp16.onnx> <out model_fp16_mlx.onnx>
 """

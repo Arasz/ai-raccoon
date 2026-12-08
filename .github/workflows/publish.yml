@@ -10,7 +10,7 @@ name: publish
 # committed, so the script finds it present and SHA-matching and downloads nothing —
 # but it stays because this job runs no tests, making it the only integrity check
 # between the committed binary and nuget.org (FR-NM-3; see
-# docs/work/features-native-memory/native-memory.feature). scripts/verify-tool-package.py
+# docs/work/records/wip/features-native-memory/native-memory.feature). scripts/verify-tool-package.py
 # checks the same contract locally.
 #
 # Before dispatching: bump the repo-root VERSION file (scripts/version-bump.py) and

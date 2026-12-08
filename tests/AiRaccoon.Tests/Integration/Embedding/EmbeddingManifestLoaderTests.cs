@@ -8,7 +8,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Embedding;
 
 /// <summary>
-///     WP3 provisional D1 manifest adapter (docs/work/2026-08-21-arbitrary-embedding-models-plan.md
+///     WP3 provisional D1 manifest adapter (docs/work/records/indexed/2026-08-21-arbitrary-embedding-models-plan.md
 ///     D1/D5): parses the D1 JSON schema shape into the internal <see cref="EngineDescriptor" /> and
 ///     enforces the WP3 gates — manifest REQUIRED for directories (M3) and the 384-refusal (M4).
 ///     PROVISIONAL: lane A (WP1) builds the canonical record + serializer; at the join this adapter

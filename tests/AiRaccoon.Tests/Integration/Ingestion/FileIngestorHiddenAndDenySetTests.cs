@@ -12,7 +12,7 @@ using AiRaccoon.Core.Memory;
 namespace AiRaccoon.Tests.Integration.Ingestion;
 
 /// <summary>
-///     Directory-ingest enumeration hardening (docs/work/2026-08-21-code-search-implementation-plan.md
+///     Directory-ingest enumeration hardening (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md
 ///     §2.3/§3): hidden directory segments and the built-in deny set (<see cref="WatchDenySet.Names" />)
 ///     are skipped, not just hidden leaf files.
 /// </summary>

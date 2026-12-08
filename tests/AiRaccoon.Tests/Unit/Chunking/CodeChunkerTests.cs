@@ -6,7 +6,7 @@ using Xunit;
 namespace AiRaccoon.Tests.Unit.Chunking;
 
 /// <summary>
-///     WP2 (docs/work/2026-08-21-code-search-implementation-plan.md §3.4): line-range splitter —
+///     WP2 (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.4): line-range splitter —
 ///     blank-line blocks with brace-balance boundary preference, per-line hard-split floor, exact
 ///     joined-recount packing (ADR-0036), overlay 0. Unit tests use a character-counting fake
 ///     tokenizer (repo pattern: <c>CharCount</c> in <c>MarkdownChunkerTests</c>); WP2-T11 is the

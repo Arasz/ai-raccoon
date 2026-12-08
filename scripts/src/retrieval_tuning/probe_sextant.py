@@ -3,7 +3,7 @@
 Runs the 7 probe queries against the 9-entry sextant bank at DEFAULT config
 (all 9 retrieval knobs written explicitly to the scratch server's settings —
 never inherited state) and asserts the observed top-5 hashes against the
-tables recorded in docs/work/2026-08-20-hybrid-retrieval-fusion-investigation.md.
+tables recorded in docs/work/records/indexed/2026-08-20-hybrid-retrieval-fusion-investigation.md.
 
 The probe guards against silent pipeline drift: any mismatch between the
 recorded expectations and the live rankings fails the run (non-zero exit)

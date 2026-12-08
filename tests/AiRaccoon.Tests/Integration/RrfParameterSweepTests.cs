@@ -128,16 +128,16 @@ public sealed class RrfParameterSweepTests : IDisposable
         WriteSweepReport(rows, chosen, current, queries, fusion);
 
         // Gate (b): C2's hybrid rank collapsed on the re-pinned corpus
-        // (docs/work/archive/2026-08-06-baseline-repin-new-corpus.md); its gate is FTS-only rank 1 in QueryConstructionTests.
+        // (docs/work/records/indexed/2026-08-06-baseline-repin-new-corpus.md); its gate is FTS-only rank 1 in QueryConstructionTests.
         chosen.C1ExactRank.ShouldBe(3, "C1 must hold its measured hybrid rank 3 (jsaa: 1; ADR-0090)");
         chosen.C5ExactRank.ShouldNotBeNull("C5 must appear in the top-k results");
         chosen.C5ExactRank!.Value.ShouldBeLessThanOrEqualTo(5, "C5 must hold its measured hybrid rank ceiling of 5");
 
         // Gate (c): fusion — hybrid must not rank the expected chunk below the best single
-        // modality; the measured exclusions are documented in docs/work/archive/2026-08-06-baseline-repin-new-corpus.md.
+        // modality; the measured exclusions are documented in docs/work/records/indexed/2026-08-06-baseline-repin-new-corpus.md.
         // A9 excluded here too (#691): equal-weight RRF cannot express one confident leg when
         // the other modality misses entirely (#367) — measured fts 2 / vector miss / hybrid 3,
-        // recorded with the held-out floor in docs/work/2026-09-24-a9-rrf-exclusion.md. Pinned as
+        // recorded with the held-out floor in docs/work/records/indexed/2026-09-24-a9-rrf-exclusion.md. Pinned as
         // a ceiling right below instead, so a further regression still goes red.
         foreach (var item in fusion)
         {

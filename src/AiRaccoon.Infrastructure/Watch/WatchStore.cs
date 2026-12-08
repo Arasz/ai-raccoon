@@ -17,7 +17,7 @@ public interface IWatchStore
 
     /// <summary>
     ///     No-overlapping-watches atomicity, resolved AND committed under one lock
-    ///     (docs/work/2026-08-21-code-search-implementation-plan.md §2.2, review codereviewer
+    ///     (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §2.2, review codereviewer
     ///     MUST-FIX 7 + TOCTOU close): opens ONE <c>BEGIN IMMEDIATE</c> transaction, reads the
     ///     project's CURRENT watches from inside it, resolves <paramref name="candidate" /> against
     ///     that just-acquired snapshot via <paramref name="overlapResolver" />, then (when accepted)

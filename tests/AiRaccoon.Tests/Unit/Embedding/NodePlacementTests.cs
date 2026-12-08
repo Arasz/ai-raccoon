@@ -7,7 +7,7 @@ namespace AiRaccoon.Tests.Unit.Embedding;
 /// <summary>
 ///     <see cref="NodePlacement" /> turns ONNX Runtime's verbose "Node placements" block (and CoreML's
 ///     GetCapability line) into one summary per session. The input lines are ORT 1.30.0's message text
-///     as the env logging callback receives it (docs/work/2026-10-23-ort-node-placement-logging.md).
+///     as the env logging callback receives it (docs/work/records/indexed/2026-10-23-ort-node-placement-logging.md).
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Unit)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]

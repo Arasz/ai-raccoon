@@ -6,7 +6,7 @@ using Xunit;
 
 namespace AiRaccoon.Tests.Unit.Embedding;
 
-/// <summary>Network-free coverage of the bundled-asset download path (see docs/work/features-native-memory/native-memory.feature).</summary>
+/// <summary>Network-free coverage of the bundled-asset download path (see docs/work/records/wip/features-native-memory/native-memory.feature).</summary>
 [Trait(TestCategories.Category, TestCategories.Unit)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]
 public sealed class BundledModelEnsureDownloadsTests : IDisposable

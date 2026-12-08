@@ -12,7 +12,7 @@ namespace AiRaccoon.Tests.TestHelpers;
 public sealed record CapturedEmbeddingRequest(string Model, IReadOnlyList<string> Inputs, string? Authorization);
 
 /// <summary>
-///     In-process fake of an OpenAI-compatible /embeddings endpoint (docs/work/features-native-memory/native-memory.feature):
+///     In-process fake of an OpenAI-compatible /embeddings endpoint (docs/work/records/wip/features-native-memory/native-memory.feature):
 ///     returns deterministic 384-dim vectors derived from the input text so tests can assert
 ///     routing and re-embedding without any external service.
 /// </summary>

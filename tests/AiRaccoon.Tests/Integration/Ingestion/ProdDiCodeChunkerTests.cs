@@ -15,7 +15,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Ingestion;
 
 /// <summary>
-///     Production DI wiring (docs/work/2026-08-21-code-search-implementation-plan.md §3.4, WP2):
+///     Production DI wiring (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.4, WP2):
 ///     the real container registers the real `CodeChunker` (backed by the bundled code-daemon
 ///     sentencepiece counting tokenizer) — a directory ingest of a code tree must route through the
 ///     whole `FileIngestor` → `ICodeIngestor` → `ICodeChunker` seam and write real code rows, while

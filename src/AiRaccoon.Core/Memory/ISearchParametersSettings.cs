@@ -5,7 +5,7 @@ namespace AiRaccoon.Core.Memory;
 ///     key is absent or malformed, and the caller falls back (SearchParameterSettingsKeys).
 ///     Implemented over the settings table by the infrastructure layer; the per-search path
 ///     uses the store's batched connection-scoped snapshot instead of this interface
-///     (docs/work/2026-08-20-search-parameters-plan.md §3.2).
+///     (docs/work/records/indexed/2026-08-20-search-parameters-plan.md §3.2).
 /// </summary>
 public interface ISearchParametersSettings
 {

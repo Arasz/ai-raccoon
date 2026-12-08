@@ -14,7 +14,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Embedding;
 
 /// <summary>
-///     WP11-C (docs/work/2026-08-22-post-delta-3-plan.md §WP11, owner gates G18/G19): the embed
+///     WP11-C (docs/work/records/indexed/2026-08-22-post-delta-3-plan.md §WP11, owner gates G18/G19): the embed
 ///     drain's rows-per-run becomes one bank setting, <c>maintenance.embed-rows-per-run.global</c>,
 ///     read by <see cref="EmbedDrainService" /> for both corpora — default 128
 ///     (<see cref="BankMaintenanceConfigKeys.DefaultEmbedRowsPerRun" />), unchanged from B2's

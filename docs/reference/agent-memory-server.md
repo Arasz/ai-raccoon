@@ -2,8 +2,8 @@
 
 The racmem MCP server's complete agent-facing contract: tools, prompts,
 environment variables, contexts, and error shapes. Consult this mid-task when
-integrating or debugging; see `docs/work/features-agent-memory/spec-issue-1.md` for the
-design rationale and `docs/work/features-native-memory/spec.json` for the native-store
+integrating or debugging; see `docs/work/records/wip/features-agent-memory/spec-issue-1.md` for the
+design rationale and `docs/work/records/wip/features-native-memory/spec.json` for the native-store
 scope.
 
 The server runs a single SQLite bank (`memory.db`) with a native .NET store:
@@ -223,7 +223,7 @@ watches (3), workspaces (3), projects (2), and decisions (10). Decision tools re
   `<data-root>/models/<slug>/` (e.g. `BAAI__bge-m3`). Flags: `--revision`, `--file` (repeatable),
   `--dir`, `--dry-run` (resolve + print sizes/oids, download nothing), `--yes` (confirm
   downloads > 500 MB). It never activates the model — `model embedding set local <dir>` is the explicit
-  next step (plan `docs/work/2026-08-21-arbitrary-embedding-models-plan.md`, D4/D8).
+  next step (plan `docs/work/records/indexed/2026-08-21-arbitrary-embedding-models-plan.md`, D4/D8).
 - **Code corpus embedding engine (CLI, not a tool):** `racmem model code set local <dir>`
   activates a manifest directory for the code corpus — independent of the memory engine above,
   its own `embedding.codeModel`/`embedding.codeEngine`/`embedding.codeDimensions` settings rows.
@@ -248,7 +248,7 @@ watches (3), workspaces (3), projects (2), and decisions (10). Decision tools re
   set local <dir>`. `racmem settings model
   show` includes the `codeModel`/`codeEngine` rows when set; `racmem settings model reset`
   never touches them; `racmem settings model code reset` deletes only them, leaving the
-  memory engine untouched (`docs/work/2026-08-21-code-search-implementation-plan.md` §3.3).
+  memory engine untouched (`docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md` §3.3).
 - **Structure alpha (CLI, not a tool):** `racmem settings retrieval alpha set {0..1}`
   writes the dual-vector fusion alpha (`retrieval.structureAlpha`, 0..1; default 0.5)
   used by search as `score = alpha × content + (1 − alpha) × heading-path structure`.
@@ -339,7 +339,7 @@ watches (3), workspaces (3), projects (2), and decisions (10). Decision tools re
   registration another process made is seen by the registration poll, which runs about every 10
   seconds (10 s is the delay between passes, not a deadline); an exact re-add of an
   already-watched path is a no-op (`absorbedBy` in the result names it). **No overlapping watches**
-  (docs/work/2026-08-21-code-search-implementation-plan.md §2.2/§5.5): a path already covered
+  (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §2.2/§5.5): a path already covered
   by an existing watch is refused (`watch-overlap:`, naming the covering watch — nothing is
   written); registering a broader watch instead prunes every watch it contains (registration
   row + fingerprints removed, listed in the result's `pruned`) — already-ingested entries are

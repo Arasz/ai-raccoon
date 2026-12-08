@@ -2,7 +2,7 @@
 """Cross-artifact verification for task air-254-vs-1022-retrieval-measurement-809 (issue #809).
 
 Re-derives every reported number class from the artifact the consolidated report
-(`docs/work/2026-09-30-809-measurement-report.md`) names for it, and exits non-zero on any
+(`docs/work/records/indexed/2026-09-30-809-measurement-report.md`) names for it, and exits non-zero on any
 mismatch. Classes:
 
   C  chain    eval-set-100.json header.snapshotSha256 == copy-1022 pin sha == A/B record citation
@@ -33,14 +33,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPORT = "docs/work/2026-09-30-809-measurement-report.md"
-AB_RECORD = "docs/work/2026-09-30-254-vs-1022-retrieval-ab.md"
-PIN_JSON = "docs/work/2026-09-30-copy-1022.pin.json"
+REPORT = "docs/work/records/indexed/2026-09-30-809-measurement-report.md"
+AB_RECORD = "docs/work/records/indexed/2026-09-30-254-vs-1022-retrieval-ab.md"
+PIN_JSON = "docs/work/records/wip/2026-09-30-copy-1022.pin.json"
 EVAL_SET = "scripts/retrieval_tuning/corpora/eval-set-100.json"
 EVAL_PRE_REBASE = "ab5b789c^:" + EVAL_SET
 AB_DIR = "docs/work/2026-09-30-254-vs-1022-retrieval-ab"
 WEBGPU_DIR = "docs/work/device-benchmark/2026-09-30-m4-webgpu-1022"
-ANCHOR_JSON = "docs/work/device-benchmark/2026-09-26-m4/result.json"
+ANCHOR_JSON = "docs/work/records/wip/device-benchmark/2026-09-26-m4/result.json"
 
 # The root-A bank metrics rows for this measurement all land after this epoch (the phase
 # note's own "today's rows" filter).

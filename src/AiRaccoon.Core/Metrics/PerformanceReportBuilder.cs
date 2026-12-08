@@ -11,7 +11,7 @@ public static class PerformanceReportBuilder
 {
     /// <summary>
     ///     Caps allocation by bounding the bucket count per series, not the window — the .feature
-    ///     rules retention a best-effort limit, not a guarantee (docs/work/specs/PerformanceMetrics.feature,
+    ///     rules retention a best-effort limit, not a guarantee (docs/work/records/wip/specs/PerformanceMetrics.feature,
     ///     "A bank holding more than four weeks is within contract, not over it"), so a wide window
     ///     must be honoured in full. An agent-supplied windowMinutes with no upper bound would
     ///     otherwise allocate ceil(window/bucket) buckets per series unbounded (e.g. ~18.9M bucket

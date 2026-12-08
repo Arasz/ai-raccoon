@@ -9,7 +9,7 @@ namespace AiRaccoon.Tests.Integration.Sync;
 
 /// <summary>
 ///     Sync on an encrypted bank: VACUUM INTO snapshots of an encrypted bank are themselves
-///     encrypted (docs/work/archive/2026-08-06-sqlite3mc-feature-surface.md F9), so every snapshot
+///     encrypted (docs/work/records/indexed/2026-08-06-sqlite3mc-feature-surface.md F9), so every snapshot
 ///     access in the sync path must carry the bank key. Pins the full push + pull/merge round trip.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]

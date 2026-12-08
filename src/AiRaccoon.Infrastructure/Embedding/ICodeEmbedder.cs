@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 namespace AiRaccoon.Infrastructure.Embedding;
 
 /// <summary>
-///     The code corpus's own embedding mechanics (WP5, docs/work/2026-08-21-code-search-implementation-plan.md
+///     The code corpus's own embedding mechanics (WP5, docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md
 ///     §12.2 H5): resolves the code engine from `embedding.codeModel`/`embedding.codeEngine`
 ///     through <see cref="IEmbeddingService.CreateGenerator" /> — the same keyed cache the memory
 ///     engine uses, keyed by fingerprint, so a second engine coexists there without touching

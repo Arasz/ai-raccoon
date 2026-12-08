@@ -93,7 +93,7 @@ Three different counts for this one surface are live in the repo simultaneously:
 
 - `tests/AiRaccoon.Tests/Unit/Mcp/ToolInventoryTests.cs:33` — method named
   `ToolsNamespace_ExposesAll24SpecTools`, **asserting `ShouldBe(26)`** at `:39`.
-- `docs/work/features-native-memory/native-memory.feature:204` — `Scenario: All 17 tools are still
+- `docs/work/records/wip/features-native-memory/native-memory.feature:204` — `Scenario: All 17 tools are still
   listed`, `@ignore`d, with a comment claiming the real surface is **22**.
 
 The assertion itself is correct (26). The method name and the feature comment are not.
@@ -132,6 +132,6 @@ not `TestCategories`.
 
 ## Feature files are in `docs/`
 
-Reqnroll feature files live at `docs/work/features-native-memory/native-memory.feature` and
-`docs/work/features-agent-memory/agent-memory.feature` — the executable spec is in the docs tree,
+Reqnroll feature files live at `docs/work/records/wip/features-native-memory/native-memory.feature` and
+`docs/work/records/wip/features-agent-memory/agent-memory.feature` — the executable spec is in the docs tree,
 not under `tests/`. `find tests -name "*.feature"` returns nothing.

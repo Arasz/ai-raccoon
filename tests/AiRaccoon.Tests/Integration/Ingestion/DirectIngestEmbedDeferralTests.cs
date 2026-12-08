@@ -19,7 +19,7 @@ namespace AiRaccoon.Tests.Integration.Ingestion;
 /// <summary>
 ///     `ingest_file`'s direct-ingest path (<c>SqliteMemoryStore.ReplaceForDirectIngestAsync</c>)
 ///     leaves the row `pending` and enqueues the embed topic, like every other write path
-///     (docs/work/2026-08-22-post-delta-3-plan.md) — it never embeds inline.
+///     (docs/work/records/indexed/2026-08-22-post-delta-3-plan.md) — it never embeds inline.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
 [Trait(TestCategories.Speed, TestCategories.Fast)]

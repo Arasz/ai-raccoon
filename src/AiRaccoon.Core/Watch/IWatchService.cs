@@ -14,7 +14,7 @@ public sealed record WatchAddOutcome(IReadOnlyList<string> Pruned, string? Absor
 public interface IWatchService
 {
     /// <summary>
-    ///     Registers a watch. No-overlapping-watches (docs/work/2026-08-21-code-search-implementation-plan.md
+    ///     Registers a watch. No-overlapping-watches (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md
     ///     §2.2/§5.5): a path contained by an existing watch is rejected with
     ///     <see cref="WatchOverlapException" /> naming the covering watch (nothing written); adding
     ///     a broader watch prunes every watch it contains (reported in the result); an exact

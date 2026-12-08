@@ -155,7 +155,7 @@ at the discoverability level.
 
 ### F9 — The `@ignore`d "All 17 tools are still listed" scenario's explanatory comment cites a count that has itself gone stale [READ]
 **Severity:** LOW
-**Evidence:** `docs/work/features-native-memory/native-memory.feature:197-201` — the comment says the
+**Evidence:** `docs/work/records/wip/features-native-memory/native-memory.feature:197-201` — the comment says the
 scenario's 17-tool list "is stale against the real 22-tool surface"; the real surface is now **26**. The
 same comment (`:199`) points to `src/AiRaccoon/README.md` for "memory_configure is deliberately NOT an
 MCP tool"; **that file does not exist** (only a top-level `README.md`).

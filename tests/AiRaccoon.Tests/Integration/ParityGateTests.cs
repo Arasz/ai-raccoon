@@ -10,7 +10,7 @@ namespace AiRaccoon.Tests.Integration;
 /// <summary>
 ///     Parity gate: the managed store is measured against the vendored reference golden output on
 ///     the shared corpus; PASS requires no nDCG regression beyond NdcgParityDelta at any sweep point
-///     (docs/work/features-native-memory/native-memory.feature). p95 latency is a separate
+///     (docs/work/records/wip/features-native-memory/native-memory.feature). p95 latency is a separate
 ///     Performance=Benchmark fact so host speed cannot fail the correctness gate.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]

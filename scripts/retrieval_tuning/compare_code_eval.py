@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Keep/drop verdict for one code-eval arm vs its baseline
-(docs/work/2026-09-23-code-retrieval-eval-plan.md, "Keep/drop rule (fixed
+(docs/work/records/indexed/2026-09-23-code-retrieval-eval-plan.md, "Keep/drop rule (fixed
 before any measurement)" — the source of truth this module implements
 verbatim):
 

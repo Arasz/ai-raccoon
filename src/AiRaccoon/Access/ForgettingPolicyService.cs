@@ -7,7 +7,7 @@ using AiRaccoon.Tools;
 namespace AiRaccoon.Access;
 
 /// <summary>
-///     Forgetting knobs (FR-NM-2; see docs/work/features-native-memory/native-memory.feature): the sweep rating threshold (sweep.ttl_days was removed
+///     Forgetting knobs (FR-NM-2; see docs/work/records/wip/features-native-memory/native-memory.feature): the sweep rating threshold (sweep.ttl_days was removed
 ///     by the single-channel ruling — only per-entry TTLs remain, as data not config). This MCP path enforces
 ///     Destructive; the CLI (SettingsCommands) deliberately doesn't, since it's the console that sets access modes.
 /// </summary>

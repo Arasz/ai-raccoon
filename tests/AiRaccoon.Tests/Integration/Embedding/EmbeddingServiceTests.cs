@@ -69,7 +69,7 @@ public sealed class EmbeddingServiceTests : IAsyncLifetime
     public async Task Local_CustomModelPath_OverridesTheBundledModel()
     {
         // A custom model path overrides the bundled copy — FR-NM-3 scenario 2
-        // (docs/work/features-native-memory/native-memory.feature).
+        // (docs/work/records/wip/features-native-memory/native-memory.feature).
         var custom = Path.Combine(Path.GetTempPath(), "ai-raccoon-custom-model",
             Guid.NewGuid().ToString("N"), TestData.MiniLmModelFileName);
         Directory.CreateDirectory(Path.GetDirectoryName(custom)!);

@@ -1,7 +1,7 @@
 namespace AiRaccoon.Core.Memory;
 
 /// <summary>
-///     Canonical source identity row (see docs/work/2026-08-11-memory-source-normalization-plan.md §2).
+///     Canonical source identity row (see docs/work/records/indexed/2026-08-11-memory-source-normalization-plan.md §2).
 ///     Equality is based on the natural key (SourceType, SourceLocator, Section), not the row Id.
 /// </summary>
 public sealed record MemorySource

@@ -2,8 +2,8 @@
 
 Date: 2026-08-15 · Branch `task/perf-metrics` · Base `e1f211b0` · Baseline `dotnet build` GREEN, 0 warnings
 
-Spec of record: `docs/work/specs/PerformanceMetrics.feature` (18 Rules, 39 Scenarios, gate-ruled 4/4).
-Manifest: `docs/work/specs/spec.json`. The earlier design
+Spec of record: `docs/work/records/wip/specs/PerformanceMetrics.feature` (18 Rules, 39 Scenarios, gate-ruled 4/4).
+Manifest: `docs/work/records/wip/specs/spec.json`. The earlier design
 (`docs/plans/2026-08-15-performance-observability-design.md`) predates the elicitation; **the
 .feature wins wherever they disagree**.
 

@@ -4,7 +4,7 @@
 Clones the remote fresh into a temp dir (or checks a given local repo with --repo) and runs
 `git log --all -- <path>` for every tracked path. Any path with a nonzero commit count means
 the history rewrite (S6b) has not happened yet, or did not cover that path.
-See docs/work/2026-08-22-414-s6b-history-rewrite-runbook.md.
+See docs/work/records/indexed/2026-08-22-414-s6b-history-rewrite-runbook.md.
 """
 
 import argparse

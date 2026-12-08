@@ -1,7 +1,7 @@
 namespace AiRaccoon.Infrastructure.Embedding;
 
 /// <summary>
-///     Per-engine tokenizer contract (docs/work/2026-08-21-arbitrary-embedding-models-plan.md D5/D9):
+///     Per-engine tokenizer contract (docs/work/records/indexed/2026-08-21-arbitrary-embedding-models-plan.md D5/D9):
 ///     <see cref="CountTokens" /> is the ADR-0036 budget unit — content tokens WITHOUT special tokens;
 ///     <see cref="EncodeToIds" /> reproduces what the embedder will run (special tokens included,
 ///     truncation NOT applied); <see cref="SpecialTokenReservation" /> is what the engine adds at

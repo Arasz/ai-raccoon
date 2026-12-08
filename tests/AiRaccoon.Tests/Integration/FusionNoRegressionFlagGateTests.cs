@@ -17,7 +17,7 @@ namespace AiRaccoon.Tests.Integration;
 ///     RrfParameterSweepTests' gate (c) population at the production config: does enabling it get
 ///     A9 (fts rank 2, vector miss, hybrid rank 3) down to rank &lt;= 2, and does it disturb any
 ///     query the gate already holds without it? Both measured, not assumed — see
-///     docs/work/2026-09-24-fusion-no-regression-flag-measured.md for the trace. Answer: A9 stays
+///     docs/work/records/indexed/2026-09-24-fusion-no-regression-flag-measured.md for the trace. Answer: A9 stays
 ///     at rank 3 (the reorder is a structural no-op for a rank-2 single-leg winner when both legs'
 ///     own rank-1 winners are different chunks — ADR-0078's "position &lt;= L" bound already
 ///     accounts for this), and three queries the gate holds without the flag (S4, S5, S6) regress
@@ -85,7 +85,7 @@ public sealed class FusionNoRegressionFlagGateTests : IDisposable
     ///     With the flag on, every gate (c) query outside the measured/pinned set above must still
     ///     hold hybrid &lt;= best single leg, and the pinned set must hold its measured rank exactly
     ///     — a drift either way (the flag starts helping A9, or starts hurting a query it doesn't
-    ///     touch today) is a finding for docs/work/2026-09-24-fusion-no-regression-flag-measured.md,
+    ///     touch today) is a finding for docs/work/records/indexed/2026-09-24-fusion-no-regression-flag-measured.md,
     ///     not a silent pass.
     /// </summary>
     [RetryFact]
@@ -135,7 +135,7 @@ public sealed class FusionNoRegressionFlagGateTests : IDisposable
         foreach (var (id, measuredRank) in MeasuredHybridRankWithFlagOn)
         {
             pinnedRanks[id].ShouldBe(measuredRank,
-                $"{id}: flag-enabled hybrid rank drifted from the 2026-09-24 measurement ({measuredRank}) — re-measure and update docs/work/2026-09-24-fusion-no-regression-flag-measured.md");
+                $"{id}: flag-enabled hybrid rank drifted from the 2026-09-24 measurement ({measuredRank}) — re-measure and update docs/work/records/indexed/2026-09-24-fusion-no-regression-flag-measured.md");
         }
     }
 

@@ -7,7 +7,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Storage;
 
 /// <summary>
-///     Pins the SQLite engine surface (docs/work/archive/2026-08-06-sqlite3mc-feature-surface.md): the app
+///     Pins the SQLite engine surface (docs/work/records/indexed/2026-08-06-sqlite3mc-feature-surface.md): the app
 ///     depends on the 3.53.0 WAL-reset fix and on SQLite3MC's temp-in-memory and encryption properties.
 ///     Floor assertions (>= 3.53.4, 2.6.x) let patch bumps through but fail on a major/minor regression.
 /// </summary>

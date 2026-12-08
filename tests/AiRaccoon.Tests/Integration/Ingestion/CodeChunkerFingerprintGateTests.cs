@@ -12,7 +12,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Ingestion;
 
 /// <summary>
-///     B1 (docs/work/2026-08-21-code-search-implementation-plan.md §3.4/§12.5): with the real
+///     B1 (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.4/§12.5): with the real
 ///     `CodeChunker` wired through production DI, a watched `.cs` file ingests real chunks and gets
 ///     fingerprinted end to end — the gate that used to hold this open (a zero-chunk stand-in chunker
 ///     must never fingerprint) now naturally stops firing because the real chunker always produces

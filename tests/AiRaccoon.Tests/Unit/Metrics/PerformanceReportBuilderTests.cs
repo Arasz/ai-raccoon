@@ -145,7 +145,7 @@ public sealed class PerformanceReportBuilderTests
 
     /// <summary>
     ///     Finding 3, resolved per owner ruling ("bound the bucket count, not the window" —
-    ///     docs/work/specs/PerformanceMetrics.feature rules four weeks a best-effort limit, not a
+    ///     docs/work/records/wip/specs/PerformanceMetrics.feature rules four weeks a best-effort limit, not a
     ///     guarantee): an agent-supplied window with no upper bound must not allocate
     ///     ceil(window/bucket) buckets per series unbounded — 525600 minutes (a year, the review's
     ///     windowMinutes: 525600) at the 1-minute default bucket would be ~18.9M bucket objects

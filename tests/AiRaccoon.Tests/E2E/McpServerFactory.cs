@@ -73,7 +73,7 @@ public sealed class McpServerFactory(InstallScope scope = InstallScope.User) : I
     public async Task<McpClient> CreateClientAsync()
     {
         // Full access mode keeps the workspace consolidate/discard E2E flows working under FR-NM-2
-        // (docs/work/features-native-memory/native-memory.feature); the settings row is read per call.
+        // (docs/work/records/wip/features-native-memory/native-memory.feature); the settings row is read per call.
         await SeedGlobalAccessModeAsync();
         var app = _app ??= await StartServerAsync(TestContext.Current.CancellationToken);
         var endpoint = new Uri($"{app.Urls.First().TrimEnd('/')}/mcp");

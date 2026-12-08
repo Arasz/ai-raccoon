@@ -7,7 +7,7 @@ Task: v4-dynamic-noise-and-semantic-promotion
 > **Superseded (2026-08-13):** Phase 3 (Approach A/B/C semantic promotion classifier) was measured
 > against the labeled promotion fixture and removed — Qwen2.5-0.5B scores Spearman +0.13 and fusing it
 > degrades the mechanical scorer (+0.40 → +0.08). Promotion quality is `PromotionScorer` alone. See
-> `docs/work/2026-08-13-fixing-zero-shot-promotion-classifier.md`. Phase 2 (dynamic noise vector
+> `docs/work/records/indexed/2026-08-13-fixing-zero-shot-promotion-classifier.md`. Phase 2 (dynamic noise vector
 > learning / noise filtering) is unaffected.
 
 ## 1. Executive Summary & Goals

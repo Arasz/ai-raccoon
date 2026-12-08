@@ -59,7 +59,7 @@ public sealed class PromotionScoringRealDataTests(ITestOutputHelper output)
         if (string.IsNullOrWhiteSpace(manifestPath))
         {
             Assert.Skip(
-                $"{FixtureEnvVar} not set — local-only verification against the real labeled candidate pool (docs/adr/0018-promotion-scoring-v2.md). Build a fixture with docs/work/promotion-scoring-eval/rebuild_fixture.py, write a manifest declaring it (see FixtureManifest), and point this env var at the manifest — fixtures are never committed to this public repo.");
+                $"{FixtureEnvVar} not set — local-only verification against the real labeled candidate pool (docs/adr/0018-promotion-scoring-v2.md). Build a fixture with docs/work/records/wip/promotion-scoring-eval/rebuild_fixture.py, write a manifest declaring it (see FixtureManifest), and point this env var at the manifest — fixtures are never committed to this public repo.");
             return;
         }
 

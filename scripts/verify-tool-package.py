@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verifies the packed global tool ships the bundled ONNX model + vocab, byte-verified against the pinned SHA-256 (FR-NM-3; see docs/work/features-native-memory/native-memory.feature). Port of verify-tool-package.sh."""
+"""Verifies the packed global tool ships the bundled ONNX model + vocab, byte-verified against the pinned SHA-256 (FR-NM-3; see docs/work/records/wip/features-native-memory/native-memory.feature). Port of verify-tool-package.sh."""
 
 import shutil
 import sys

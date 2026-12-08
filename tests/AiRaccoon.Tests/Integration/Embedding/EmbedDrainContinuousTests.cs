@@ -13,7 +13,7 @@ using xRetry.v3;
 namespace AiRaccoon.Tests.Integration.Embedding;
 
 /// <summary>
-///     WP1 (docs/work/2026-08-23-post-delta-4-plan.md WP12-B): a drain pass that consumes a full
+///     WP1 (docs/work/records/indexed/2026-08-23-post-delta-4-plan.md WP12-B): a drain pass that consumes a full
 ///     row budget means the backlog isn't necessarily empty, so the drain re-signals its own topic
 ///     instead of waiting out the 15s on-demand poll (<see cref="EmbedDrainService.DrainOnceAsync" />).
 ///     <see cref="ICodeEmbedder.EmbedPendingBatchAsync" />'s count reflects rows whose UPDATE

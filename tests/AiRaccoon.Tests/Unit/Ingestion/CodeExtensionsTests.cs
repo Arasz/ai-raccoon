@@ -5,7 +5,7 @@ using Xunit;
 namespace AiRaccoon.Tests.Unit.Ingestion;
 
 /// <summary>
-///     The code extension registry (docs/work/2026-08-21-code-search-implementation-plan.md §3.4,
+///     The code extension registry (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.4,
 ///     engineer lane §4.1) must never overlap the memory-owned extensions — a derive-or-delete
 ///     guard against the two registries drifting into the same file type.
 /// </summary>

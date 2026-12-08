@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace AiRaccoon.Infrastructure.Embedding;
 
 /// <summary>
-///     The embed topic's single consumer (docs/work/2026-08-22-post-delta-3-plan.md WP11-B2, owner
+///     The embed topic's single consumer (docs/work/records/indexed/2026-08-22-post-delta-3-plan.md WP11-B2, owner
 ///     ruling G17): one reader on one <see cref="IEventPump{T}" />, so the ONNX inference pool has
 ///     exactly one caller in the process regardless of how many producers signal it —
 ///     <see cref="PendingEmbedJob" />, <see cref="CodeReindexJob" />, a watch digest, or a directory
@@ -20,7 +20,7 @@ namespace AiRaccoon.Infrastructure.Embedding;
 ///         signal arriving mid-drain queues its own fresh pass), open a connection, drain up to the
 ///         bank's <see cref="BankMaintenanceConfigKeys.EmbedRowsPerRunGlobal" /> rows for that
 ///         corpus (WP11-C; default 128, range 64..4096, re-read on every pass). A pass that consumes the full row
-///         budget re-signals its own corpus (WP1, docs/work/2026-08-23-post-delta-4-plan.md) so the
+///         budget re-signals its own corpus (WP1, docs/work/records/indexed/2026-08-23-post-delta-4-plan.md) so the
 ///         next pass runs immediately instead of waiting out the 15s on-demand poll — a full budget
 ///         is real progress (<c>EmbedPendingBatchAsync</c> counts only rows whose UPDATE landed), so
 ///         the re-signal cannot spin once the backlog is actually exhausted. A partial pass does not

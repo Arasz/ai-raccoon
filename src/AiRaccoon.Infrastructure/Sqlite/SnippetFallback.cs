@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace AiRaccoon.Infrastructure.Sqlite;
 
 /// <summary>
-///     ~200-char snippet for hits without an FTS5 snippet (FR-NM-4 s1; see docs/work/features-native-memory/native-memory.feature).
+///     ~200-char snippet for hits without an FTS5 snippet (FR-NM-4 s1; see docs/work/records/wip/features-native-memory/native-memory.feature).
 ///     ADR-0035: when <paramref name="query" /> literally occurs in the value, the window centers
 ///     on that match; otherwise it falls back to a window whose start derives from the entry hash,
 ///     so long values do not always open on their head.

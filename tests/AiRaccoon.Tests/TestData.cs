@@ -118,7 +118,7 @@ public static class TestData
     }
 
     /// <summary>
-    ///     The one test-side constructor of <see cref="EntryEmbedder" /> (docs/work/2026-08-26-doctor-parity-integrated-brief.md,
+    ///     The one test-side constructor of <see cref="EntryEmbedder" /> (docs/work/records/indexed/2026-08-26-doctor-parity-integrated-brief.md,
     ///     R1 M5): every test construction routes through here, so the production constructor can
     ///     change once instead of across 38 call sites. The factory's own body absorbs the extra
     ///     dependencies the production constructor gains.

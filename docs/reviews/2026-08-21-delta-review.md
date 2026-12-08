@@ -3,7 +3,7 @@
 Date: 2026-08-21 · Base: `155f281e` · Delta: `1d1889d5..155f281e` (168 commits) ·
 Ground truth: [`2026-08-21-delta-review-ground-truth.md`](2026-08-21-delta-review-ground-truth.md) ·
 Lane reports, verbatim: [`lanes/2026-08-21-delta-*.md`](lanes/) ·
-Owner rulings: `docs/work/2026-08-21-delta-review-owner-rulings.md` (canonical tree)
+Owner rulings: `docs/work/records/indexed/2026-08-21-delta-review-owner-rulings.md` (canonical tree)
 
 Six lanes (architecture, retrieval/embedding, security, data-access, test-QA, consumer-surface):
 **55 findings** — 3 HIGH, 12 MEDIUM, 12 LOW, rest NIT/positive-verification. Every finding that

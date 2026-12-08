@@ -1,7 +1,7 @@
 # Mem cleanup: shared-row migration, file-logging removal, workspace/tombstone sweep — plan (2026-08-11)
 
 Task: `mem-cleanup`. Implements recommendations 5, 6, 7 of
-`docs/work/2026-08-11-ai-raccoon-diagnostic.md` (PR #257), per the owner's brief:
+`docs/work/records/indexed/2026-08-11-ai-raccoon-diagnostic.md` (PR #257), per the owner's brief:
 all three steps are one cleanup; the resolution for recommendation 6 is to REMOVE the
 file logging from ai-raccoon and ai-badger (approach changes later), not to widen coverage.
 
@@ -129,7 +129,7 @@ outcome doc.
 
 ### WP5 — docs + outcome (this repo)
 
-- `docs/work/2026-08-11-mem-cleanup.md` — outcome note: evidence, executed operations,
+- `docs/work/records/indexed/2026-08-11-mem-cleanup.md` — outcome note: evidence, executed operations,
   verification numbers for all three steps.
 - Diagnostic doc: append "Resolution (2026-08-11)" section for recommendations 5/6/7.
 - `docs/adr/0007-propose-tier.md`: one paragraph — shared tier is value-addressed only since

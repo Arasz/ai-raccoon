@@ -1,7 +1,7 @@
 namespace AiRaccoon.Core.Ingestion;
 
 /// <summary>
-///     Corpus classification for one file (docs/work/2026-08-21-code-search-implementation-plan.md
+///     Corpus classification for one file (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md
 ///     §3.4). Memory wins on overlap — unreachable given the two registries are disjoint by test,
 ///     kept as the runtime rule for future drift.
 /// </summary>

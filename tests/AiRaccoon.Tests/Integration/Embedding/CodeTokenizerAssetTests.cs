@@ -8,7 +8,7 @@ namespace AiRaccoon.Tests.Integration.Embedding;
 
 /// <summary>
 ///     Provenance gate for the bundled code-daemon-embed-v1 tokenizer asset (WP3-remainder, OQ3
-///     approved; docs/work/2026-08-21-code-search-implementation-plan.md §3.3): downloaded from
+///     approved; docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.3): downloaded from
 ///     HF repo faxenoff/code-daemon-embed-v1, file `sentencepiece.bpe.model`, pinned by sha256 —
 ///     a tampered or drifted asset must fail loudly, mirroring <c>BundledModelTests</c>.
 /// </summary>

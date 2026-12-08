@@ -320,7 +320,7 @@ def _stratification_lines(rows: list[dict]) -> list[str]:
         "composition. The parity/pipeline reading (identical fusion pipeline on "
         "both legs, exact-hash hits) stands. The split is recomputed here from the "
         "scored rows' query text by signature (regex adapted from "
-        "docs/work/mmr_transfer_checks.py), never a hardcoded id list.",
+        "docs/work/records/wip/mmr_transfer_checks.py), never a hardcoded id list.",
         "",
     ]
     return lines

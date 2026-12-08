@@ -145,7 +145,7 @@ public sealed class SqliteConnectionFactoryTests : IDisposable
     }
 
     /// <summary>
-    ///     Watch-overlap-prune log channel (docs/work/2026-08-21-code-search-implementation-plan.md
+    ///     Watch-overlap-prune log channel (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md
     ///     §4, review arch-8, S7 orchestrator ruling): the unconditional prune step itself is silent
     ///     (returns pruned + warnings); InitializeAsync — the one caller with a logger — reports it.
     ///     Asserts the actual EventId-901/902 message shapes, not a loose substring: a `Contains('1')`

@@ -23,7 +23,7 @@ Everything below landed on `task/code-quality-review` (PR #278) unless the row s
 | WP9 | landed | watch-embedding retry sweep, Bitwarden caching, SIGINT/SIGTERM wiring |
 | WP10, WP10b, WP10c | landed | vacuous gates replaced; test-hygiene consolidation; D21 concurrency gaps closed, one real `WatchPipeline` bug found by them |
 | WP11 | landed | exit codes, parse-error triple print, the unknown-sync-provider fallthrough, doc drift |
-| WP3b | **open** | four ranking regressions on the denser corpus stay pinned as characterization tests; two more were *not* ranking problems and are restored — see `docs/work/2026-08-14-retrieval-rank-regressions.md` |
+| WP3b | **open** | four ranking regressions on the denser corpus stay pinned as characterization tests; two more were *not* ranking problems and are restored — see `docs/work/records/indexed/2026-08-14-retrieval-rank-regressions.md` |
 
 Work identified during the run and also landed, outside the original plan: the read-path query
 guard (ADR-0040), the structural/lexical detector (ADR-0041), the noise substrate and shadow mode

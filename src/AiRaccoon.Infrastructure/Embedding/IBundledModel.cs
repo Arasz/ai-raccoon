@@ -11,7 +11,7 @@ public interface IBundledModel
 
     /// <summary>
     ///     Downloads both bundled assets into targetDirectory when no verified copy sits there; download failures become
-    ///     error entries (see docs/work/features-native-memory/native-memory.feature).
+    ///     error entries (see docs/work/records/wip/features-native-memory/native-memory.feature).
     /// </summary>
     Task<BundledModelResult> EnsureDownloadsAsync(string targetDirectory, CancellationToken cancellationToken);
 }

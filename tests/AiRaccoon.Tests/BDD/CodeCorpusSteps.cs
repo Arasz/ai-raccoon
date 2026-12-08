@@ -23,7 +23,7 @@ namespace AiRaccoon.Tests.BDD;
 
 /// <summary>
 ///     Bindings for docs/features/code-corpus/code-corpus.feature; production API surface is
-///     documented in docs/work/2026-08-21-code-search-implementation-plan.md.
+///     documented in docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md.
 /// </summary>
 [Binding]
 public sealed class CodeCorpusSteps(ScenarioContext scenarioContext)

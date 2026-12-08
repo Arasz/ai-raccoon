@@ -16,7 +16,7 @@ using SqliteMemoryStore = AiRaccoon.Infrastructure.Sqlite.Memory.SqliteMemorySto
 namespace AiRaccoon.Tests.Integration.Sweep;
 
 /// <summary>
-///     WP7 non-interference (docs/work/2026-08-21-code-search-implementation-plan.md §3.8; QA
+///     WP7 non-interference (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md §3.8; QA
 ///     catalog WP7-T03 "Sweep_DoesNotTouchCodeRows" — the code corpus has no TTL/degradation, so
 ///     the reaper must never see or touch code rows. Mirrors <see cref="SweepHostedServiceTests" />
 ///     but adds a seeded code row alongside the expiring memory row.

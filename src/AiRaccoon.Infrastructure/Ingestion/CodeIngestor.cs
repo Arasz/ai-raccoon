@@ -9,7 +9,7 @@ using static AiRaccoon.Infrastructure.Sqlite.Sql;
 namespace AiRaccoon.Infrastructure.Ingestion;
 
 /// <summary>
-///     The code corpus's file-ingestion mechanics (docs/work/2026-08-21-code-search-implementation-plan.md
+///     The code corpus's file-ingestion mechanics (docs/work/records/indexed/2026-08-21-code-search-implementation-plan.md
 ///     §3.4/§4.2): scope, hidden, and code-extension self-filtering; chunk via <see cref="ICodeChunker" />;
 ///     dedup-insert by (project, path, hash). No embedding in this lane — the code engine (WP5) is
 ///     engine-blocked, so every new row lands `embed_state = 'pending'`.

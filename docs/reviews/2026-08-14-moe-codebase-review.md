@@ -347,7 +347,7 @@ only that 50 noise strings were intercepted — which the free regex does alone 
 would pass it unchanged. Its report nonetheless prints `Rejection Accuracy: 100%`.
 
 This is the same failure the project already diagnosed and fixed for the sibling promotion
-classifier (`docs/work/2026-08-13-fixing-zero-shot-promotion-classifier.md`), which was correctly
+classifier (`docs/work/records/indexed/2026-08-13-fixing-zero-shot-promotion-classifier.md`), which was correctly
 deleted. The noise filter is the piece that survived the cull, and its own recorded open question
 — "whether the zero-shot noise filter holds up to the same labelled-data scrutiny" — is now
 answered: it does not.

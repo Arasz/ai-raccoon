@@ -1,7 +1,7 @@
 namespace AiRaccoon.Core.EventPump;
 
 /// <summary>
-///     One bounded-channel topic (docs/work/2026-08-22-post-delta-3-plan.md WP11-B1, owner ruling
+///     One bounded-channel topic (docs/work/records/indexed/2026-08-22-post-delta-3-plan.md WP11-B1, owner ruling
 ///     G17). <see cref="TryEnqueue" /> never blocks and never throws; a full or (on a coalescing
 ///     topic) duplicate item is dropped/coalesced and counted, never silently discarded.
 /// </summary>

@@ -196,7 +196,7 @@ Write one ADR covering the decay model; it is the decision record the reaper nev
   an unchanged file is never re-ingested and the chunk stays missing until someone edits it. This is
   what forced rulings 3 and 4.
 - Everything decays at one rate. A pinned decision and a transient scratch note sharing a half-life
-  is a known gap (`docs/work/archive/2026-08-04-memory-model-gap-analysis.md`) and the natural
+  is a known gap (`docs/work/records/indexed/2026-08-04-memory-model-gap-analysis.md`) and the natural
   follow-up once the system works at all — **out of scope here.**
 
 ## Sequencing and collisions

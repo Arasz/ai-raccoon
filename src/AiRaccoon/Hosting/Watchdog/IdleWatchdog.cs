@@ -4,7 +4,7 @@ namespace AiRaccoon.Hosting.Watchdog;
 
 /// <summary>
 ///     Shuts the host down after a period without /mcp activity: requests reset the deadline
-///     (IActivitySignaler); background passes never count (docs/work/archive/2026-08-06-http-serve-design.md §3.3).
+///     (IActivitySignaler); background passes never count (docs/work/records/indexed/2026-08-06-http-serve-design.md §3.3).
 /// </summary>
 public sealed partial class IdleWatchdog : BackgroundService, IActivitySignaler
 {
