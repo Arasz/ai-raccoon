@@ -219,8 +219,8 @@ relayed request (two handler stages, start and end) on the terminal the operator
 The console's floor is now the same resolution as the file's — `--log-level`, then
 `AIRACCOON_LOG_LEVEL`, then `Warning` — applied to the two long-lived consoles: the `serve`
 host (`HostLogging`) and the bare launch's proxy (`AppRunner.ConfigureCliLogging`, opted in by
-`RunProxy`). One-shot CLI commands keep the host default — corrected in 5.0.4, after the first cut
-hid a settings command's disclosure that its shared backend keeps running. The floor is a rule on
+`RunProxy`). One-shot CLI commands keep the host default — corrected in 6.0.0, after 5.0.3's
+first cut hid a settings command's disclosure that its shared backend keeps running. The floor is a rule on
 the console provider, not a global minimum, so providers with their own levels (the bank sink,
 `EventSource`, a test's provider) keep them. `--log-level information` still gives the old console
 behaviour back.
