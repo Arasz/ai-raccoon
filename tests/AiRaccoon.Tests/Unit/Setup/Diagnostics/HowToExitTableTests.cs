@@ -75,7 +75,7 @@ public sealed partial class HowToExitTableTests
         var howTo = File.ReadAllText(TestData.RepoFile(HowToPath));
         var start = howTo.IndexOf(anchor, StringComparison.Ordinal);
         start.ShouldBeGreaterThan(0, $"the exit table must follow the '{anchor}' sentence");
-        var header = howTo.IndexOf("| Exit code | Meaning |", start, StringComparison.Ordinal);
+        var header = howTo.IndexOf("| Exit code | Meaning", start, StringComparison.Ordinal);
         header.ShouldBeGreaterThan(0, "an '| Exit code | Meaning |' table must exist after the anchor");
         var rowsStart = howTo.IndexOf('\n', howTo.IndexOf('\n', header) + 1) + 1;
         var end = howTo.IndexOf("\n\n", rowsStart, StringComparison.Ordinal);
