@@ -41,16 +41,22 @@ public sealed class CliSettingsBackendTests
             var launcher = new ThrowingBackendLauncher();
             var prover = new FakeIdentityProver();
             var logger = new FakeLogger();
+            var disclosure = new RecordingDisclosure();
 
             var store = await CliSettingsBackend.AcquireAsync(launcher, prover, new FakeServerProbe(ProbeVerdict.Answered),
-                AppHost, Config(54221, dataRoot), logger, TestContext.Current.CancellationToken);
+                AppHost, Config(54221, dataRoot), logger, disclosure, TestContext.Current.CancellationToken);
 
             store.ShouldBeOfType<ServerSettingsStore>();
             prover.Calls[0].ShouldBe(new Uri("http://127.0.0.1:54221/mcp"));
-            var disclosure = logger.Collector.GetSnapshot().Single(r => r.Id == 687);
-            disclosure.Message.ShouldContain("54221");
-            disclosure.Message.ShouldContain("serve --restart --port 54221");
-            disclosure.Message.ShouldNotContain("--attach");
+            // ADR-0156 amendment 2026-12-08: a disclosure is console output, not a log record, so no
+            // console floor can hide it — it reaches the disclosure channel whatever the level is.
+            disclosure.Lines.Count.ShouldBe(1);
+            var line = disclosure.Lines[0];
+            line.ShouldContain("54221");
+            line.ShouldContain("serve --restart --port 54221");
+            line.ShouldNotContain("--attach");
+            logger.Collector.GetSnapshot().ShouldNotContain(
+                r => r.Message.Contains("keeps running after this command exits"));
         }
         finally
         {
@@ -70,7 +76,7 @@ public sealed class CliSettingsBackendTests
 
             var store = await CliSettingsBackend.AcquireAsync(launcher, new FakeIdentityProver(),
                 new FakeServerProbe(ProbeVerdict.NotListening), AppHost, Config(54222, dataRoot),
-                new FakeLogger(), TestContext.Current.CancellationToken);
+                new FakeLogger(), new RecordingDisclosure(), TestContext.Current.CancellationToken);
 
             store.ShouldBeOfType<ServerSettingsStore>();
             launcher.AcquireCalls.ShouldBe(1);
@@ -95,7 +101,7 @@ public sealed class CliSettingsBackendTests
             var error = await Should.ThrowAsync<SettingsServerUnavailableException>(() =>
                 CliSettingsBackend.AcquireAsync(launcher, new FakeIdentityProver(IdentityProofFailure.BadSignature),
                     new FakeServerProbe(ProbeVerdict.Answered), AppHost, Config(54226, dataRoot),
-                    new FakeLogger(), TestContext.Current.CancellationToken));
+                    new FakeLogger(), new RecordingDisclosure(), TestContext.Current.CancellationToken));
 
             error.Message.ShouldContain("54226");
             error.Code.ShouldBe(ErrorCode.Server.Unproven);
@@ -114,7 +120,7 @@ public sealed class CliSettingsBackendTests
 
         var error = await Should.ThrowAsync<UndialablePortException>(() =>
             CliSettingsBackend.AcquireAsync(launcher, new FakeIdentityProver(), new FakeServerProbe(ProbeVerdict.Answered),
-                AppHost, Config(0, "/tmp/unused"), new FakeLogger(), TestContext.Current.CancellationToken));
+                AppHost, Config(0, "/tmp/unused"), new FakeLogger(), new RecordingDisclosure(), TestContext.Current.CancellationToken));
 
         error.Message.ShouldContain("--port 0");
         launcher.Calls.ShouldBe(0);
@@ -132,7 +138,7 @@ public sealed class CliSettingsBackendTests
 
                 await Should.ThrowAsync<BankMissingException>(() =>
                     CliSettingsBackend.AcquireAsync(launcher, new FakeIdentityProver(), new FakeServerProbe(ProbeVerdict.Answered),
-                        processPath, Config(54222, dataRoot), new FakeLogger(), TestContext.Current.CancellationToken));
+                        processPath, Config(54222, dataRoot), new FakeLogger(), new RecordingDisclosure(), TestContext.Current.CancellationToken));
 
                 launcher.Calls.ShouldBe(0);
             }
@@ -153,7 +159,7 @@ public sealed class CliSettingsBackendTests
 
             var error = await Should.ThrowAsync<SettingsServerUnavailableException>(() =>
                 CliSettingsBackend.AcquireAsync(launcher, new FakeIdentityProver(), new FakeServerProbe(ProbeVerdict.Answered),
-                    DotnetHost, Config(54220, dataRoot), new FakeLogger(), TestContext.Current.CancellationToken));
+                    DotnetHost, Config(54220, dataRoot), new FakeLogger(), new RecordingDisclosure(), TestContext.Current.CancellationToken));
 
             error.Message.ShouldContain("dotnet host");
             error.Code.ShouldBe(ErrorCode.Reach.AutoStartUnsupported);
@@ -176,7 +182,7 @@ public sealed class CliSettingsBackendTests
 
             var error = await Should.ThrowAsync<SettingsServerUnavailableException>(() =>
                 CliSettingsBackend.AcquireAsync(launcher, new FakeIdentityProver(), new FakeServerProbe(ProbeVerdict.Answered),
-                    null, Config(54221, dataRoot), new FakeLogger(), TestContext.Current.CancellationToken));
+                    null, Config(54221, dataRoot), new FakeLogger(), new RecordingDisclosure(), TestContext.Current.CancellationToken));
 
             error.Message.ShouldContain("unknown");
             error.Code.ShouldBe(ErrorCode.Reach.AutoStartUnsupported);
@@ -198,7 +204,7 @@ public sealed class CliSettingsBackendTests
 
             var error = await Should.ThrowAsync<SettingsServerUnavailableException>(() =>
                 CliSettingsBackend.AcquireAsync(launcher, new FakeIdentityProver(), new FakeServerProbe(ProbeVerdict.NotListening),
-                    AppHost, Config(54217, dataRoot), new FakeLogger(), TestContext.Current.CancellationToken));
+                    AppHost, Config(54217, dataRoot), new FakeLogger(), new RecordingDisclosure(), TestContext.Current.CancellationToken));
 
             error.Message.ShouldContain("54217");
             error.Code.ShouldBe(ErrorCode.Reach.Unavailable);
@@ -219,7 +225,7 @@ public sealed class CliSettingsBackendTests
 
             var error = await Should.ThrowAsync<SettingsServerUnavailableException>(() =>
                 CliSettingsBackend.AcquireAsync(launcher, new FakeIdentityProver(), new FakeServerProbe(ProbeVerdict.NotListening),
-                    AppHost, Config(54219, dataRoot), new FakeLogger(), TestContext.Current.CancellationToken));
+                    AppHost, Config(54219, dataRoot), new FakeLogger(), new RecordingDisclosure(), TestContext.Current.CancellationToken));
 
             error.Message.ShouldContain("could not decrypt the bank");
         }
@@ -239,7 +245,7 @@ public sealed class CliSettingsBackendTests
 
             var error = await Should.ThrowAsync<SettingsServerUnavailableException>(() =>
                 CliSettingsBackend.AcquireAsync(launcher, new FakeIdentityProver(), new FakeServerProbe(ProbeVerdict.NotListening),
-                    AppHost, Config(54218, dataRoot), new FakeLogger(), TestContext.Current.CancellationToken));
+                    AppHost, Config(54218, dataRoot), new FakeLogger(), new RecordingDisclosure(), TestContext.Current.CancellationToken));
 
             error.Message.ShouldContain("could not start it");
             error.Code.ShouldBe(ErrorCode.Reach.StartFailed);
@@ -263,7 +269,7 @@ public sealed class CliSettingsBackendTests
 
             var error = await Should.ThrowAsync<SettingsServerUnavailableException>(() =>
                 CliSettingsBackend.AcquireAsync(launcher, new FakeIdentityProver(), new FakeServerProbe(ProbeVerdict.Answered),
-                    AppHost, Config(1, dataRoot), new FakeLogger(), TestContext.Current.CancellationToken));
+                    AppHost, Config(1, dataRoot), new FakeLogger(), new RecordingDisclosure(), TestContext.Current.CancellationToken));
 
             error.Message.ShouldContain(McpTokenFile.FileName);
             launcher.Calls.ShouldBe(0);
@@ -305,7 +311,7 @@ public sealed class CliSettingsBackendTests
 
             var error = await Should.ThrowAsync<SettingsServerUnavailableException>(() =>
                 CliSettingsBackend.AcquireAsync(launcher, new FakeIdentityProver(), new FakeServerProbe(ProbeVerdict.Answered),
-                    AppHost, Config(1, dataRoot), new FakeLogger(), TestContext.Current.CancellationToken));
+                    AppHost, Config(1, dataRoot), new FakeLogger(), new RecordingDisclosure(), TestContext.Current.CancellationToken));
 
             error.Code.ShouldBe(ErrorCode.Server.NoToken);
             error.Message.ShouldContain("chmod 700");
@@ -316,6 +322,14 @@ public sealed class CliSettingsBackendTests
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             TestData.DeleteTempRoot(dataRoot);
         }
+    }
+
+    /// <summary>Records what the command disclosed: a line owed to the operator, not a log record.</summary>
+    private sealed class RecordingDisclosure : IDisclosureOutput
+    {
+        public List<string> Lines { get; } = [];
+
+        public void WriteLine(string line) => Lines.Add(line);
     }
 
     private sealed class FakeBackendLauncher : IBackendLauncher

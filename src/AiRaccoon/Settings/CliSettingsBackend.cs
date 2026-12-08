@@ -11,13 +11,14 @@ namespace AiRaccoon.Settings;
 ///     identity proof (ADR-0106). A proven listener on <see cref="ServerConfig.Port" /> is reused,
 ///     confirmed connection refusal starts one there, and an unproven holder causes refusal. The acquired
 ///     backend is shared and outlives this command under its own idle timeout (ruling N1); the
-///     disclosure line (<see cref="Log.BackendOutlivesCommand" />) fires once the acquire has a
-///     live, token-checked store to hand back. An undialable --port is an <see cref="UndialablePortException" />;
+///     disclosure line (<see cref="IDisclosureOutput" />) fires once the acquire has a live,
+///     token-checked store to hand back. A disclosure is not a log record, so the console floor
+///     cannot hide it (ADR-0156 amendment, 2026-12-08). An undialable --port is an <see cref="UndialablePortException" />;
 ///     every other failure mode — no answer within the acquire budget, a data root with no minted token — is reported as
 ///     <see cref="SettingsServerUnavailableException" />; a wrong-but-present token is reported
 ///     later, by <see cref="ServerSettingsStore" /> itself, as <see cref="SettingsServerRefusedException" />.
 /// </summary>
-internal static partial class CliSettingsBackend
+internal static class CliSettingsBackend
 {
     /// <summary>How long an ordinary settings call waits before the server counts as not answering.</summary>
     internal static readonly TimeSpan RequestDeadline = TimeSpan.FromSeconds(100);
@@ -36,7 +37,7 @@ internal static partial class CliSettingsBackend
         using var proverClient = new HttpClient();
         var prover = new IdentityProver(config.Options, proverClient);
         return await AcquireAsync(launcher, prover, probe, Environment.ProcessPath, config,
-            loggerFactory.CreateLogger("AiRaccoon.Settings.CliSettingsBackend"), ctx);
+            loggerFactory.CreateLogger("AiRaccoon.Settings.CliSettingsBackend"), new ConsoleDisclosureOutput(), ctx);
     }
 
     /// <summary>
@@ -45,7 +46,8 @@ internal static partial class CliSettingsBackend
     ///     calling process was launched.
     /// </summary>
     internal static async Task<ISettingsStore> AcquireAsync(IBackendLauncher launcher, IIdentityProver prover,
-        IServerProbe probe, string? processPath, ServerConfig config, ILogger logger, CancellationToken ctx)
+        IServerProbe probe, string? processPath, ServerConfig config, ILogger logger, IDisclosureOutput disclosure,
+        CancellationToken ctx)
     {
         if (config.Port is < 1 or > 65535)
         {
@@ -90,8 +92,11 @@ internal static partial class CliSettingsBackend
 
         // F38 residual (owner ruling N1, 2026-09-22): the idle default stays intended, so this is
         // disclosure only — the backend survives this command; the line names the port that actually
-        // holds it and how to stop it.
-        Log.BackendOutlivesCommand(logger, new Uri(acquired.Result.Url).Port, ToolName.Command);
+        // holds it and how to stop it. It is written through the disclosure channel, not logged, so
+        // no console floor can silence it (ADR-0156 amendment, 2026-12-08).
+        var port = new Uri(acquired.Result.Url).Port.ToString(CultureInfo.InvariantCulture);
+        disclosure.WriteLine(
+            $"ai-raccoon: the backend on port {port} keeps running after this command exits, under its own idle timeout — stop it with {ToolName.Command} serve --restart --port {port}");
         return new ServerSettingsStore(CreateClient(acquired.Result.Url), token, RequestDeadline);
     }
 
@@ -100,11 +105,4 @@ internal static partial class CliSettingsBackend
     ///     each call with <see cref="RequestDeadline" />, and a repair report's bank-wide scan runs unbounded.
     /// </summary>
     internal static HttpClient CreateClient(string url) => new() { BaseAddress = new Uri(url), Timeout = Timeout.InfiniteTimeSpan };
-
-    internal static partial class Log
-    {
-        [LoggerMessage(EventId = 687, Level = LogLevel.Information,
-            Message = "ai-raccoon: the backend on port {Port} keeps running after this command exits, under its own idle timeout — stop it with {Command} serve --restart --port {Port}")]
-        public static partial void BackendOutlivesCommand(ILogger logger, int port, string command);
-    }
 }

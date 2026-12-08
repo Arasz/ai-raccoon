@@ -28,18 +28,20 @@ public sealed class CliContractTests : IAsyncLifetime
 {
     private static readonly TimeSpan HardCap = TimeSpan.FromSeconds(60);
 
-    /// <summary>The N1 shared-backend disclosure (EventId 687) every settings-routed acquire emits —
-    /// on the cold start and on reuse alike: the backend outlives this command under its own idle
-    /// timeout. Present in every scenario that reaches the server, absent from the ones rejected
-    /// before the acquire (argument and parse errors).</summary>
+    /// <summary>The N1 shared-backend disclosure every settings-routed acquire writes through
+    /// <see cref="IDisclosureOutput" /> — on the cold start and on reuse alike: the backend outlives
+    /// this command under its own idle timeout. It is not a log record (ADR-0156 amendment,
+    /// 2026-12-08), so it reaches stderr unprefixed whatever the console floor is. Present in every
+    /// scenario that reaches the server, absent from the ones rejected before the acquire (argument
+    /// and parse errors).</summary>
     private static readonly string BackendOutlivesCommand =
-        $"info: AiRaccoon.Settings.CliSettingsBackend[687]\n      ai-raccoon: the backend on port {{PORT}} keeps running after this command exits, under its own idle timeout — stop it with {ToolName.Command} serve --restart --port {{PORT}}";
+        $"ai-raccoon: the backend on port {{PORT}} keeps running after this command exits, under its own idle timeout — stop it with {ToolName.Command} serve --restart --port {{PORT}}";
 
     private static readonly Scenario[] Recorded =
     [
         // The cold scenario: no server exists yet for this data root, so this one command pays the
         // auto-start (ADR-0075 §5.1) and is the only one that logs the 633 starting line — every
-        // scenario after this reuses the same live server and carries only the 687 disclosure.
+        // scenario after this reuses the same live server and carries only the disclosure.
         new(["settings", "maintenance", "sweep", "threshold", "0.5"], 0, "sweep threshold set to 0.5",
             $"info: AiRaccoon.Hosting.Proxy.BackendLauncher[633]\n      ai-raccoon: starting the backend on port {{PORT}}\n{BackendOutlivesCommand}"),
         new(["settings", "maintenance", "sweep", "threshold", "5"], 10, "",

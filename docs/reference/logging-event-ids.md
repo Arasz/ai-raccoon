@@ -9,10 +9,14 @@ or `3` exists anywhere in the solution today.
 
 ## Status: measured, zero duplicates
 
-Measured directly against `src/` on this branch: **237** `[LoggerMessage]`-attributed
+Measured directly against `src/` on this branch: **236** `[LoggerMessage]`-attributed
 methods, every one carrying an explicit `EventId`, **zero duplicates**. The table below
 is that measurement, not a hand-maintained list — see "How this table is produced"
 below to reproduce it.
+
+(Remeasured 2026-12-08, task/air-disclosure-output: **236**. `CliSettingsBackend`'s 687 retires:
+the N1 shared-backend disclosure is written through `IDisclosureOutput` to the console
+(ADR-0156 amendment, 2026-12-08), not logged, so no console floor can hide it. The id is not reused.)
 
 (Remeasured 2026-12-07, task/air-glama-report-tool-descriptions-fix: **237**. `EntryTools` takes
 1017: a Warning when get_entry could not record its correlationId use; the read still succeeds.)
@@ -255,7 +259,7 @@ One block per source file that owns a `Log` class or equivalent:
 | 684 | `src/AiRaccoon/Settings/MaintenanceStatsEndpoint.cs` (ADR-0075 amendment: the control-plane maintenance-stats resource — read-only, no outbox) |
 | 685 | `src/AiRaccoon/Settings/NoiseSummaryEndpoint.cs` (ADR-0075 amendment: the control-plane noise-summary resource — read-only, no outbox; closes `noise entries`' latent bank-open) |
 | 686 | `src/AiRaccoon/Settings/WatchRegisteredEndpoint.cs` (ADR-0075 amendment: the control-plane watch-registered resource — read-only, no outbox; closes `watch registered`'s latent bank-open) |
-| 687 | `src/AiRaccoon/Settings/CliSettingsBackend.cs` (added 2026-09-22, owner ruling N1: the F38 residual disclosure — a settings command's acquired backend keeps running after the command exits, and the line names how to stop it; the 4h idle watchdog stays intended, so this is disclosure only) |
+| 687 | Retired 2026-12-08 (task/air-disclosure-output). `CliSettingsBackend.cs` owned it from 2026-09-22 for the N1 F38 residual disclosure — a settings command's acquired backend keeps running after the command exits, and the line named how to stop it; the 4h idle watchdog stays intended, so that was disclosure only. The disclosure is console output through `IDisclosureOutput` now (ADR-0156 amendment, 2026-12-08), not a log record, so the id is not reused. |
 | 688-691 | Reserved since 1.57.2 removed `BackendSessions` private-backend shutdown and fallback warnings. Proof refusal is written to stderr as `Server.Unproven`; these IDs are not reused. |
 | 692 | `src/AiRaccoon/Hosting/Common/OwnerOnlyFile.cs` (added 2026-09-23, ADR-0106 D1: an owned state directory whose only leak is group/world read or execute was tightened to owner-only, 0700 — logged once by `serve` through `NodeRunner`; a group/world-writable or foreign-owned directory is still refused) |
 | 693 | `src/AiRaccoon/Hosting/Common/BackendLaunchArguments.cs` (added 2026-09-25, ADR-0116 follow-up: `ResolveExecutable` falls back off a missing own executable — the dotnet global-tool shim, then `PATH` — for a proxy whose resolved `Environment.ProcessPath` was deleted by `dotnet tool update`; logged once naming the missing own path and the fallback in use. New owner, since `BackendSessions`' 688-691 had no room to grow between `CliSettingsBackend`'s 687 and this file's own neighbor at 692) |
