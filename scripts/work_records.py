@@ -37,15 +37,21 @@ def index_text(names) -> str:
 
 
 def read_index(work: Path):
-    """Names listed in index.json; None when it is missing or unreadable."""
+    """Names listed in index.json; None when it is missing, unreadable or not a list of names."""
     try:
-        return list(json.loads((work / INDEX).read_text(encoding="utf-8"))["records"])
-    except (OSError, ValueError, KeyError, TypeError):
+        document = json.loads((work / INDEX).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return None
+    listed = document.get("records") if isinstance(document, dict) else None
+    if not isinstance(listed, list) or not all(isinstance(name, str) for name in listed):
+        return None
+    return listed
 
 
 def violations(work: Path):
     records = work / "records"
+    if not records.exists():
+        yield "records/: missing; run reindex"
     for path in entries(work):
         if path.name not in ("README.md", INDEX, "records"):
             yield f"{path.name}: move it to records/wip/"
@@ -59,7 +65,7 @@ def violations(work: Path):
             yield f"records/indexed/{path.name}: not a single YYYY-MM-DD-slug.md file"
     listed, present = read_index(work), indexed_names(work)
     if listed is None:
-        yield f"{INDEX}: missing or unreadable; run reindex"
+        yield f"{INDEX}: missing, unreadable, or without a list of names; run reindex"
         return
     for name in sorted(set(present) - set(listed)):
         yield f"{INDEX}: {name} is not listed; run reindex"

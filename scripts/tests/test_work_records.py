@@ -143,6 +143,7 @@ def test_a_missing_work_directory_is_an_error(tmp_path, command):
 
 
 @pytest.mark.parametrize("stray", [
+    ".draft.md",
     ".scratch/a.md",
     "records/indexed/.raw/d.json",
     "records/indexed/2026-01-03-a-directory.md/part.md",
@@ -165,12 +166,15 @@ def test_check_ignores_finder_metadata(work):
     assert run(work, "check").returncode == 0
 
 
-@pytest.mark.parametrize("name", ["records", "records/wip", "README.md"])
+@pytest.mark.parametrize("name", ["records", "records/wip", "README.md", "index.json"])
 def test_check_rejects_the_wrong_kind_of_entry(tmp_path, name):
     work = tmp_path / "work"
     put(work, "index.json", json.dumps({"records": []}, indent=2) + "\n")
     if name == "README.md":
         put(work, "README.md/stray.txt")
+    elif name == "index.json":
+        (work / "index.json").unlink()
+        (work / "index.json").mkdir()
     else:
         put(work, name)
 
@@ -185,6 +189,7 @@ def test_check_rejects_the_wrong_kind_of_entry(tmp_path, name):
     "<<<<<<< conflict",
     json.dumps({"records": ["2026-01-02-kept.md", "2026-01-02-kept.md"]}),
     json.dumps({"records": ["2026-01-02-kept.md"], "extra": 1}),
+    json.dumps({"records": "2026-01-02-kept.md"}),
 ])
 def test_check_rejects_a_bad_index_and_reindex_repairs_it(work, content):
     if content is None:
@@ -239,3 +244,31 @@ def test_reindex_keeps_both_record_directories_in_git(tmp_path):
 
     assert (work / "records/indexed/.gitkeep").is_file()
     assert (work / "records/wip/.gitkeep").is_file()
+
+
+@pytest.mark.parametrize("document", [
+    json.dumps({"records": "2026-01-02-kept.md"}),
+    json.dumps({"records": [1, 2]}),
+    json.dumps({"records": {"2026-01-02-kept.md": True}}),
+    json.dumps({"records": None}),
+    json.dumps(["2026-01-02-kept.md"]),
+])
+def test_check_rejects_an_index_that_is_not_a_list_of_names(work, document):
+    (work / "index.json").write_text(document)
+
+    result = run(work, "check")
+
+    assert result.returncode == 1, result.stdout
+    assert "index.json" in result.stdout
+    assert "list of names" in result.stdout
+
+
+def test_check_rejects_a_tree_without_a_records_directory(tmp_path):
+    work = tmp_path / "work"
+    put(work, "README.md")
+    put(work, "index.json", json.dumps({"records": []}, indent=2) + "\n")
+
+    result = run(work, "check")
+
+    assert result.returncode == 1, result.stdout
+    assert "records/" in result.stdout
