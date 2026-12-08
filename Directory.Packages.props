@@ -4,12 +4,12 @@
     <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup Label="Application">
-      <PackageVersion Include="DotNext" Version="6.15.0"/>
-      <PackageVersion Include="DotNext.Threading" Version="6.15.0"/>
-    <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.FileProviders.Physical" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.0" />
-      <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1"/>
+      <PackageVersion Include="DotNext" Version="6.16.0"/>
+      <PackageVersion Include="DotNext.Threading" Version="6.16.0"/>
+      <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="11.0.1"/>
+      <PackageVersion Include="Microsoft.Extensions.FileProviders.Physical" Version="11.0.1"/>
+      <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1"/>
+      <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0"/>
       <PackageVersion Include="ModelContextProtocol" Version="2.4.1"/>
       <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1"/>
     <PackageVersion Include="JetBrains.Annotations" Version="2026.2.0" />
@@ -28,25 +28,25 @@
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="LLamaSharp" Version="0.30.0" />
     <PackageVersion Include="LLamaSharp.Backend.Cpu" Version="0.30.0" />
-      <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.1"/>
-      <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.1"/>
-      <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.1"/>
+      <PackageVersion Include="Microsoft.Extensions.AI" Version="11.1.0"/>
+      <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0"/>
+      <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.1.0"/>
       <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0"/>
       <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.30.0"/>
-    <PackageVersion Include="Microsoft.Bcl.Memory" Version="11.0.0" />
+      <PackageVersion Include="Microsoft.Bcl.Memory" Version="11.0.1"/>
       <PackageVersion Include="Microsoft.ML.Tokenizers" Version="3.0.0"/>
       <PackageVersion Include="Microsoft.ML.Tokenizers.Data.O200kBase" Version="3.0.0"/>
     <PackageVersion Include="Polly" Version="8.6.6" />
     <PackageVersion Include="Polly.Core" Version="8.9.1" />
-      <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1"/>
+      <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.1.0"/>
     <PackageVersion Include="OpenAI" Version="2.15.0" />
-      <PackageVersion Include="AWSSDK.S3" Version="4.1.4"/>
+      <PackageVersion Include="AWSSDK.S3" Version="4.1.4.1"/>
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
       <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2"/>
     <PackageVersion Include="OpenTelemetry" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
-      <PackageVersion Include="System.CommandLine" Version="3.0.0"/>
-    <PackageVersion Include="System.Numerics.Tensors" Version="11.0.0" />
+      <PackageVersion Include="System.CommandLine" Version="3.0.1"/>
+      <PackageVersion Include="System.Numerics.Tensors" Version="11.0.1"/>
   </ItemGroup>
 </Project>
