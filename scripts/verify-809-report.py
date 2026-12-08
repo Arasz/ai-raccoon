@@ -38,8 +38,8 @@ AB_RECORD = "docs/work/records/indexed/2026-09-30-254-vs-1022-retrieval-ab.md"
 PIN_JSON = "docs/work/records/wip/2026-09-30-copy-1022.pin.json"
 EVAL_SET = "scripts/retrieval_tuning/corpora/eval-set-100.json"
 EVAL_PRE_REBASE = "ab5b789c^:" + EVAL_SET
-AB_DIR = "docs/work/2026-09-30-254-vs-1022-retrieval-ab"
-WEBGPU_DIR = "docs/work/device-benchmark/2026-09-30-m4-webgpu-1022"
+AB_DIR = "docs/work/records/wip/2026-09-30-254-vs-1022-retrieval-ab"
+WEBGPU_DIR = "docs/work/records/wip/device-benchmark/2026-09-30-m4-webgpu-1022"
 ANCHOR_JSON = "docs/work/records/wip/device-benchmark/2026-09-26-m4/result.json"
 
 # The root-A bank metrics rows for this measurement all land after this epoch (the phase

@@ -13,8 +13,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 DIFF_PATH = REPO / "scripts" / "retrieval_tuning" / "diff_golden.py"
-GOLDEN = REPO / "docs" / "work" / "results-f1.json"
-P2_REPEATS = REPO / "docs" / "work" / "results-f1-repeats.json"
+GOLDEN = REPO / "docs" / "work" / "records" / "wip" / "results-f1.json"
+P2_REPEATS = REPO / "docs" / "work" / "records" / "wip" / "results-f1-repeats.json"
 
 
 def _load():

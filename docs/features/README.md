@@ -13,6 +13,6 @@ Diátaxis tree (see `docs/README.md`); each subdirectory is one feature.
 | [`code-corpus/`](code-corpus/)     | Implemented (merged to main 2026-08-22, #405) | [spec.json](code-corpus/spec.json) — a second, code-only corpus (`code_entries`/`code_fts`/`vec_code`) searched via `query entryType=memory,code,file` + `get_entry` |
 
 Earlier wave dossiers (agent-memory, native-memory) live under
-[`docs/work/features-*`](../work/) with their Gherkin behavioural contracts
+[`docs/work/records/wip/features-*`](../work/records/wip/) with their Gherkin behavioural contracts
 (`agent-memory.feature`, 29 scenarios; `native-memory.feature`) and `spec.json`
 manifests consumed by the ai-badger task flow.
