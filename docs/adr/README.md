@@ -200,6 +200,7 @@ has every name; the records keep theirs, because a record is frozen.
 | [0163 — A smaller tool surface with declared schemas](0163-a-smaller-tool-surface-with-declared-schemas.md) | 43 tools become 29; the three maintenance triggers merge into `trigger_maintenance`; every tool declares input and output schemas; operator tasks move to the CLI. Ships 5.0.0 | — |
 | [0164 — Work records are indexed or in progress](0164-work-records-are-indexed-or-in-progress.md) | `docs/work` records live in `records/indexed` (one dated file each, listed in `index.json`) or `records/wip`; a script checks and reindexes, and the first reindex deletes records without useful data. Amends ADR-0149's checklist results location | — |
 | [0165 — A tool description states why, how and effect within a byte budget](0165-tool-descriptions-state-why-how-and-effect.md) | Every tool description carries three labelled clauses and no restatement of the input schema, the output schema, the annotations or the reference doc; a test enforces the shape and a per-tool and total character ratchet. Ships 5.0.1 | — |
+| [0166 — A prompt states the ritual, a tool description states the mechanics](0166-a-prompt-states-the-ritual.md) | Prompts carry the order of operations and the obligations a schema cannot express; parameters are spelled as the schema declares them, and no prompt may name a removed tool. Three tests gate it. Ships 5.0.2 | — |
 
 ## Numbers never used
 

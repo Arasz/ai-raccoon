@@ -4,33 +4,32 @@ using ModelContextProtocol.Server;
 
 namespace AiRaccoon.Prompts;
 
-/// <summary>Agent-facing usage guides; the text is the protocol contract (see docs/work/features-agent-memory/spec-issue-1.md §4.2).</summary>
+/// <summary>
+///     Agent-facing rituals: the order to do things in, and the parts a tool schema cannot state.
+///     Mechanics live in the tool descriptions, so a fact is written once.
+/// </summary>
 public sealed class MemoryPrompts
 {
     [McpServerPrompt(Name = "memory-usage-guide")]
-    [CommandDescription("How to use the {command} memory server: project ids, workspace isolation, promotion to shared, and search scopes.")]
+    [CommandDescription("How to use the {command} memory server: the search-first ritual, the usage loop, and where notes belong.")]
     public string MemoryUsageGuide(
         [Description("Optional project id to tailor the guide to.")]
         string? projectId = null)
     {
         var projectLine = string.IsNullOrWhiteSpace(projectId)
-            ? "Always pass the project_id of the project you are working in — every memory operation is scoped to a project."
-            : $"You are working in project '{projectId}' — pass project_id={projectId} on every memory call.";
+            ? "Pass the projectId of the project you are working in — every memory call is scoped to one project."
+            : $"You are working in project '{projectId}' — pass projectId={projectId} on every memory call.";
 
         return $"""
                 {projectLine}
-                - **Search memory first** — before web search, code search, or asking the user: call query (project_id, scope=all) with 2-3 formulations — exact phrase, keywords, then a plain-English restatement. Entries carry source paths; a hit that answers the question is evidence, so cite its source.
-                - Escalate by result: a decisive hit → use it. A partial hit → combine memory with one targeted external search for the missing piece. No hit → search externally, then write the finding back with add_memory (include the source path) so the next lookup is answered from memory.
-                - Watch: to mirror a repo or docs directory into memory, watching must be enabled with the path inside the scope allowlist — one-time per install via the CLI: `{ToolName.Command} settings ingest scope add '<project-id|*>' <path>` and `{ToolName.Command} settings watch enable '<project-id|*>' true` (quote the `*` so the shell doesn't expand it into the current directory's files). Then register the path with add_watch (project_id + absolute path); the initial scan runs in the background (get_watch_status reports scanning → healthy). Watched content becomes searchable automatically; stop with remove_watch.
-                - Shared documents: for a documents directory outside any repository, pass projectId=shared explicitly to ingestion/watch tools; no ID minting or registration. Configure its ingest scope and watch enablement normally. Its documents join every project default search. Search shared with scope=all or shared; labels, workspaces and note writes are unsupported for this reserved target.
-                - Plain writes (add_memory without a workspace_id) land in the project's committed memory (project:<id>).
-                - When a workspace is active, write with its workspace_id so notes stay in the isolated workspace outbox; consolidate when you finish.
-                - Promote durable, cross-project knowledge with share_memory — shared entries are curated and never swept. Operator-selected shared document ingestion/watches publish directly; ordinary project notes require explicit promotion. The shared tier holds the FIRST chunk promoted per source file (queue order) — later chunks of the same file are reported `absorbed`, not promoted, and the queue drops them; re-propose can recover them from the project rows.
-                - Proposals wait in the propose tier: trigger_maintenance (action=memory_sharing, projectIds, mode=propose) ranks candidates and QUEUES them; the operator reviews the queue with `{ToolName.Command} share candidates list` (the queue is capacity-capped — over it, the weakest candidate of the biggest occupier is evicted). Promote the keepers with trigger_maintenance (action=memory_sharing, mode=promote, drains the queue); the operator drops the rest with `{ToolName.Command} share candidates reject`. autoPromote exists but stays OFF by default and requires confirm=true — it shares data between projects.
-                - Search with scope=all (default) to see shared + project memory; scope=project narrows to the project; scope=shared searches shared documents and promoted knowledge.
-                - Write durable facts, not raw chatter: one entry per fact, source included, so entries stay verifiable.
-                - Degradation (trigger_maintenance action=memory_cleanup) removes old, low-rated project entries; shared entries are exempt.
-                - Bulk-load corpora with ingest (a file or a directory); get_statistics shows bank size; trigger_maintenance (action=cloud_sync) exchanges snapshots with cloud storage when configured.
+
+                1. **Search memory first** — before web search, code search, or asking the user. Call query(projectId, sessionId, query, scope=all) with 2-3 formulations: the exact phrase, its keywords, then a plain-English restatement. sessionId is required and is how your searches are attributed.
+                2. **Read the result, not only the hits.** Every hit carries a source path, so a decisive hit is evidence you can cite. A partial hit means one targeted external search for the missing piece. No hit means search externally, then write the finding back with add_memory, source path included, so the next lookup is answered from memory.
+                3. **Report what you used.** record_usage(correlationId from the query's meta, used=[...], grade=1-5) is what makes the quality statistics real; without it the search-quality section stays empty.
+                4. **Write facts, not chatter** — one entry per fact, source included. A plain write joins the project's committed memory; a write naming a workspaceId stays in that workspace's outbox until close_workspace folds it in.
+                5. **Promote only what every project needs.** share_memory(hash) publishes one entry to the shared tier, which is curated and never swept; trigger_maintenance(action=memory_sharing) ranks candidates into the operator's review queue instead.
+                6. **Mirror a directory instead of re-ingesting it.** Enable watching and its ingest scope once through the CLI, then add_watch(projectId, path); get_watch_status reports scanning → healthy.
+                7. **A documents directory outside any repository is projectId=shared** — its documents join every project's default search, and labels and workspaces do not apply there.
                 """;
     }
 
@@ -47,10 +46,10 @@ public sealed class MemoryPrompts
 
         return $"""
                 {workspaceLine}
-                1. Call get_workspace_status to list what your workspace outbox holds.
-                2. Decide which entries are durable facts worth keeping in the project's committed memory.
-                3. Promote the keepers with close_workspace keep=[...] (or ["all"]), and promote anything that belongs to every project with share_memory.
-                4. Anything you do not keep is discarded when the workspace context is removed.
+                1. Call get_workspace_status to list what the outbox holds.
+                2. Keep the durable facts; they are what the next session cannot re-derive.
+                3. Promote the keepers with close_workspace keep=[...] (or ["all"]), and anything every project needs with share_memory.
+                4. Everything you do not keep is discarded with the workspace context.
                 """;
     }
 }
