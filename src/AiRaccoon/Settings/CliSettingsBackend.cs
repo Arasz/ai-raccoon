@@ -1,6 +1,6 @@
-using AiRaccoon.Core.Setup;
 using System.Globalization;
 using AiRaccoon.Core.Memory;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Proxy;
 
@@ -20,6 +20,8 @@ namespace AiRaccoon.Settings;
 /// </summary>
 internal static class CliSettingsBackend
 {
+    private const string LoggerCategory = $"{nameof(AiRaccoon)}.{nameof(Settings)}.{nameof(CliSettingsBackend)}";
+
     /// <summary>How long an ordinary settings call waits before the server counts as not answering.</summary>
     internal static readonly TimeSpan RequestDeadline = TimeSpan.FromSeconds(100);
 
@@ -31,14 +33,18 @@ internal static class CliSettingsBackend
     internal static async Task<ISettingsStore> AcquireAsync(ServerConfig config, ILoggerFactory loggerFactory, CancellationToken ctx)
     {
         using var probeClient = new HttpClient();
+
         var probe = new ServerProbe(probeClient);
-        var launcher = new BackendLauncher(probe, BackendLauncher.DefaultBudget,
-            TimeProvider.System, loggerFactory.CreateLogger<BackendLauncher>());
+
+        var launcher = new BackendLauncher(probe, BackendLauncher.DefaultBudget, TimeProvider.System, loggerFactory.CreateLogger<BackendLauncher>());
+
         using var proverClient = new HttpClient();
+
         var prover = new IdentityProver(config.Options, proverClient);
-        return await AcquireAsync(launcher, prover, probe, Environment.ProcessPath, config,
-            loggerFactory.CreateLogger("AiRaccoon.Settings.CliSettingsBackend"),
-            config.Options.Quiet ? new NullDisclosureOutput() : new ConsoleDisclosureOutput(), ctx);
+
+        IDisclosureOutput disclosureOutput = config.Options.Quiet ? new NullDisclosureOutput() : new ConsoleDisclosureOutput();
+
+        return await AcquireAsync(launcher, prover, probe, Environment.ProcessPath, config, loggerFactory.CreateLogger(LoggerCategory), disclosureOutput, ctx);
     }
 
     /// <summary>
@@ -81,23 +87,16 @@ internal static class CliSettingsBackend
             }
 
             throw new SettingsServerUnavailableException(ErrorCode.Reach.Unavailable,
-                $"ai-raccoon: no settings server at {ServerProbe.EndpointFor(config.Port)} (serve exit {acquired.Result.ServeExitCode?.ToString(CultureInfo.InvariantCulture) ?? "none"}){(acquired.Result.ServeStderr is { } stderr ? $" — stderr: {stderr}" : "")}");
+                $"ai-raccoon: no settings server at {ServerProbe.EndpointFor(config.Port)} (serve exit {acquired.Result.ServeExitCode?.ToString(CultureInfo.InvariantCulture) ?? "none"}){(acquired.Result.ServeStderr is { } stderr ? $" — {nameof(stderr)}: {stderr}" : "")}");
         }
 
-        // ADR-0107 PC.4: acquired.Result.Url is only ever non-null once identity is already proven
-        // for both attach and start, so "another data root" never applies
-        // here — RefusalReason (e.g. a chmod-700 remedy) is the real, actionable cause when set.
         var tokenFile = new McpTokenFile(config.Options);
         var token = tokenFile.Read() ?? throw new SettingsServerUnavailableException(ErrorCode.Server.NoToken,
             $"ai-raccoon: the backend at {acquired.Result.Url} is listening but has no usable token for this data root ({tokenFile.RefusalReason ?? $"{tokenFile.Path} holds no token yet"})");
 
-        // F38 residual (owner ruling N1, 2026-09-22): the idle default stays intended, so this is
-        // disclosure only — the backend survives this command; the line names the port that actually
-        // holds it and how to stop it. It is written through the disclosure channel, not logged, so
-        // no console floor can silence it (ADR-0156 amendment, 2026-12-08).
         var port = new Uri(acquired.Result.Url).Port.ToString(CultureInfo.InvariantCulture);
         disclosure.WriteLine(
-            $"ai-raccoon: the backend on port {port} keeps running after this command exits, under its own idle timeout — stop it with {ToolName.Command} serve --restart --port {port}");
+            $"ai-raccoon: the backend on {nameof(port)} {port} keeps running after this command exits, under its own idle timeout — stop it with {ToolName.Command} serve --restart --{nameof(port)} {port}");
         return new ServerSettingsStore(CreateClient(acquired.Result.Url), token, RequestDeadline);
     }
 
