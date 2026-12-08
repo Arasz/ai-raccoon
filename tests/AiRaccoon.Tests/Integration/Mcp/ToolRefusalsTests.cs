@@ -22,8 +22,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 using ModelContextProtocol.Protocol;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 using SqliteMemoryStore = AiRaccoon.Infrastructure.Sqlite.Memory.SqliteMemoryStore;
 
 namespace AiRaccoon.Tests.Integration.Mcp;
@@ -353,7 +353,7 @@ public sealed class ToolRefusalsTests : IAsyncLifetime
                 [new EnvEncryptionKeyProvider()]));
         await using var connection = await factory.OpenBankAsync(cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition(
-                $"PRAGMA user_version = {MemorySchema.CurrentVersion + 1}", cancellationToken: cancellationToken));
+            $"PRAGMA user_version = {MemorySchema.CurrentVersion + 1}", cancellationToken: cancellationToken));
     }
 
 
@@ -425,7 +425,7 @@ public sealed class ToolRefusalsTests : IAsyncLifetime
             text.ShouldStartWith(
                 "invalid-params: projectId is required (no registered project's scope contains cwd ");
             text.ShouldContain(
-                "; pass projectId explicitly, or register this directory with add_watch / settings ingest scope add)");
+                "; pass projectId explicitly, or register this directory with add_watch / settings security scope add)");
 
             // (b) the log carries the real reason after "refused: ".
             var record = fakeLogs.Collector.GetSnapshot()

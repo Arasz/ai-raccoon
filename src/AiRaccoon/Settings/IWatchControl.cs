@@ -31,7 +31,7 @@ internal sealed class WatchRefusedException(string kind, string message, string?
         var fix = refusal.Kind switch
         {
             "watching-disabled" => $" Fix: {ToolName.Command} settings watch enable {project} true",
-            "path-outside-scope" => $" Fix: {ToolName.Command} settings ingest scope add {project} {path ?? "<path>"}",
+            "path-outside-scope" => $" Fix: {ToolName.Command} settings security scope add {project} {path ?? "<path>"}",
             "path-not-found" => " Fix: pass a path that exists on the server's machine.",
             "watch-overlap" => $" The watch '{refusal.CoveringPath}' already covers it; see '{ToolName.Command} watch status {project}'.",
             "project-not-registered" =>

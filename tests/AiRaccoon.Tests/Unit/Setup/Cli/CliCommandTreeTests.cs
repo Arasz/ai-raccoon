@@ -1,4 +1,5 @@
 using System.CommandLine;
+using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Setup.Cli;
 using Shouldly;
 using Xunit;
@@ -15,20 +16,18 @@ namespace AiRaccoon.Tests.Unit.Setup.Cli;
 public class CliCommandTreeTests
 {
     /// <summary>
-    ///     AC1 — `ai-raccoon settings performance --help` lists the three set verbs (one per
+    ///     AC1 — `ai-raccoon settings metrics --help` lists the three set verbs (one per
     ///     settings-backed knob: buffer capacity, flush interval, retention) plus list. Fixes the defect
     ///     the 1.20.0 manual checklist found (#352): metrics was the only settings-backed subsystem with
     ///     no CLI family at all.
     /// </summary>
     [Fact]
-    public void PerformanceCommand_ExposesSetVerbsAndList()
+    public void MetricsCommand_ExposesSetVerbsAndList()
     {
-        var performance = SettingsFamily("performance");
+        var metrics = SettingsFamily("metrics");
 
-        performance.Children.OfType<Command>().Select(c => c.Name)
+        metrics.Children.OfType<Command>().Select(c => c.Name)
             .ShouldBe(["buffer-capacity", "flush-interval", "retention", "list"]);
-        var list = performance.Children.OfType<Command>().Single(c => c.Name == "list");
-        list.Aliases.ShouldContain("show");
     }
 
     private static Command SettingsFamily(string name) =>
@@ -98,10 +97,10 @@ public class CliCommandTreeTests
             value.Length.ShouldBeLessThan(220);
         }
 
-        chunkIndex.Description!.ShouldContain("Use this when");
-        reingest.Description!.ShouldContain("Use this when");
-        projectIds.Description!.ShouldContain("Use this when");
-        doctor.Description!.ShouldContain("without changing the bank");
+        chunkIndex.Description!.ShouldContain("document order");
+        reingest.Description!.ShouldContain("unreproducible");
+        projectIds.Description!.ShouldContain("folds");
+        doctor.Description!.ShouldContain("read-only");
     }
 
     [Fact]
@@ -109,7 +108,7 @@ public class CliCommandTreeTests
     {
         var description = CommandAt("settings model device").Description!;
 
-        foreach (var device in AiRaccoon.Infrastructure.Embedding.EmbeddingDeviceSetting.Values)
+        foreach (var device in EmbeddingDeviceSetting.Values)
         {
             description.ShouldContain(device);
         }
@@ -158,12 +157,9 @@ public class CliCommandTreeTests
             description.ShouldContain(kind);
         }
 
-        description.ShouldContain("dotnet-counters");
-        description.ShouldContain("dotnet-trace");
-        // A keyword soup would satisfy the checks above, so the text has to describe the
-        // verb, not only name its kinds.
-        description.ShouldContain("ready-to-run");
-        description.Length.ShouldBeLessThan(220);
+        // ADR-0167 caps the listed line, so the parent names the verb and the argument carries the
+        // pairing: a keyword soup would satisfy a "names the kinds" check and still not be help.
+        description.ShouldContain("monitoring");
 
         var kindArgument = observability.Arguments.OfType<Argument<string>>().Single();
         var kindDescription = kindArgument.Description.ShouldNotBeNull();
@@ -172,31 +168,16 @@ public class CliCommandTreeTests
             kindDescription.ShouldContain(kind);
         }
 
-        // Each kind says what it prints, not only which kind it is, and the pairing is what
-        // makes the help usable: a reader must be able to see which tool each kind names.
-        kindDescription.ShouldContain("endpoint");
-        kindDescription.ShouldContain("process id");
+        // Each kind says which tool it names, so the argument pairs kind to yield.
         foreach (var pair in new[]
                  {
-                     "counters (a dotnet-counters",
-                     "trace (a dotnet-trace",
-                     "otlp (the OTLP endpoint",
-                     "pid (the server's process id"
+                     "counters: dotnet-counters",
+                     "trace: dotnet-trace",
+                     "otlp: the endpoint",
+                     "pid: the process id"
                  })
         {
             kindDescription.ShouldContain(pair);
-        }
-
-        // The parent's summary is shorter, but it must pair each kind with the same yield.
-        foreach (var pair in new[]
-                 {
-                     "counters (dotnet-counters)",
-                     "trace (dotnet-trace)",
-                     "otlp (the OTLP endpoint)",
-                     "pid (the process id)"
-                 })
-        {
-            description.ShouldContain(pair);
         }
     }
 
@@ -246,41 +227,21 @@ public class CliCommandTreeTests
     }
 
     /// <summary>
-    ///     "revert to default" is spelled reset/unset/remove across model/encryption/sync; every
-    ///     spelling must work under every one of the three verbs without changing the canonical name.
+    ///     ADR-0167: one spelling per verb. `reset`, `unset` and `remove` each resolve only where one
+    ///     of them is the verb's own name, and no command carries a second name. Derived from the tree,
+    ///     so a new alias fails here the moment it is added.
     /// </summary>
-    [Theory]
-    [InlineData("settings model", "unset", "reset")]
-    [InlineData("settings model", "remove", "reset")]
-    [InlineData("encryption", "reset", "unset")]
-    [InlineData("encryption", "remove", "unset")]
-    [InlineData("settings sync", "reset", "remove")]
-    [InlineData("settings sync", "unset", "remove")]
-    public void RevertToDefaultAlias_ResolvesToTheCanonicalCommand(string verbPath, string alias, string canonicalName)
+    [Fact]
+    public void NoCommandCarriesANameAlias()
     {
-        var root = CliCommandTree.BuildFullRootCommand();
+        var withAliases = AllCommands(CliCommandTree.BuildFullRootCommand())
+            .Where(c => c.Aliases.Count > 0)
+            .Select(c => $"{c.Name} -> {string.Join(", ", c.Aliases)}")
+            .ToArray();
 
-        var parseResult = root.Parse([.. verbPath.Split(' '), alias]);
-
-        parseResult.CommandResult.Command.Name.ShouldBe(canonicalName);
+        withAliases.ShouldBeEmpty();
     }
 
-    [Theory]
-    [InlineData("settings model", "reset", new[] { "unset", "remove" })]
-    [InlineData("encryption", "unset", new[] { "reset", "remove" })]
-    [InlineData("settings sync", "remove", new[] { "reset", "unset" })]
-    public void RevertToDefaultCommand_KeepsItsNameAndGainsTheOtherSpellingsAsAliases(string verbPath, string canonicalName, string[] expectedAliases)
-    {
-        var canonical = CommandAt(verbPath).Children.OfType<Command>().Single(c => c.Name == canonicalName);
-
-        canonical.Name.ShouldBe(canonicalName);
-        foreach (var alias in expectedAliases)
-        {
-            canonical.Aliases.ShouldContain(alias);
-        }
-    }
-
-    /// <summary>Walks a space-separated command path from the root.</summary>
     private static Command CommandAt(string path)
     {
         var current = (Command)CliCommandTree.BuildFullRootCommand();
@@ -292,46 +253,54 @@ public class CliCommandTreeTests
         return current;
     }
 
+    private static IEnumerable<Command> AllCommands(Command root) => root.Children.OfType<Command>().SelectMany(child => AllCommands(child).Prepend(child));
+
     /// <summary>
-    ///     "show current config" is spelled list in some verb groups and show in others; each
-    ///     group's canonical verb gains the other spelling as an alias.
+    ///     ADR-0167 keeps one read verb per node, spelled `list`, and a `show` spelling no longer
+    ///     resolves anywhere — a script written against the old spelling fails loudly instead of
+    ///     silently reading something else.
     /// </summary>
     [Theory]
-    [InlineData("settings access", "list", "show")]
-    [InlineData("settings watch", "list", "show")]
-    [InlineData("settings maintenance", "list", "show")]
-    [InlineData("settings performance", "list", "show")]
-    [InlineData("settings extract", "list", "show")]
-    [InlineData("settings model", "show", "list")]
-    [InlineData("settings sweep", "show", "list")]
-    [InlineData("settings sync", "show", "list")]
-    [InlineData("encryption", "show", "list")]
-    [InlineData("settings noise", "show", "list")]
-    public void ShowConfigAlias_ResolvesToTheCanonicalCommand(string verbPath, string canonicalName, string alias)
+    [InlineData("settings security access")]
+    [InlineData("settings watch")]
+    [InlineData("settings maintenance store")]
+    [InlineData("settings metrics")]
+    [InlineData("settings maintenance memory")]
+    [InlineData("settings model")]
+    [InlineData("settings maintenance sweep")]
+    [InlineData("settings sync")]
+    [InlineData("settings maintenance noise")]
+    [InlineData("settings search")]
+    [InlineData("settings search fusion")]
+    [InlineData("settings search guard")]
+    [InlineData("encryption")]
+    public void ShowSpelling_NoLongerResolves(string verbPath)
     {
-        var root = CliCommandTree.BuildFullRootCommand();
+        var parseResult = CliCommandTree.BuildFullRootCommand().Parse([.. verbPath.Split(' '), "show"]);
 
-        var parseResult = root.Parse([.. verbPath.Split(' '), alias]);
-
-        parseResult.CommandResult.Command.Name.ShouldBe(canonicalName);
+        parseResult.Errors.ShouldNotBeEmpty($"'{verbPath} show' still parses");
     }
 
+    /// <summary>Every one of those nodes answers `list`, which is the read verb ADR-0167 keeps.</summary>
     [Theory]
-    [InlineData("settings access", "list", "show")]
-    [InlineData("settings watch", "list", "show")]
-    [InlineData("settings maintenance", "list", "show")]
-    [InlineData("settings performance", "list", "show")]
-    [InlineData("settings extract", "list", "show")]
-    [InlineData("settings model", "show", "list")]
-    [InlineData("settings sweep", "show", "list")]
-    [InlineData("settings sync", "show", "list")]
-    [InlineData("encryption", "show", "list")]
-    [InlineData("settings noise", "show", "list")]
-    public void ShowConfigCommand_KeepsItsNameAndGainsTheOtherSpellingAsAlias(string verbPath, string canonicalName, string expectedAlias)
+    [InlineData("settings security access")]
+    [InlineData("settings watch")]
+    [InlineData("settings maintenance store")]
+    [InlineData("settings metrics")]
+    [InlineData("settings maintenance memory")]
+    [InlineData("settings model")]
+    [InlineData("settings maintenance sweep")]
+    [InlineData("settings sync")]
+    [InlineData("settings maintenance noise")]
+    [InlineData("settings search")]
+    [InlineData("settings search fusion")]
+    [InlineData("settings search guard")]
+    [InlineData("encryption")]
+    public void List_IsTheOnlyReadVerb(string verbPath)
     {
-        var canonical = CommandAt(verbPath).Children.OfType<Command>().Single(c => c.Name == canonicalName);
+        var parseResult = CliCommandTree.BuildFullRootCommand().Parse([.. verbPath.Split(' '), "list"]);
 
-        canonical.Name.ShouldBe(canonicalName);
-        canonical.Aliases.ShouldContain(expectedAlias);
+        parseResult.Errors.Select(e => e.Message).ShouldBeEmpty();
+        parseResult.CommandResult.Command.Name.ShouldBe("list");
     }
 }

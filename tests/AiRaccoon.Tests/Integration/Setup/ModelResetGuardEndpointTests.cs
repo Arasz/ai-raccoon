@@ -14,8 +14,8 @@ using Dapper;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Data.Sqlite;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup;
 
@@ -39,9 +39,9 @@ public sealed class ModelResetGuardEndpointTests : IAsyncLifetime
     ];
 
     private readonly string _dataRoot = TestData.CreateTempRoot("ai-raccoon-model-reset-guard");
-    private InfrastructureOptions _options = null!;
     private WebApplication _app = null!;
     private HttpClient _client = null!;
+    private InfrastructureOptions _options = null!;
     private ServerSettingsStore _store = null!;
 
     public async ValueTask InitializeAsync()
@@ -65,7 +65,6 @@ public sealed class ModelResetGuardEndpointTests : IAsyncLifetime
     /// <summary>RED today: the reset succeeds (exit 0), all six keys vanish, and the outbox row
     /// stays open — the #592 defect. Both verb spellings (ConfigCommands.cs:58,62) share one handler.</summary>
     [RetryTheory]
-    [InlineData("settings model reset")]
     [InlineData("settings model embedding reset")]
     public async Task ModelReset_WithAnOpenMigration_IsRefused_MigrationRefused_DeletesNothing(string verb)
     {
@@ -87,7 +86,6 @@ public sealed class ModelResetGuardEndpointTests : IAsyncLifetime
     }
 
     [RetryTheory]
-    [InlineData("settings model reset")]
     [InlineData("settings model embedding reset")]
     public async Task ModelReset_NoOpenMigration_StillResets_Exit0_ClearsAllSixKeys(string verb)
     {
@@ -128,8 +126,7 @@ public sealed class ModelResetGuardEndpointTests : IAsyncLifetime
         // The production composition: IMemoryStore forwards settings to LazyServerSettingsStore
         // over the same authed HTTP client (AppRunner.cs:209-236); the fake stands in for that
         // indirection with only the member ModelResetAsync calls given a real body (R2 F6/F14).
-        var store = new DelegatingMemoryStore(new LazyServerSettingsStore(
-            _ => Task.FromResult<ISettingsStore>(new ServerSettingsStore(_client, Token, CliSettingsBackend.RequestDeadline))));
+        var store = new DelegatingMemoryStore(new LazyServerSettingsStore(_ => Task.FromResult<ISettingsStore>(new ServerSettingsStore(_client, Token, CliSettingsBackend.RequestDeadline))));
         var commands = TestData.CreateConfigCommands(store, settings: new SettingsCommands());
         return await CliRun.RunAsync(verb, commands);
     }
@@ -196,7 +193,6 @@ public sealed class ModelResetGuardEndpointTests : IAsyncLifetime
     /// IMemoryStore's settings surface to a given ISettingsStore — here the real lazy HTTP client.</summary>
     private sealed class DelegatingMemoryStore(ISettingsStore inner) : FakeMemoryStore
     {
-        public override Task DeleteSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            inner.DeleteSettingAsync(key, cancellationToken);
+        public override Task DeleteSettingAsync(string key, CancellationToken cancellationToken = default) => inner.DeleteSettingAsync(key, cancellationToken);
     }
 }

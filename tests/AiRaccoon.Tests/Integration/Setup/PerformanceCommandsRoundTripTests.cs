@@ -6,11 +6,12 @@ using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Setup.Cli.Commands;
 using AiRaccoon.Tests.TestHelpers;
 using Dapper;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup;
 
@@ -33,30 +34,13 @@ public sealed class PerformanceCommandsRoundTripTests : IDisposable
 
     public void Dispose() => TestData.DeleteTempRoot(_dataRoot);
 
-    /// <summary>Forwards IMemoryStore's settings surface to a given ISettingsStore so a CLI write
-    /// and a reader's own read go through the exact same backing store.</summary>
-    private sealed class DelegatingMemoryStore(ISettingsStore inner) : FakeMemoryStore
-    {
-        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            inner.GetSettingAsync(key, cancellationToken);
-
-        public override Task SetSettingAsync(string key, string value, CancellationToken cancellationToken = default) =>
-            inner.SetSettingAsync(key, value, cancellationToken);
-    }
-
-    private sealed class NoopMetricsStore : IMetricsStore
-    {
-        public Task<MetricsSaveResult> SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
-    }
-
     /// <summary>MetricsFlusher.ApplyBufferCapacitySafeAsync reads buffer capacity exactly once, at
     /// the top of ExecuteAsync — "next server restart" in product terms.</summary>
     [RetryFact]
     public async Task SetBufferCapacity_IsAppliedByMetricsFlusher_OnStartup()
     {
         var settings = new InMemorySettings();
-        var (exit, _, _) = await CliRun.RunAsync(["settings", "performance", "buffer-capacity", "17"],
+        var (exit, _, _) = await CliRun.RunAsync(["settings", "metrics", "buffer-capacity", "17"],
             TestData.CreateConfigCommands(new DelegatingMemoryStore(settings), performance: new PerformanceCommands()));
         exit.ShouldBe(0);
 
@@ -80,7 +64,7 @@ public sealed class PerformanceCommandsRoundTripTests : IDisposable
     public async Task SetFlushInterval_IsAppliedByMetricsFlusher_OnTheNextTick()
     {
         var settings = new InMemorySettings();
-        var (exit, _, _) = await CliRun.RunAsync(["settings", "performance", "flush-interval", "5"],
+        var (exit, _, _) = await CliRun.RunAsync(["settings", "metrics", "flush-interval", "5"],
             TestData.CreateConfigCommands(new DelegatingMemoryStore(settings), performance: new PerformanceCommands()));
         exit.ShouldBe(0);
 
@@ -106,17 +90,6 @@ public sealed class PerformanceCommandsRoundTripTests : IDisposable
         await flusher.StopAsync(TestContext.Current.CancellationToken);
     }
 
-    private sealed class RecordingMetricsStore : IMetricsStore
-    {
-        public List<Measurement> Saved { get; } = [];
-
-        public Task<MetricsSaveResult> SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default)
-        {
-            Saved.AddRange(measurements);
-            return Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
-        }
-    }
-
     /// <summary>MetricsRetentionJob re-reads the retention window on every maintenance pass —
     /// "next maintenance pass" in product terms. Reads through the real settings table, not a fake.</summary>
     [RetryFact]
@@ -126,7 +99,7 @@ public sealed class PerformanceCommandsRoundTripTests : IDisposable
         var factory = new SqliteConnectionFactory(options, NullKeyProvider.Resolver(options));
         var store = new DelegatingMemoryStore(new SqliteSettingsStore(factory));
 
-        var (exit, _, _) = await CliRun.RunAsync(["settings", "performance", "retention", "5"],
+        var (exit, _, _) = await CliRun.RunAsync(["settings", "metrics", "retention", "5"],
             TestData.CreateConfigCommands(store, performance: new PerformanceCommands()));
         exit.ShouldBe(0);
 
@@ -143,8 +116,34 @@ public sealed class PerformanceCommandsRoundTripTests : IDisposable
             "the reaper must have purged at the CLI-set 5-day window, not the 28-day default");
     }
 
-    private static async Task SeedMetricAsync(Microsoft.Data.Sqlite.SqliteConnection connection, string name, long recordedAt) =>
+    private static async Task SeedMetricAsync(SqliteConnection connection, string name, long recordedAt) =>
         await connection.ExecuteAsync(
             "INSERT INTO metrics (name, kind, value, unit, recorded_at) VALUES (@name, 'counter', 1, 'ms', @recordedAt)",
             new { name, recordedAt });
+
+    /// <summary>Forwards IMemoryStore's settings surface to a given ISettingsStore so a CLI write
+    /// and a reader's own read go through the exact same backing store.</summary>
+    private sealed class DelegatingMemoryStore(ISettingsStore inner) : FakeMemoryStore
+    {
+        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => inner.GetSettingAsync(key, cancellationToken);
+
+        public override Task SetSettingAsync(string key, string value, CancellationToken cancellationToken = default) => inner.SetSettingAsync(key, value, cancellationToken);
+    }
+
+    private sealed class NoopMetricsStore : IMetricsStore
+    {
+        public Task<MetricsSaveResult> SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
+    }
+
+    private sealed class RecordingMetricsStore : IMetricsStore
+    {
+        public List<Measurement> Saved { get; } = [];
+
+        public Task<MetricsSaveResult> SaveBatchAsync(IReadOnlyList<Measurement> measurements, CancellationToken cancellationToken = default)
+        {
+            Saved.AddRange(measurements);
+            return Task.FromResult(new MetricsSaveResult(measurements.Count, measurements.Count, null));
+        }
+    }
 }

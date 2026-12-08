@@ -21,7 +21,7 @@ public sealed class ConfigCommandsSettingsTransportFailureTests
         var store = new ThrowingStore(new SettingsServerRefusedException("ai-raccoon: the settings server at http://127.0.0.1:1/ refused this credential"));
         var commands = TestData.CreateConfigCommands(store, settings: new SettingsCommands());
 
-        var (exit, _, err) = await CliRun.RunAsync(["settings", "sweep", "show"], commands);
+        var (exit, _, err) = await CliRun.RunAsync(["settings", "maintenance", "sweep", "list"], commands);
 
         exit.ShouldBe(ErrorCode.Server.RequestTokenRefused);
         err.Trim().ShouldBe("ai-raccoon: the settings server at http://127.0.0.1:1/ refused this credential");
@@ -34,7 +34,7 @@ public sealed class ConfigCommandsSettingsTransportFailureTests
             "ai-raccoon: no settings server answered at http://127.0.0.1:1/"));
         var commands = TestData.CreateConfigCommands(store, settings: new SettingsCommands());
 
-        var (exit, _, err) = await CliRun.RunAsync(["settings", "sweep", "show"], commands);
+        var (exit, _, err) = await CliRun.RunAsync(["settings", "maintenance", "sweep", "list"], commands);
 
         exit.ShouldBe(ErrorCode.Reach.StoppedAnswering);
         err.Trim().ShouldBe("ai-raccoon: no settings server answered at http://127.0.0.1:1/");
@@ -42,7 +42,6 @@ public sealed class ConfigCommandsSettingsTransportFailureTests
 
     private sealed class ThrowingStore(Exception toThrow) : FakeMemoryStore
     {
-        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            throw toThrow;
+        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => throw toThrow;
     }
 }

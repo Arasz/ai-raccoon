@@ -41,7 +41,7 @@ internal sealed class SettingsServerErrorException(string message) : Exception(m
 ///         <see cref="IMaintenanceStatsStore" />, <see cref="INoiseSummaryStore" /> and
 ///         <see cref="IWatchRegisteredStore" /> (all this same amendment): <c>model embedding set</c>,
 ///         <c>model code set local</c>, <c>repair</c>, <c>extract prune</c>,
-///         <c>settings maintenance list</c>, <c>noise entries</c> and <c>watch registered</c> all
+///         <c>settings maintenance store list</c>, <c>noise entries</c> and <c>watch registered</c> all
 ///         reach the same way, over the same connection — one class, one credential, one transport
 ///         for every control-plane resource. <see cref="IProjectDirectory" /> serves <c>project id</c>;
 ///         <see cref="IWatchControl" /> serves <c>watch add</c>, <c>watch remove</c> and <c>watch status</c>;

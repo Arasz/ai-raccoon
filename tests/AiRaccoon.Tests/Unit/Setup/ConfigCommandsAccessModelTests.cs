@@ -25,7 +25,7 @@ public class ConfigCommandsAccessModelTests
     [Fact]
     public async Task AccessSet_Refused_Exits18()
     {
-        var (exit, stdout, err) = await CliRun.RunAsync(["settings", "access", "set", "acme", "ro"],
+        var (exit, stdout, err) = await CliRun.RunAsync(["settings", "security", "access", "set", "acme", "ro"],
             TestData.CreateConfigCommands(new ProjectRefusingStore(), settings: new SettingsCommands()));
 
         exit.ShouldBe(ErrorCode.Usage.ProjectUnknown);
@@ -38,7 +38,7 @@ public class ConfigCommandsAccessModelTests
     {
         var store = new FakeConfigStore();
 
-        var (exit, stdout, _) = await Run(["settings", "access", "default", "set", "rw"], store);
+        var (exit, stdout, _) = await Run(["settings", "security", "access", "default", "set", "rw"], store);
 
         exit.ShouldBe(0);
         store.Settings["access.mode.global"].ShouldBe("rw");
@@ -50,7 +50,7 @@ public class ConfigCommandsAccessModelTests
     {
         var store = new FakeConfigStore();
 
-        await Run(["settings", "access", "default", "set", "full"], store);
+        await Run(["settings", "security", "access", "default", "set", "full"], store);
 
         store.Settings["access.mode.global"].ShouldBe("full");
     }
@@ -60,7 +60,7 @@ public class ConfigCommandsAccessModelTests
     {
         var store = new FakeConfigStore();
 
-        var (exit, _, err) = await Run(["settings", "access", "default", "set", "bogus"], store);
+        var (exit, _, err) = await Run(["settings", "security", "access", "default", "set", "bogus"], store);
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldContain("bogus");
@@ -70,7 +70,7 @@ public class ConfigCommandsAccessModelTests
     [Fact]
     public async Task AccessDefaultShow_NoRow_PrintsEffectiveDefaultRw()
     {
-        var (exit, stdout, _) = await Run(["settings", "access", "default", "show"], new FakeConfigStore());
+        var (exit, stdout, _) = await Run(["settings", "security", "access", "default", "list"], new FakeConfigStore());
 
         exit.ShouldBe(0);
         stdout.Trim().ShouldBe("rw");
@@ -87,7 +87,7 @@ public class ConfigCommandsAccessModelTests
             }
         };
 
-        var (_, stdout, _) = await Run(["settings", "access", "default", "show"], store);
+        var (_, stdout, _) = await Run(["settings", "security", "access", "default", "list"], store);
 
         stdout.Trim().ShouldBe("ro");
     }
@@ -98,7 +98,7 @@ public class ConfigCommandsAccessModelTests
     {
         var store = new FakeConfigStore();
 
-        var (exit, stdout, _) = await Run(["settings", "access", "set", "acme", "full"], store);
+        var (exit, stdout, _) = await Run(["settings", "security", "access", "set", "acme", "full"], store);
 
         exit.ShouldBe(0);
         store.Settings["access.mode.project:acme"].ShouldBe("full");
@@ -110,7 +110,7 @@ public class ConfigCommandsAccessModelTests
     {
         var store = new FakeConfigStore();
 
-        await Run(["settings", "access", "set", "*", "ro"], store);
+        await Run(["settings", "security", "access", "set", "*", "ro"], store);
 
         // The global row IS the wildcard for access (findings: `access set *` is spelled
         // `access default set`); a literal wildcard project row must not be written.
@@ -129,7 +129,7 @@ public class ConfigCommandsAccessModelTests
             }
         };
 
-        var (exit, _, _) = await Run(["settings", "access", "unset", "acme"], store);
+        var (exit, _, _) = await Run(["settings", "security", "access", "unset", "acme"], store);
 
         exit.ShouldBe(0);
         store.Settings.ShouldNotContainKey("access.mode.project:acme");
@@ -146,7 +146,7 @@ public class ConfigCommandsAccessModelTests
             }
         };
 
-        await Run(["settings", "access", "unset", "*"], store);
+        await Run(["settings", "security", "access", "unset", "*"], store);
 
         store.Settings.ShouldNotContainKey("access.mode.global");
     }
@@ -164,7 +164,7 @@ public class ConfigCommandsAccessModelTests
             }
         };
 
-        var (exit, stdout, _) = await Run(["settings", "access", "list"], store);
+        var (exit, stdout, _) = await Run(["settings", "security", "access", "list"], store);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("default: rw");
@@ -175,7 +175,7 @@ public class ConfigCommandsAccessModelTests
     [Fact]
     public async Task AccessList_NoRows_PrintsOnlyDefaultRw()
     {
-        var (_, stdout, _) = await Run(["settings", "access", "list"], new FakeConfigStore());
+        var (_, stdout, _) = await Run(["settings", "security", "access", "list"], new FakeConfigStore());
 
         stdout.Trim().ShouldBe("default: rw");
     }
@@ -290,7 +290,7 @@ public class ConfigCommandsAccessModelTests
             }
         };
 
-        var (exit, stdout, _) = await Run(["settings", "model", "reset"], store);
+        var (exit, stdout, _) = await Run(["settings", "model", "embedding", "reset"], store);
 
         exit.ShouldBe(0);
         store.Settings.Keys.ShouldNotContain(k => k.StartsWith("embedding.", StringComparison.Ordinal));
@@ -300,7 +300,7 @@ public class ConfigCommandsAccessModelTests
     [Fact]
     public async Task ModelShow_NoEngine_PrintsNone()
     {
-        var (exit, stdout, _) = await Run(["settings", "model", "show"], new FakeConfigStore());
+        var (exit, stdout, _) = await Run(["settings", "model", "list"], new FakeConfigStore());
 
         exit.ShouldBe(0);
         stdout.ShouldContain("provider: (none");
@@ -322,7 +322,7 @@ public class ConfigCommandsAccessModelTests
             }
         };
 
-        var (exit, stdout, _) = await Run(["settings", "model", "show"], store);
+        var (exit, stdout, _) = await Run(["settings", "model", "list"], store);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("provider: (none");
@@ -344,7 +344,7 @@ public class ConfigCommandsAccessModelTests
             }
         };
 
-        var (_, stdout, _) = await Run(["settings", "model", "show"], store);
+        var (_, stdout, _) = await Run(["settings", "model", "list"], store);
 
         stdout.ShouldContain("codeModel: /models/code-daemon");
         stdout.ShouldContain("codeEngine: local:/models/code-daemon#deadbeef");
@@ -365,7 +365,7 @@ public class ConfigCommandsAccessModelTests
             }
         };
 
-        await Run(["settings", "model", "reset"], store);
+        await Run(["settings", "model", "embedding", "reset"], store);
 
         store.Settings["embedding.codeModel"].ShouldBe("/models/code-daemon");
         store.Settings["embedding.codeEngine"].ShouldBe("local:/models/code-daemon#deadbeef");
@@ -414,7 +414,7 @@ public class ConfigCommandsAccessModelTests
             }
         };
 
-        var (_, stdout, _) = await Run(["settings", "model", "show"], store);
+        var (_, stdout, _) = await Run(["settings", "model", "list"], store);
 
         stdout.ShouldContain("openai");
         stdout.ShouldContain("text-embedding-3-small");
@@ -441,7 +441,7 @@ public class ConfigCommandsAccessModelTests
         // user input (System.CommandLine would report a parse error first, and AppRunner returns on it
         // before dispatch -- see AParseError_NeverReachesTheDispatcher).
         var store = new FakeConfigStore();
-        CliArgs.TryParse(["settings", "access", "default", "show"], out var validParse);
+        CliArgs.TryParse(["settings", "security", "access", "default", "list"], out var validParse);
         var parsed = validParse! with { CommandPath = ["totally", "bogus"], Errors = [] };
 
         var stdout = new StringWriter();

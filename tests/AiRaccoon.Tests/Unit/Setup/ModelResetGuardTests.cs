@@ -32,7 +32,7 @@ public sealed class ModelResetGuardTests
         var commands = TestData.CreateConfigCommands(new ThrowingResetStore(FrozenResetRefusalMessage),
             settings: new SettingsCommands());
 
-        var (exit, @out, err) = await CliRun.RunAsync(["settings", "model", "reset"], commands);
+        var (exit, @out, err) = await CliRun.RunAsync(["settings", "model", "embedding", "reset"], commands);
 
         // Literal 25 at RED time; ErrorCode.Server.MigrationRefused lands in the same commit (R2 F1).
         exit.ShouldBe(ErrorCode.Server.MigrationRefused);
@@ -55,8 +55,7 @@ public sealed class ModelResetGuardTests
             },
             "test-token", CliSettingsBackend.RequestDeadline);
 
-        var ex = await Should.ThrowAsync<ModelMigrationInProgressException>(
-            () => store.DeleteSettingAsync(EmbeddingSettingsKeys.Provider));
+        var ex = await Should.ThrowAsync<ModelMigrationInProgressException>(() => store.DeleteSettingAsync(EmbeddingSettingsKeys.Provider));
 
         ex.Message.ShouldBe(FrozenResetRefusalMessage);
     }
@@ -81,8 +80,7 @@ public sealed class ModelResetGuardTests
 
     private sealed class ThrowingResetStore(string message) : FakeMemoryStore
     {
-        public override Task DeleteSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            throw new ModelMigrationInProgressException(message);
+        public override Task DeleteSettingAsync(string key, CancellationToken cancellationToken = default) => throw new ModelMigrationInProgressException(message);
     }
 
     private sealed class ThrowingMigrationStore(Exception toThrow) : IModelMigrationStore
@@ -91,8 +89,7 @@ public sealed class ModelResetGuardTests
             CancellationToken cancellationToken = default) =>
             throw toThrow;
 
-        public Task<bool> HasOpenModelMigrationAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(false);
+        public Task<bool> HasOpenModelMigrationAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
     }
 
     private sealed class ConflictHandler(string body) : HttpMessageHandler

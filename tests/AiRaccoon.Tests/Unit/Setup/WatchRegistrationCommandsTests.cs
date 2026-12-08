@@ -1,5 +1,6 @@
-using AiRaccoon.Core.Setup;
+using System.Text.Json;
 using AiRaccoon.Core.Ingestion;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Watch;
 using AiRaccoon.Settings;
 using AiRaccoon.Setup.Cli.Commands;
@@ -78,8 +79,8 @@ public sealed class WatchRegistrationCommandsTests
     [Fact]
     public async Task Remove_AgainstAnOlderServerThatSendsNoRemovedField_PrintsTheRemovedPath()
     {
-        var legacy = System.Text.Json.JsonSerializer.Deserialize<WatchRemoveResponse>(
-            $$"""{"projectId":"{{Project}}","path":"/x"}""", System.Text.Json.JsonSerializerOptions.Web)!;
+        var legacy = JsonSerializer.Deserialize<WatchRemoveResponse>(
+            $$"""{"projectId":"{{Project}}","path":"/x"}""", JsonSerializerOptions.Web)!;
         var control = new FakeWatchControl { RemoveFound = legacy.Removed };
 
         var (exit, stdout, _) = await Run(["watch", "remove", Project, "relative/dir"], control);
@@ -145,7 +146,7 @@ public sealed class WatchRegistrationCommandsTests
 
     [Theory]
     [InlineData("watching-disabled", ErrorCode.Usage.InvalidValue, $"{{command}} settings watch enable {Project} true")]
-    [InlineData("path-outside-scope", ErrorCode.Usage.InvalidValue, $"{{command}} settings ingest scope add {Project} /repo")]
+    [InlineData("path-outside-scope", ErrorCode.Usage.InvalidValue, $"{{command}} settings security scope add {Project} /repo")]
     [InlineData("path-not-found", ErrorCode.Usage.InvalidValue, "a path that exists")]
     [InlineData("watch-overlap", ErrorCode.Usage.InvalidValue, "/cover")]
     [InlineData("project-not-registered", ErrorCode.Usage.ProjectUnknown, $"{{command}} project id register {Project}")]

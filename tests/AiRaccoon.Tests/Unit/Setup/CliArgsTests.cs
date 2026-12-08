@@ -1,4 +1,3 @@
-using AiRaccoon.Core.Setup;
 using System.CommandLine;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Setup;
@@ -198,29 +197,29 @@ public class CliArgsTests
     [Fact]
     public void Parse_AccessDefaultSet_ParsesCommandPathAndMode()
     {
-        CliArgs.TryParse(["settings", "access", "default", "set", "rw"], out var parsed);
+        CliArgs.TryParse(["settings", "security", "access", "default", "set", "rw"], out var parsed);
 
         parsed!.Errors.ShouldBeEmpty();
-        parsed.CommandPath.ShouldBe(["settings", "access", "default", "set"]);
+        parsed.CommandPath.ShouldBe(["settings", "security", "access", "default", "set"]);
         parsed.ParsedCliArgs.GetValue<string>("mode").ShouldBe("rw");
     }
 
     [Fact]
     public void Parse_AccessDefaultShow_ParsesCommandPath()
     {
-        CliArgs.TryParse(["settings", "access", "default", "show"], out var parsed);
+        CliArgs.TryParse(["settings", "security", "access", "default", "list"], out var parsed);
 
         parsed!.Errors.ShouldBeEmpty();
-        parsed.CommandPath.ShouldBe(["settings", "access", "default", "show"]);
+        parsed.CommandPath.ShouldBe(["settings", "security", "access", "default", "list"]);
     }
 
     [Fact]
     public void Parse_AccessSet_ParsesProjectIdAndMode()
     {
-        CliArgs.TryParse(["settings", "access", "set", "acme", "full"], out var parsed);
+        CliArgs.TryParse(["settings", "security", "access", "set", "acme", "full"], out var parsed);
 
         parsed!.Errors.ShouldBeEmpty();
-        parsed.CommandPath.ShouldBe(["settings", "access", "set"]);
+        parsed.CommandPath.ShouldBe(["settings", "security", "access", "set"]);
         parsed.ParsedCliArgs.GetValue<string>("project-id").ShouldBe("acme");
         parsed.ParsedCliArgs.GetValue<string>("mode").ShouldBe("full");
     }
@@ -228,7 +227,7 @@ public class CliArgsTests
     [Fact]
     public void Parse_AccessSetStar_ParsesWildcardProjectId()
     {
-        CliArgs.TryParse(["settings", "access", "set", "*", "ro"], out var parsed);
+        CliArgs.TryParse(["settings", "security", "access", "set", "*", "ro"], out var parsed);
 
         parsed!.Errors.ShouldBeEmpty();
         parsed.ParsedCliArgs.GetValue<string>("project-id").ShouldBe("*");
@@ -237,20 +236,20 @@ public class CliArgsTests
     [Fact]
     public void Parse_AccessUnset_ParsesProjectId()
     {
-        CliArgs.TryParse(["settings", "access", "unset", "acme"], out var parsed);
+        CliArgs.TryParse(["settings", "security", "access", "unset", "acme"], out var parsed);
 
         parsed!.Errors.ShouldBeEmpty();
-        parsed.CommandPath.ShouldBe(["settings", "access", "unset"]);
+        parsed.CommandPath.ShouldBe(["settings", "security", "access", "unset"]);
         parsed.ParsedCliArgs.GetValue<string>("project-id").ShouldBe("acme");
     }
 
     [Fact]
     public void Parse_AccessList_ParsesCommandPath()
     {
-        CliArgs.TryParse(["settings", "access", "list"], out var parsed);
+        CliArgs.TryParse(["settings", "security", "access", "list"], out var parsed);
 
         parsed!.Errors.ShouldBeEmpty();
-        parsed.CommandPath.ShouldBe(["settings", "access", "list"]);
+        parsed.CommandPath.ShouldBe(["settings", "security", "access", "list"]);
     }
 
 
@@ -297,50 +296,53 @@ public class CliArgsTests
     [Fact]
     public void Parse_ModelReset_ParsesCommandPath()
     {
-        CliArgs.TryParse(["settings", "model", "reset"], out var parsed);
-        parsed!.CommandPath.ShouldBe(["settings", "model", "reset"]);
+        CliArgs.TryParse(["settings", "model", "embedding", "reset"], out var parsed);
+        parsed!.CommandPath.ShouldBe(["settings", "model", "embedding", "reset"]);
     }
 
     [Fact]
     public void Parse_ModelShow_ParsesCommandPath()
     {
-        CliArgs.TryParse(["settings", "model", "show"], out var parsed);
-        parsed!.CommandPath.ShouldBe(["settings", "model", "show"]);
+        CliArgs.TryParse(["settings", "model", "list"], out var parsed);
+        parsed!.CommandPath.ShouldBe(["settings", "model", "list"]);
     }
 
 
     [Fact]
     public void Parse_RetrievalAlphaSet_ParsesAlpha()
     {
-        CliArgs.TryParse(["settings", "retrieval", "alpha", "set", "0.3"], out var parsed);
+        CliArgs.TryParse(["settings", "search", "alpha", "0.3"], out var parsed);
 
         parsed!.Errors.ShouldBeEmpty();
-        parsed.CommandPath.ShouldBe(["settings", "retrieval", "alpha", "set"]);
-        parsed.ParsedCliArgs.GetValue<string>("alpha").ShouldBe("0.3");
+        parsed.CommandPath.ShouldBe(["settings", "search", "alpha"]);
+        parsed.ParsedCliArgs.GetValue<string>("value").ShouldBe("0.3");
     }
 
+    /// <summary>ADR-0167: the parameter is the leaf and its value is the argument, so the path stops at it.</summary>
     [Fact]
-    public void Parse_RetrievalAlphaShow_ParsesCommandPath()
+    public void Parse_SearchParameter_PutsTheValueOnTheLeaf()
     {
-        CliArgs.TryParse(["settings", "retrieval", "alpha", "show"], out var parsed);
-        parsed!.CommandPath.ShouldBe(["settings", "retrieval", "alpha", "show"]);
+        CliArgs.TryParse(["settings", "search", "rrfk", "30"], out var parsed);
+
+        parsed!.CommandPath.ShouldBe(["settings", "search", "rrfk"]);
+        parsed.ParsedCliArgs.GetValue<string>("value").ShouldBe("30");
     }
 
     [Fact]
     public void Parse_SweepThresholdSet_ParsesThreshold()
     {
-        CliArgs.TryParse(["settings", "sweep", "threshold", "set", "0.3"], out var parsed);
+        CliArgs.TryParse(["settings", "maintenance", "sweep", "threshold", "0.3"], out var parsed);
 
         parsed!.Errors.ShouldBeEmpty();
-        parsed.CommandPath.ShouldBe(["settings", "sweep", "threshold", "set"]);
+        parsed.CommandPath.ShouldBe(["settings", "maintenance", "sweep", "threshold"]);
         parsed.ParsedCliArgs.GetValue<string>("threshold").ShouldBe("0.3");
     }
 
     [Fact]
     public void Parse_SweepShow_ParsesCommandPath()
     {
-        CliArgs.TryParse(["settings", "sweep", "show"], out var parsed);
-        parsed!.CommandPath.ShouldBe(["settings", "sweep", "show"]);
+        CliArgs.TryParse(["settings", "maintenance", "sweep", "list"], out var parsed);
+        parsed!.CommandPath.ShouldBe(["settings", "maintenance", "sweep", "list"]);
     }
 
     [Fact]
@@ -348,7 +350,7 @@ public class CliArgsTests
     {
         // The GLOBAL sweep.ttl_days knob is REMOVED, not moved — no ttl command exists.
         // Per-entry ttl_days is live data, set by the update_memory tool, never by the CLI.
-        CliArgs.TryParse(["settings", "sweep", "ttl", "set", "30"], out var parsed);
+        CliArgs.TryParse(["settings", "maintenance", "sweep", "ttl", "30"], out var parsed);
 
         parsed!.Errors.ShouldNotBeEmpty();
     }
@@ -432,8 +434,8 @@ public class CliArgsTests
     [Fact]
     public void Parse_SyncShow_ParsesCommandPath()
     {
-        CliArgs.TryParse(["settings", "sync", "show"], out var parsed);
-        parsed!.CommandPath.ShouldBe(["settings", "sync", "show"]);
+        CliArgs.TryParse(["settings", "sync", "list"], out var parsed);
+        parsed!.CommandPath.ShouldBe(["settings", "sync", "list"]);
     }
 
 
@@ -469,10 +471,10 @@ public class CliArgsTests
     [Fact]
     public void Parse_WatchScopeAdd_ParsesTargetAndPath()
     {
-        CliArgs.TryParse(["settings", "ingest", "scope", "add", "acme", "/a/b"], out var parsed);
+        CliArgs.TryParse(["settings", "security", "scope", "add", "acme", "/a/b"], out var parsed);
 
         parsed!.Errors.ShouldBeEmpty();
-        parsed.CommandPath.ShouldBe(["settings", "ingest", "scope", "add"]);
+        parsed.CommandPath.ShouldBe(["settings", "security", "scope", "add"]);
         parsed.ParsedCliArgs.GetValue<string>("target").ShouldBe("acme");
         parsed.ParsedCliArgs.GetValue<string>("path").ShouldBe("/a/b");
     }
@@ -480,15 +482,15 @@ public class CliArgsTests
     [Fact]
     public void Parse_WatchScopeRemove_ParsesCommandPath()
     {
-        CliArgs.TryParse(["settings", "ingest", "scope", "remove", "*", "/a"], out var parsed);
-        parsed!.CommandPath.ShouldBe(["settings", "ingest", "scope", "remove"]);
+        CliArgs.TryParse(["settings", "security", "scope", "remove", "*", "/a"], out var parsed);
+        parsed!.CommandPath.ShouldBe(["settings", "security", "scope", "remove"]);
     }
 
     [Fact]
     public void Parse_WatchScopeList_ParsesCommandPath()
     {
-        CliArgs.TryParse(["settings", "ingest", "scope", "list", "acme"], out var parsed);
-        parsed!.CommandPath.ShouldBe(["settings", "ingest", "scope", "list"]);
+        CliArgs.TryParse(["settings", "security", "scope", "list", "acme"], out var parsed);
+        parsed!.CommandPath.ShouldBe(["settings", "security", "scope", "list"]);
     }
 
     [Fact]
@@ -743,18 +745,19 @@ public class CliArgsTests
         help.ShouldContain("--mcp-entry");
         help.ShouldContain("--format");
         help.ShouldNotContain("--attach");
-        help.ShouldContain($"{ToolName.Command} serve > serve.log 2>&1 &");
-        help.ShouldContain("always HTTP");
+        // ADR-0167 keeps the listed line to one sentence, so help names the verb and the
+        // monitoring pair; the background recipe lives in docs/reference/cli-reference.md.
+        help.ShouldContain("serve observability");
     }
 
 
     [Fact]
     public void Parse_RootOptionBeforeVerb_ParsesForBankResolution()
     {
-        CliArgs.TryParse(["--data-root", "/x", "settings", "access", "list"], out var parsed);
+        CliArgs.TryParse(["--data-root", "/x", "settings", "security", "access", "list"], out var parsed);
 
         parsed!.Errors.ShouldBeEmpty();
-        parsed.CommandPath.ShouldBe(["settings", "access", "list"]);
+        parsed.CommandPath.ShouldBe(["settings", "security", "access", "list"]);
         parsed.Options.ShouldNotBeNull();
         parsed.Options.DataRoot.ShouldBe("/x");
     }
@@ -764,7 +767,7 @@ public class CliArgsTests
     {
         // Pinned against System.CommandLine 2.0.10: root options are not recognized
         // after a subcommand; launch flags must precede the verb.
-        CliArgs.TryParse(["settings", "access", "list", "--data-root", "/x"], out var parsed);
+        CliArgs.TryParse(["settings", "security", "access", "list", "--data-root", "/x"], out var parsed);
 
         parsed!.Errors.ShouldNotBeEmpty();
     }
@@ -789,9 +792,9 @@ public class CliArgsTests
     [Fact]
     public void Parse_RootQuietBeforeABrokenVerb_KeepsTheVerbPath()
     {
-        CliArgs.TryParse(["--quiet", "settings", "sweep", "bogus"], out var parsed);
+        CliArgs.TryParse(["--quiet", "settings", "maintenance", "sweep", "bogus"], out var parsed);
 
-        parsed!.CommandPath.ShouldBe(["settings", "sweep"]);
+        parsed!.CommandPath.ShouldBe(["settings", "maintenance", "sweep"]);
         parsed.Errors.ShouldNotContain(error => error.Contains("Unrecognized command or argument 'settings'", StringComparison.Ordinal));
         parsed.Errors.ShouldContain(error => error.Contains("'bogus'", StringComparison.Ordinal));
     }
@@ -879,7 +882,7 @@ public class CliArgsTests
     [Theory]
     [InlineData(new[] { "--install-scope", "project", "serve" }, new[] { "serve" })]
     [InlineData(new[] { "--install-scope", "project" }, new string[0])]
-    [InlineData(new[] { "--install-scope", "project", "settings", "access", "list" }, new[] { "settings", "access", "list" })]
+    [InlineData(new[] { "--install-scope", "project", "settings", "security", "access", "list" }, new[] { "settings", "security", "access", "list" })]
     public void InstallScopeProject_BeforeAVerb_StillParses(string[] args, string[] commandPath)
     {
         var ok = CliArgs.TryParse(args, out var parsed);
@@ -893,7 +896,7 @@ public class CliArgsTests
     [Fact]
     public void Parse_ValidTopLevelOptionsWithVerb_StillParseCleanly()
     {
-        var ok = CliArgs.TryParse(["--data-root", "/tmp/x", "--install-scope", "project", "settings", "access", "default", "show"], out var parsed);
+        var ok = CliArgs.TryParse(["--data-root", "/tmp/x", "--install-scope", "project", "settings", "security", "access", "default", "list"], out var parsed);
 
         ok.ShouldBeTrue();
         parsed!.Errors.ShouldBeEmpty();
@@ -951,7 +954,7 @@ public class CliArgsTests
     [Fact]
     public void Parse_VerbWithoutSubcommand_ReturnsError()
     {
-        CliArgs.TryParse(["settings", "access"], out var parsed);
+        CliArgs.TryParse(["settings", "security", "access"], out var parsed);
 
         parsed!.Errors.ShouldNotBeEmpty();
     }
@@ -998,8 +1001,8 @@ public class CliArgsTests
     [Fact]
     public void Parse_EncryptionShow_ParsesCommandPath()
     {
-        CliArgs.TryParse(["encryption", "show"], out var parsed);
-        parsed!.CommandPath.ShouldBe(["encryption", "show"]);
+        CliArgs.TryParse(["encryption", "list"], out var parsed);
+        parsed!.CommandPath.ShouldBe(["encryption", "list"]);
     }
 
     [Fact]
@@ -1052,5 +1055,4 @@ public class CliArgsTests
         CliArgs.TryParse(["--transport", "https"], out var https).ShouldBeTrue();
         https!.Errors.ShouldNotBeEmpty();
     }
-
 }

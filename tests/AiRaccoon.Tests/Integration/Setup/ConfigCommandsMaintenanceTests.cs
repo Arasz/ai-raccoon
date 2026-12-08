@@ -6,8 +6,8 @@ using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tests.Unit.Setup;
 using Microsoft.Data.Sqlite;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup;
 
@@ -80,7 +80,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     {
         var store = new FakeConfigStore();
 
-        var (exit, outp, _) = await Run(["settings", "maintenance", "interval", "60"], store);
+        var (exit, outp, _) = await Run(["settings", "maintenance", "store", "interval", "60"], store);
 
         exit.ShouldBe(0);
         store.Settings[BankMaintenanceConfigKeys.CheckpointIntervalMinutesGlobal].ShouldBe("60");
@@ -92,7 +92,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     {
         var store = new FakeConfigStore();
 
-        var (exit, _, err) = await Run(["settings", "maintenance", "interval", "0"], store);
+        var (exit, _, err) = await Run(["settings", "maintenance", "store", "interval", "0"], store);
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldContain("positive number of minutes");
@@ -104,7 +104,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     {
         var store = new FakeConfigStore();
 
-        var (exit, _, err) = await Run(["settings", "maintenance", "interval", "often"], store);
+        var (exit, _, err) = await Run(["settings", "maintenance", "store", "interval", "often"], store);
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldContain("positive number of minutes");
@@ -116,7 +116,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     {
         var store = new FakeConfigStore();
 
-        var (exit, outp, _) = await Run(["settings", "maintenance", "vacuum-interval", "7"], store);
+        var (exit, outp, _) = await Run(["settings", "maintenance", "store", "vacuum-interval", "7"], store);
 
         exit.ShouldBe(0);
         store.Settings[BankMaintenanceConfigKeys.VacuumIntervalDaysGlobal].ShouldBe("7");
@@ -128,7 +128,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     {
         var store = new FakeConfigStore();
 
-        var (exit, _, err) = await Run(["settings", "maintenance", "vacuum-interval", "-1"], store);
+        var (exit, _, err) = await Run(["settings", "maintenance", "store", "vacuum-interval", "-1"], store);
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldContain("positive number of days");
@@ -140,7 +140,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     {
         var store = new FakeConfigStore();
 
-        var (exit, _, err) = await Run(["settings", "maintenance", "vacuum-interval", "20000000"], store);
+        var (exit, _, err) = await Run(["settings", "maintenance", "store", "vacuum-interval", "20000000"], store);
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldContain("days");
@@ -152,7 +152,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     {
         var store = new FakeConfigStore();
 
-        var (exit, outp, _) = await Run(["settings", "maintenance", "list"], store);
+        var (exit, outp, _) = await Run(["settings", "maintenance", "store", "list"], store);
 
         exit.ShouldBe(0);
         outp.ShouldContain("checkpoint interval: 60 min");
@@ -165,7 +165,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
         var store = new FakeConfigStore();
         await SeedFreelistAsync();
 
-        var (exit, outp, _) = await Run(["settings", "maintenance", "list"], store);
+        var (exit, outp, _) = await Run(["settings", "maintenance", "store", "list"], store);
 
         exit.ShouldBe(0);
         outp.ShouldContain("db file:");
@@ -180,13 +180,13 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     public async Task MaintenanceList_SecondCall_ShowsDelta()
     {
         var store = new FakeConfigStore();
-        var (exit1, outp1, _) = await Run(["settings", "maintenance", "list"], store);
+        var (exit1, outp1, _) = await Run(["settings", "maintenance", "store", "list"], store);
         exit1.ShouldBe(0);
         outp1.ShouldContain("no previous measurement");
 
         await WriteRowAsync("probe");
 
-        var (exit2, outp2, _) = await Run(["settings", "maintenance", "list"], store);
+        var (exit2, outp2, _) = await Run(["settings", "maintenance", "store", "list"], store);
         exit2.ShouldBe(0);
         outp2.ShouldContain("since last check:");
     }
@@ -196,7 +196,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     {
         var store = new FakeConfigStore();
 
-        await Run(["settings", "maintenance", "list"], store);
+        await Run(["settings", "maintenance", "store", "list"], store);
 
         File.Exists(Path.Combine(_dataRoot, "maintenance-stats.json")).ShouldBeTrue();
     }
@@ -208,7 +208,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
         store.Settings[BankMaintenanceConfigKeys.CheckpointIntervalMinutesGlobal] = "30";
         store.Settings[BankMaintenanceConfigKeys.VacuumIntervalDaysGlobal] = "3";
 
-        var (exit, outp, _) = await Run(["settings", "maintenance", "list"], store);
+        var (exit, outp, _) = await Run(["settings", "maintenance", "store", "list"], store);
 
         exit.ShouldBe(0);
         outp.ShouldContain("checkpoint interval: 30 min");
@@ -221,7 +221,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     {
         var store = new FakeConfigStore();
 
-        var (exit, outp, _) = await Run(["settings", "maintenance", "embed-rows-per-run", "512"], store);
+        var (exit, outp, _) = await Run(["settings", "maintenance", "store", "embed-rows-per-run", "512"], store);
 
         exit.ShouldBe(0);
         store.Settings[BankMaintenanceConfigKeys.EmbedRowsPerRunGlobal].ShouldBe("512");
@@ -233,7 +233,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     {
         var store = new FakeConfigStore();
 
-        var (exit, _, err) = await Run(["settings", "maintenance", "embed-rows-per-run", "0"], store);
+        var (exit, _, err) = await Run(["settings", "maintenance", "store", "embed-rows-per-run", "0"], store);
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldContain($"between {BankMaintenanceConfigKeys.MinEmbedRowsPerRun} and {BankMaintenanceConfigKeys.MaxEmbedRowsPerRun}");
@@ -245,7 +245,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     {
         var store = new FakeConfigStore();
 
-        var (exit, _, err) = await Run(["settings", "maintenance", "embed-rows-per-run", "many"], store);
+        var (exit, _, err) = await Run(["settings", "maintenance", "store", "embed-rows-per-run", "many"], store);
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldContain($"between {BankMaintenanceConfigKeys.MinEmbedRowsPerRun} and {BankMaintenanceConfigKeys.MaxEmbedRowsPerRun}");
@@ -257,7 +257,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     {
         var store = new FakeConfigStore();
 
-        var (exit, _, err) = await Run(["settings", "maintenance", "embed-rows-per-run", ""], store);
+        var (exit, _, err) = await Run(["settings", "maintenance", "store", "embed-rows-per-run", ""], store);
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldContain($"between {BankMaintenanceConfigKeys.MinEmbedRowsPerRun} and {BankMaintenanceConfigKeys.MaxEmbedRowsPerRun}");
@@ -271,7 +271,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
         var store = new FakeConfigStore();
         var belowFloor = (BankMaintenanceConfigKeys.MinEmbedRowsPerRun - 1).ToString();
 
-        var (exit, _, err) = await Run(["settings", "maintenance", "embed-rows-per-run", belowFloor], store);
+        var (exit, _, err) = await Run(["settings", "maintenance", "store", "embed-rows-per-run", belowFloor], store);
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldContain($"between {BankMaintenanceConfigKeys.MinEmbedRowsPerRun} and {BankMaintenanceConfigKeys.MaxEmbedRowsPerRun}");
@@ -284,7 +284,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
         var store = new FakeConfigStore();
         var floor = BankMaintenanceConfigKeys.MinEmbedRowsPerRun.ToString();
 
-        var (exit, outp, _) = await Run(["settings", "maintenance", "embed-rows-per-run", floor], store);
+        var (exit, outp, _) = await Run(["settings", "maintenance", "store", "embed-rows-per-run", floor], store);
 
         exit.ShouldBe(0);
         store.Settings[BankMaintenanceConfigKeys.EmbedRowsPerRunGlobal].ShouldBe(floor);
@@ -295,14 +295,14 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     ///     Review finding 1 (#517), BLOCKING: an unbounded rows-per-run lets `EntryEmbedder`/
     ///     `CodeEmbedder` materialise the whole `SELECT ... LIMIT` result as one List — exactly the
     ///     burst this setting exists to prevent. The CLI rejects rather than silently clamping,
-    ///     mirroring `settings maintenance vacuum-interval`'s ceiling guard.
+    ///     mirroring `settings maintenance store vacuum-interval`'s ceiling guard.
     /// </summary>
     [RetryFact]
     public async Task MaintenanceEmbedRowsPerRunOverCeiling_Returns1_AndWritesError()
     {
         var store = new FakeConfigStore();
 
-        var (exit, _, err) = await Run(["settings", "maintenance", "embed-rows-per-run", "2000000000"], store);
+        var (exit, _, err) = await Run(["settings", "maintenance", "store", "embed-rows-per-run", "2000000000"], store);
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldContain(BankMaintenanceConfigKeys.MaxEmbedRowsPerRun.ToString());
@@ -315,7 +315,7 @@ public class ConfigCommandsMaintenanceTests : IDisposable
         var store = new FakeConfigStore();
         var ceiling = BankMaintenanceConfigKeys.MaxEmbedRowsPerRun.ToString();
 
-        var (exit, outp, _) = await Run(["settings", "maintenance", "embed-rows-per-run", ceiling], store);
+        var (exit, outp, _) = await Run(["settings", "maintenance", "store", "embed-rows-per-run", ceiling], store);
 
         exit.ShouldBe(0);
         store.Settings[BankMaintenanceConfigKeys.EmbedRowsPerRunGlobal].ShouldBe(ceiling);
@@ -327,12 +327,12 @@ public class ConfigCommandsMaintenanceTests : IDisposable
     {
         var store = new FakeConfigStore();
 
-        var (exitDefault, outpDefault, _) = await Run(["settings", "maintenance", "list"], store);
+        var (exitDefault, outpDefault, _) = await Run(["settings", "maintenance", "store", "list"], store);
         exitDefault.ShouldBe(0);
         outpDefault.ShouldContain($"embed rows per run: {BankMaintenanceConfigKeys.DefaultEmbedRowsPerRun}");
 
         store.Settings[BankMaintenanceConfigKeys.EmbedRowsPerRunGlobal] = "512";
-        var (exit, outp, _) = await Run(["settings", "maintenance", "list"], store);
+        var (exit, outp, _) = await Run(["settings", "maintenance", "store", "list"], store);
         exit.ShouldBe(0);
         outp.ShouldContain("embed rows per run: 512");
     }

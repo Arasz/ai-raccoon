@@ -25,7 +25,7 @@ public class ConfigCommandsWatchTests
         new[] { "settings", "watch", "enable", "acme", "true" },
         new[] { "settings", "watch", "disable", "acme", "false" },
         new[] { "settings", "watch", "concurrency", "acme", "4" },
-        new[] { "settings", "ingest", "scope", "add", "acme", "/repo" }
+        new[] { "settings", "security", "scope", "add", "acme", "/repo" }
     ];
 
     private static Task<(int Exit, string Out, string Err)> Run(string[] args, FakeConfigStore store,
@@ -75,7 +75,7 @@ public class ConfigCommandsWatchTests
         var (exit, _, err) = await Run(["settings", "watch", "enable", "*", "true"], store);
 
         exit.ShouldBe(0);
-        err.ShouldContain("ingest scope add '*'");
+        err.ShouldContain("security scope add '*'");
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class ConfigCommandsWatchTests
         var store = new FakeConfigStore();
         var expected = Path.GetFullPath("rel/notes");
 
-        var (exit, stdout, _) = await Run(["settings", "ingest", "scope", "add", "acme", "rel/notes"], store);
+        var (exit, stdout, _) = await Run(["settings", "security", "scope", "add", "acme", "rel/notes"], store);
 
         exit.ShouldBe(0);
         store.Settings[IngestScopeKeys.ScopeProject("acme")].ShouldBe($"[{JsonSerializer.Serialize(expected)}]");
@@ -129,8 +129,8 @@ public class ConfigCommandsWatchTests
             }
         };
 
-        await Run(["settings", "ingest", "scope", "add", "acme", "/a"], store);
-        await Run(["settings", "ingest", "scope", "add", "acme", "/b"], store);
+        await Run(["settings", "security", "scope", "add", "acme", "/a"], store);
+        await Run(["settings", "security", "scope", "add", "acme", "/b"], store);
 
         store.Settings[IngestScopeKeys.ScopeProject("acme")].ShouldBe("[\"/a\",\"/b\"]");
     }
@@ -140,7 +140,7 @@ public class ConfigCommandsWatchTests
     {
         var store = new FakeConfigStore();
 
-        await Run(["settings", "ingest", "scope", "add", "*", "/a"], store);
+        await Run(["settings", "security", "scope", "add", "*", "/a"], store);
 
         store.Settings[IngestScopeKeys.ScopeGlobal].ShouldBe("[\"/a\"]");
     }
@@ -156,7 +156,7 @@ public class ConfigCommandsWatchTests
             }
         };
 
-        await Run(["settings", "ingest", "scope", "remove", "acme", "/b"], store);
+        await Run(["settings", "security", "scope", "remove", "acme", "/b"], store);
 
         store.Settings[IngestScopeKeys.ScopeProject("acme")].ShouldBe("[\"/a\",\"/c\"]");
     }
@@ -172,7 +172,7 @@ public class ConfigCommandsWatchTests
             }
         };
 
-        await Run(["settings", "ingest", "scope", "remove", "acme", "/a"], store);
+        await Run(["settings", "security", "scope", "remove", "acme", "/a"], store);
 
         store.Settings.ShouldNotContainKey(IngestScopeKeys.ScopeProject("acme"));
     }
@@ -188,7 +188,7 @@ public class ConfigCommandsWatchTests
             }
         };
 
-        var (exit, stdout, _) = await Run(["settings", "ingest", "scope", "list", "acme"], store);
+        var (exit, stdout, _) = await Run(["settings", "security", "scope", "list", "acme"], store);
 
         exit.ShouldBe(0);
         stdout.Trim().ShouldBe("/a\n/b");
@@ -197,7 +197,7 @@ public class ConfigCommandsWatchTests
     [Fact]
     public async Task WatchScopeList_NoRow_PrintsNothing()
     {
-        var (exit, stdout, _) = await Run(["settings", "ingest", "scope", "list", "acme"], new FakeConfigStore());
+        var (exit, stdout, _) = await Run(["settings", "security", "scope", "list", "acme"], new FakeConfigStore());
 
         exit.ShouldBe(0);
         stdout.ShouldBeEmpty();

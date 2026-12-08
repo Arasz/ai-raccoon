@@ -16,8 +16,8 @@ public sealed class WatchTools(
     [McpServerTool(Name = ToolNames.AddWatch, ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [CommandDescription(
-        "Why: keep a file or directory mirrored into memory. How: watching and the ingest scope must be enabled first " +
-        "({command} settings watch enable and {command} settings ingest scope add); a broader watch prunes narrower ones, " +
+        "Why: keep a file or directory mirrored into memory. How: watching and the ingest scope must be on first " +
+        "({command} settings watch enable and {command} settings security scope add); a broader watch prunes narrower ones, " +
         "an exact re-add is a " +
         "no-op. Effect: the path registers and scans in the background.")]
     public async Task<ApiEnvelope<WatchAddResult>> Add(

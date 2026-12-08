@@ -1,8 +1,8 @@
-using AiRaccoon.Core.Projects;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Reflection;
 using AiRaccoon.Core.Memory;
+using AiRaccoon.Core.Projects;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite.Encryption.Providers;
@@ -10,15 +10,15 @@ using AiRaccoon.Observability;
 using AiRaccoon.Setup;
 using AiRaccoon.Setup.Logging;
 using AiRaccoon.Tests.TestHelpers;
+using AiRaccoon.Tests.Unit.Observability;
 using AiRaccoon.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using Shouldly;
-using AiRaccoon.Tests.Unit.Observability;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Observability;
 
@@ -318,7 +318,7 @@ public sealed class OtlpExportTests : IDisposable
             // WP7 (ADR-0075 §5.3): a fast fake stands in for the settings server — this test is
             // about the OTLP exporter never wiring up, not the settings transport.
             var runner = new AppRunner((_, _, _) => Task.FromResult<ISettingsStore>(new InMemorySettings()));
-            var exit = await runner.Run(["--data-root", _dataRoot, "settings", "access", "default", "show"]);
+            var exit = await runner.Run(["--data-root", _dataRoot, "settings", "security", "access", "default", "list"]);
             exit.ShouldBe(0);
         });
 

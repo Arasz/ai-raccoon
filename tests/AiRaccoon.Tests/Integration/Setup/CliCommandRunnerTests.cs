@@ -5,8 +5,8 @@ using AiRaccoon.Infrastructure.Sqlite.Encryption.Providers;
 using AiRaccoon.Setup.Cli;
 using AiRaccoon.Tests.TestHelpers;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup;
 
@@ -52,7 +52,7 @@ public sealed class CliCommandRunnerTests : IDisposable
     [RetryFact]
     public async Task AccessDefaultShow_ReturnsConfigCommandsExitCode()
     {
-        var (exit, stdout, _, _) = await Run(["--data-root", _dataRoot, "settings", "access", "default", "show"]);
+        var (exit, stdout, _, _) = await Run(["--data-root", _dataRoot, "settings", "security", "access", "default", "list"]);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("rw");
@@ -61,7 +61,7 @@ public sealed class CliCommandRunnerTests : IDisposable
     [RetryFact]
     public async Task VerbError_ReturnsInvalidArgument_NotTheEncryptionKeyExitCode()
     {
-        var (exit, _, stderr, _) = await Run(["--data-root", _dataRoot, "settings", "access", "default", "set", "bogus"]);
+        var (exit, _, stderr, _) = await Run(["--data-root", _dataRoot, "settings", "security", "access", "default", "set", "bogus"]);
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         exit.ShouldNotBe(ErrorCode.Key.Unresolved);
@@ -76,7 +76,7 @@ public sealed class CliCommandRunnerTests : IDisposable
     [RetryFact]
     public async Task UserScope_WritesBankUnderDataRoot()
     {
-        var (exit, _, _, config) = await Run(["--data-root", _dataRoot, "encryption", "show"]);
+        var (exit, _, _, config) = await Run(["--data-root", _dataRoot, "encryption", "list"]);
 
         exit.ShouldBe(0);
         config.Options.Scope.ShouldBe(InstallScope.User);
@@ -87,7 +87,7 @@ public sealed class CliCommandRunnerTests : IDisposable
     public async Task ProjectScope_WritesBankUnderDotAiRaccoon()
     {
         var (exit, _, _, config) = await Run(
-            ["--data-root", _dataRoot, "--install-scope", "project", "encryption", "show"]);
+            ["--data-root", _dataRoot, "--install-scope", "project", "encryption", "list"]);
 
         exit.ShouldBe(0);
         config.Options.Scope.ShouldBe(InstallScope.Project);
@@ -100,7 +100,7 @@ public sealed class CliCommandRunnerTests : IDisposable
     [RetryFact]
     public async Task MissingArgument_PrintsTheErrorExactlyOnce()
     {
-        var (exit, _, stderr, _) = await Run(["--data-root", _dataRoot, "settings", "access", "set"], expectParseErrors: true);
+        var (exit, _, stderr, _) = await Run(["--data-root", _dataRoot, "settings", "security", "access", "set"], expectParseErrors: true);
 
         exit.ShouldBe(ErrorCode.Usage.MissingValue);
         CountOccurrences(stderr, "Required argument 'project-id|*' missing for command: 'set'.").ShouldBe(1);
@@ -110,7 +110,8 @@ public sealed class CliCommandRunnerTests : IDisposable
     private static int CountOccurrences(string haystack, string needle)
     {
         var count = 0;
-        for (var index = haystack.IndexOf(needle, StringComparison.Ordinal); index >= 0;
+        for (var index = haystack.IndexOf(needle, StringComparison.Ordinal);
+             index >= 0;
              index = haystack.IndexOf(needle, index + needle.Length, StringComparison.Ordinal))
         {
             count++;
@@ -131,7 +132,7 @@ public sealed class CliCommandRunnerTests : IDisposable
     [RetryFact]
     public async Task EncryptionShow_ResolvesKeyThroughSidecar()
     {
-        var (exit, stdout, _, _) = await Run(["--data-root", _dataRoot, "encryption", "show"]);
+        var (exit, stdout, _, _) = await Run(["--data-root", _dataRoot, "encryption", "list"]);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("source: env");
@@ -158,7 +159,7 @@ public sealed class CliCommandRunnerTests : IDisposable
         // Create the bank first: on a missing bank, unset takes the clean-reset path (exit 0).
         // `encryption show` opens the bank directly (ADR-0075 §5.3 opt-out); a `settings ...` verb
         // no longer would, so it cannot seed this precondition any more.
-        var (seedExit, _, _, _) = await Run(["--data-root", _dataRoot, "encryption", "show"]);
+        var (seedExit, _, _, _) = await Run(["--data-root", _dataRoot, "encryption", "list"]);
         seedExit.ShouldBe(0);
 
         var (exit, _, stderr, _) = await Run(["--data-root", _dataRoot, "encryption", "unset"]);

@@ -141,7 +141,7 @@ public sealed class CliBankWriteTests : IAsyncLifetime
         // and waiting for it to settle keeps it from being mistaken for a write the verb under test
         // made — the assertions below only care about what the verb itself commits.
         var warmup = await RaccoonProcess.RunAsync(
-            ["--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture), "settings", "sweep", "show"],
+            ["--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture), "settings", "maintenance", "sweep", "list"],
             HardCap, TestContext.Current.CancellationToken);
         warmup.ExitCode.ShouldBe(0, $"warm-up failed; stderr: {warmup.Stderr}");
         await WaitForBankToSettleAsync(TestContext.Current.CancellationToken);

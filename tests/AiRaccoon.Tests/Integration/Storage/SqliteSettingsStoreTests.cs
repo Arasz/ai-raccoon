@@ -218,7 +218,7 @@ public sealed class SqliteSettingsStoreTests : IAsyncLifetime
     ///     catching the regression it exists to catch, not just a check that has only ever passed.
     ///     <para />
     ///     The write is a genuine second OS process: the built <c>ai-raccoon</c> binary run via
-    ///     <see cref="RaccoonProcess" />, invoking the real <c>settings queryguard disable</c> CLI verb.
+    ///     <see cref="RaccoonProcess" />, invoking the real <c>settings search guard disable</c> CLI verb.
     ///     Under write-exclusivity (ADR-0075/ADR-0077, WP7) the CLI process itself opens no bank
     ///     connection for this verb — it delegates the write over HTTP to the server, and it is the
     ///     server's own fresh DI graph and connection pool that opens the bank file. Reader and writer

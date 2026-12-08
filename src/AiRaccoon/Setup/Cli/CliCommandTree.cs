@@ -23,7 +23,7 @@ internal static class CliCommandTree
     ///     until it is added here deliberately. nameof keeps the spelling tied to the enum.
     /// </summary>
     private static readonly string TransportHelpName =
-        string.Join('|', new[] { nameof(McpTransport.Proxy), nameof(McpTransport.Http) }.Select(name => name.ToLowerInvariant()));
+        string.Join('|', new[] { nameof(McpTransport.Proxy), nameof(McpTransport.Http) }.Select(static name => name.ToLowerInvariant()));
 
     /// <summary>
     ///     The root launch --port (shared with the bare launch root); serve reads it instance-based
@@ -31,16 +31,16 @@ internal static class CliCommandTree
     /// </summary>
     internal static readonly Option<int> LaunchPortOption = new("--port")
     {
-        Description = "HTTP backend port; a proven listener there is attached to, otherwise one is started on it (1-65535)",
+        Description = "HTTP backend port, 1 to 65535; an existing listener is attached to",
         HelpName = "port",
-        DefaultValueFactory = _ => 7721
+        DefaultValueFactory = static _ => 7721
     };
 
     internal static readonly Option<int> ServePortOption = new("--port")
     {
         Description = "HTTP port to bind; 0 picks a random free port",
         HelpName = "port",
-        DefaultValueFactory = _ => 7721
+        DefaultValueFactory = static _ => 7721
     };
 
     internal static readonly Option<string> ServeIdleTimeoutOption = CreateIdleTimeoutOption();
@@ -53,7 +53,7 @@ internal static class CliCommandTree
     /// <summary>Cycles the server already on the port instead of attaching to it (ADR-0022).</summary>
     internal static readonly Option<bool> ServeRestartOption = new("--restart")
     {
-        Description = $"Stop the {ToolName.Command} server already on the port and serve in its place (a plain start when none is)"
+        Description = $"Stop the {ToolName.Command} server already on the port and serve in its place; a plain start when none is"
     };
 
     internal static readonly Option<string> ServeFormatOption = CreateFormatOption();
@@ -88,24 +88,21 @@ internal static class CliCommandTree
 
     /// <summary>
     ///     Every subsystem's configuration, one node per subsystem (ADR-0076): a new settings-backed
-    ///     subsystem is a node here, not a new top-level family nobody remembers to add.
+    ///     subsystem is a node here, not a new top-level family nobody remembers to add. ADR-0167
+    ///     caps every listed description, so the "operations live at the top level" rule costs one
+    ///     clause here instead of a sentence per node.
     /// </summary>
     private static Command SettingsCommand() =>
         new("settings",
-            "Runtime configuration, one node per subsystem. Operations live at the top level: 'watch registered', 'extract prune', 'noise entries', 'model embedding set', 'model code set', 'encryption', 'serve'.")
+            "Runtime configuration: one node per subsystem; operations stay at the top level")
         {
-            AccessCommand(),
+            SecurityCommand(),
             SettingsModelCommand(),
-            RetrievalCommand(),
-            SweepCommand(),
-            SettingsNoiseCommand(),
-            QueryGuardCommand(),
+            SearchCommand(),
             SyncCommand(),
-            IngestCommand(),
             SettingsWatchCommand(),
-            SettingsExtractCommand(),
             MaintenanceCommand(),
-            PerformanceCommand()
+            MetricsCommand()
         };
 
     /// <summary>
@@ -123,15 +120,14 @@ internal static class CliCommandTree
     {
         root.Add(new Option<McpTransport>("--transport")
         {
-            Description = "MCP transport; proxy (default) relays to one HTTP backend",
+            Description = "MCP transport; proxy relays to one HTTP backend, which is the default",
             HelpName = TransportHelpName
         });
-        root.Add(new Option<string>("--data-root") { Description = "Bank data root (must precede the verb)", HelpName = "path" });
-        root.Add(new Option<InstallScope>("--install-scope") { Description = "Install scope (must precede the verb)", HelpName = "user|project" });
+        root.Add(new Option<string>("--data-root") { Description = "Bank data root; must precede the verb", HelpName = "path" });
+        root.Add(new Option<InstallScope>("--install-scope") { Description = "Install scope; must precede the verb", HelpName = "user|project" });
         root.Add(new Option<bool>("--quiet") { Description = "Quiet mode: Warning and above go to a file beside the bank, nothing reaches stdout/stderr" });
         root.Add(new Option<string>(LogLevelSetting.OptionName)
         {
-            Description = $"Log level for the console, and for the quiet-mode file log under --quiet (warning unless {LogLevelSetting.EnvironmentVariable} says otherwise)",
             HelpName = "trace|debug|information|warning|error|critical"
         });
         root.Add(LaunchPortOption);
@@ -140,71 +136,93 @@ internal static class CliCommandTree
         root.Add(new Option<string>("--applicationName") { Hidden = true });
     }
 
-    private static Command AccessCommand()
+    /// <summary>
+    ///     The two security knobs, and why they are one node: <c>access</c> bounds what a caller may
+    ///     do to a project's rows, <c>scope</c> bounds which disk paths the server may read. Both are
+    ///     server-enforced refusals, so an operator looks for them together.
+    /// </summary>
+    private static Command SecurityCommand()
     {
-        var access = new Command("access", "Access-mode configuration (per-project overrides the global default)");
-        var defaultCmd = new Command("default", "Global default access mode")
+        var access = new Command("access",
+            "Access mode: ro reads, rw writes, full deletes; a project override beats the default");
+        var defaultCmd = new Command("default",
+            "The global default access mode, used when a project has no override")
         {
-            new Command("set", "Sets the global default") { new Argument<string>("mode") { HelpName = "ro|rw|full" } },
-            new Command("show", "Shows the effective global default (row value, else rw)")
+            new Command("set", "Sets the global default access mode") { new Argument<string>("mode") { HelpName = "ro|rw|full" } },
+            new Command("list", "Shows the effective global default: the stored value, else rw")
         };
         access.Add(defaultCmd);
-        access.Add(new Command("set", "Sets a per-project override; '*' targets the global default")
+        access.Add(new Command("set", "Sets a project's access mode; '*' targets the global default")
             { new Argument<string>("project-id") { HelpName = "project-id|*" }, new Argument<string>("mode") { HelpName = "ro|rw|full" } });
-        access.Add(new Command("unset", "Drops a per-project override (falls back to the default)") { new Argument<string>("project-id") { HelpName = "project-id|*" } });
-        var accessList = new Command("list", "Lists the default and every override");
-        accessList.Aliases.Add("show");
-        access.Add(accessList);
-        return access;
+        access.Add(new Command("unset", "Drops a project override so the global default applies again")
+            { new Argument<string>("project-id") { HelpName = "project-id|*" } });
+        access.Add(new Command("list", "Lists the default and every project override"));
+
+        var scope = new Command("scope",
+            "Disk read allowlist: the paths ingest, watches and the watcher may read; empty by default")
+        {
+            new Command("add", "Adds an absolute path to the allowlist; a directory covers its subdirectories")
+                { new Argument<string>("target") { HelpName = "project-id|*" }, new Argument<string>("path") { HelpName = "path" } },
+            new Command("remove", "Removes a path from the allowlist")
+                { new Argument<string>("target") { HelpName = "project-id|*" }, new Argument<string>("path") { HelpName = "path" } },
+            new Command("list", "Lists every target's allowlist, or one target's when a target is given")
+                { new Argument<string?>("target") { HelpName = "project-id|*", Arity = ArgumentArity.ZeroOrOne } }
+        };
+
+        return new Command("security",
+            "Security settings: who may change a project, and which paths the server may read")
+        {
+            access,
+            scope
+        };
     }
 
     /// <summary>
     ///     `model` commands: `model embedding set` selects the memory bank's embedding engine;
     ///     `model code set` selects the code corpus's embedding engine; `model download` fetches
-    ///     models from Hugging Face into &lt;data-root&gt;/models/.
+    ///     models from Hugging Face into &lt;data-root&gt;/models/. Selecting an engine re-embeds the bank
+    ///     or invalidates rows, so it is an operation and stays out of `settings model` (ADR-0076).
     /// </summary>
     private static Command ModelCommand() =>
-        new("model", "Embedding engine selection (for memory embeddings or code corpus); configuration is under 'settings model'")
+        new("model", "Embedding engine selection and download; configuration is under 'settings model'")
         {
             new Command("embedding", "Memory bank embedding engine; configuration is under 'settings model embedding'")
             {
                 new Command("set",
-                    "Sets the memory embedding engine and re-embeds the bank. Blocks all reads and writes until done — minutes on a large bank")
+                    "Selects the memory embedding engine and re-embeds the bank; blocks reads until done")
                 {
                     new Command("local", "Embeds in-process with the bundled ONNX model; optional path overrides it")
                         { new Argument<string?>("path") { HelpName = "path", Arity = ArgumentArity.ZeroOrOne } },
-                    new Command("openai", "Routes through an OpenAI-compatible endpoint; key via --api-key (persisted in settings)")
+                    new Command("openai", "Routes through an OpenAI-compatible endpoint; the key comes from --api-key")
                     {
                         new Argument<string>("model") { HelpName = "model-id" }, new Argument<string?>("base-url") { HelpName = "url", Arity = ArgumentArity.ZeroOrOne },
                         new Option<string>("--api-key") { Description = "API key persisted in the settings table", HelpName = "key" },
-                        new Option<int?>("--dims") { Description = "Output dimension the endpoint returns (sqlite-vec cannot infer it)", HelpName = "n" }
+                        new Option<int?>("--dims") { Description = "Output dimension the endpoint returns; sqlite-vec cannot infer it", HelpName = "n" }
                     }
                 }
             },
-            new Command("code", "Code corpus embedding engine (local only in v1); configuration is under 'settings model code'")
+            new Command("code", "Code corpus embedding engine, local only; configuration is under 'settings model code'")
             {
                 new Command("set", "Activates a model for the code corpus")
                 {
                     // Quoted to users from the search warning, doctor, the MCP instructions and the docs.
                     new Command("default",
-                        "Activates the bundled embedding model (granite-embedding-small-english-r2, the same one memory uses) " +
-                        "for the code corpus and invalidates its embedded rows to 'pending'. Nothing is downloaded."),
+                        "Activates the bundled model for the code corpus and marks its rows pending"),
                     new Command("local",
-                        "Activates a manifest directory for the code corpus and invalidates its embedded rows to 'pending'. " +
-                        "Any manifest dimension is accepted — vec_code is reconciled to it.")
+                        "Activates a manifest directory for the code corpus and marks its rows pending")
                     {
                         new Argument<string>("dir") { HelpName = "dir" }
                     }
                 }
             },
             new Command("download",
-                "Downloads a Hugging Face embedding model into <data-root>/models/<slug> with SHA-256 pins. Does NOT activate — 'model embedding set local <dir>' or 'model code set local <dir>' is the next step.")
+                "Downloads a Hugging Face model with SHA-256 pins; does not activate it")
             {
                 new Argument<string>("repo-id") { HelpName = "repo-id" },
-                new Option<string>("--revision") { Description = "Revision to resolve (default main)", HelpName = "revision" },
+                new Option<string>("--revision") { Description = "Revision to resolve; default main", HelpName = "revision" },
                 new Option<string[]>("--file")
-                    { Description = "Download this repo-relative file instead of auto-selecting onnx/model.onnx (repeatable; external-data siblings are still enumerated)", HelpName = "path" },
-                new Option<string>("--dir") { Description = "Target directory (default <data-root>/models/<slug>)", HelpName = "path" },
+                    { Description = "Download this repo-relative file instead of onnx/model.onnx; repeatable", HelpName = "path" },
+                new Option<string>("--dir") { Description = "Target directory; default <data-root>/models/<slug>", HelpName = "path" },
                 new Option<bool>("--dry-run") { Description = "Resolve and print files, sizes and SHA-256 pins without downloading anything" },
                 new Option<bool>("--yes") { Description = "Skip the size confirmation for downloads larger than 500 MB" }
             }
@@ -212,196 +230,125 @@ internal static class CliCommandTree
 
     private static Command SettingsModelCommand()
     {
-        var model = new Command("model", "Embedding engine configuration (the engine itself is selected by 'model embedding set' or 'model code set')");
-
-        var embedding = new Command("embedding", "Memory bank embedding engine configuration");
-        var embeddingReset = new Command("reset", "Back to default: no engine (FTS5-only search). Never touches the code engine's rows — see 'settings model code reset'.");
-        embeddingReset.Aliases.Add("unset");
-        embeddingReset.Aliases.Add("remove");
-        embedding.Add(embeddingReset);
-        var embeddingShow = new Command("show", "Shows the configured memory embedding provider/model/baseUrl/dims");
-        embeddingShow.Aliases.Add("list");
-        embedding.Add(embeddingShow);
-        model.Add(embedding);
-
-        var code = new Command("code", "Code corpus embedding engine configuration (the engine itself is selected by 'model code set local')");
-        var codeReset = new Command("reset", "Deletes ONLY the code engine rows (embedding.codeModel/codeEngine) — the memory engine is untouched");
-        codeReset.Aliases.Add("unset");
-        codeReset.Aliases.Add("remove");
-        code.Add(codeReset);
-        var codeShow = new Command("show", "Shows the configured code corpus model and engine");
-        codeShow.Aliases.Add("list");
-        code.Add(codeShow);
-        model.Add(code);
-
-        var reset = new Command("reset", "Back to default: no engine (FTS5-only search). Never touches the code engine's rows — see 'settings model code reset'.");
-        reset.Aliases.Add("unset");
-        reset.Aliases.Add("remove");
-        model.Add(reset);
-
-        var show = new Command("show", "Shows the configured provider/model/baseUrl/engine, and the code engine rows when set");
-        show.Aliases.Add("list");
-        model.Add(show);
-
-        model.Add(new Command("threads",
-            "ORT intra-op thread cap for local embedding sessions (0 = ORT default, unset = max(1, logicalCores/2)). " +
-            "Takes effect on the next server restart — sessions are cached per engine fingerprint.")
+        var model = new Command("model", "Embedding engine configuration")
         {
-            new Argument<string>("n") { HelpName = "n" }
-        });
-
-        model.Add(new Command("device",
-            "Where local embedding runs: auto (default), gpu, cpu, mlx or coreml (bundled model, Apple Silicon), " +
-            "or cuda <path> (CUDA provider library). Unavailable devices fall back to gpu, then cpu. Applies on restart.")
-        {
-            new Argument<string>("device") { HelpName = string.Join('|', EmbeddingDeviceSetting.Values) },
-            new Argument<string?>("path") { HelpName = "path-to-provider-library", Arity = ArgumentArity.ZeroOrOne }
-        });
+            new Command("embedding", "Memory bank embedding engine configuration")
+            {
+                new Command("reset", "Back to no engine, so search is FTS5-only; the code engine is untouched")
+            },
+            new Command("code", "Code corpus embedding engine configuration")
+            {
+                new Command("reset", "Deletes only the code engine rows; the memory engine is untouched")
+            },
+            new Command("threads",
+                "Embedding thread cap; 0 lets ONNX Runtime choose, unset uses half the cores")
+            {
+                new Argument<string>("n") { HelpName = "n" }
+            },
+            new Command("device",
+                "Where local embedding runs: auto, gpu, cpu, mlx, coreml or cuda plus a library path")
+            {
+                new Argument<string>("device") { HelpName = string.Join('|', EmbeddingDeviceSetting.Values) },
+                new Argument<string?>("path") { HelpName = "path-to-provider-library", Arity = ArgumentArity.ZeroOrOne }
+            },
+            new Command("list", "Shows the memory engine, and the code engine rows when they are set")
+        };
 
         return model;
     }
 
-    private static Command RetrievalCommand()
+    /// <summary>
+    ///     The search algorithm's knobs, one command per parameter, plus the two switches that gate
+    ///     the read path: the no-fusion-regression reorder (ADR-0078) and the query guard (ADR-0040).
+    ///     A parameter's value is its argument; <c>search list</c> is the only read verb (ADR-0167),
+    ///     so no parameter carries its own <c>show</c>.
+    /// </summary>
+    private static Command SearchCommand()
     {
-        var retrieval = new Command("retrieval", "Retrieval configuration");
-        var alpha = new Command("alpha", "Dual-vector fusion alpha")
+        var search = new Command("search",
+            "Search algorithm parameter configuration: fusion, weights, windows and thresholds")
         {
-            new Command("set", "Sets retrieval.structureAlpha (0..1, default 0.5)") { new Argument<string>("alpha") { HelpName = "0..1" } },
-            new Command("show", "Shows the current alpha (row value, else 0.5)")
+            SearchParameter("rrfk",
+                "RRF cut-off k; a larger k flattens rank influence; integer 1 or more, default 60"),
+            SearchParameter("fts-weight",
+                "Weight of the keyword leg in RRF fusion; integer 0 or more, default 1"),
+            SearchParameter("vector-weight",
+                "Weight of the vector leg in RRF fusion; integer 0 or more, default 1"),
+            SearchParameter("source-lambda",
+                "Boost for a chunk whose sibling sits next to it; 0 to 1, default 0.1"),
+            SearchParameter("consolidation",
+                "Sibling visibility floor and weak-sibling merge gap; 0 or more, default 0.1"),
+            SearchParameter("doc-formula",
+                "Document score taken from its chunks: max or sum, default max", "max|sum"),
+            SearchParameter("window",
+                "Candidates per modality before fusion: max3x100 or max5x50, default max3x100", "max3x100|max5x50"),
+            SearchParameter("alpha", "Dual-vector structure alpha; 0 to 1, default 0.5"),
+            new Command("fusion",
+                "No-fusion-regression reorder; off by default, enable arms it and records evidence")
+            {
+                new Command("enable", "Arms the reorder and its evidence collection; not the default"),
+                new Command("disable", "Back to the baseline fusion, which is the default"),
+                new Command("list", "Shows whether the reorder is armed, and names the default")
+            }
         };
-        retrieval.Add(alpha);
-        var fusion = new Command("fusion",
-            "No-fusion-regression reorder: keeps a result from ranking below where its best single modality put it. OFF by default — 'fusion enable' arms it and starts recording how it differs from the baseline.")
-        {
-            new Command("enable", "Arms the reorder and its evidence collection (not the default)"),
-            new Command("disable", "Back to the baseline fusion (the default)")
-        };
-        var fusionShow = new Command("show", "Shows whether the reorder is armed, and names the default");
-        fusionShow.Aliases.Add("list");
-        fusion.Add(fusionShow);
-        retrieval.Add(fusion);
 
-        // One set|show pair per retrieval option (SearchParameterSettingsKeys), plus a
-        // show-all answering "what does a search run with?" in one call.
-        retrieval.Add(RetrievalOptionCommand("rrfk", "Sets retrieval.rrfK (integer >= 1, default 60)",
-            "Shows the current retrieval.rrfK (row value, else 60)"));
-        retrieval.Add(RetrievalOptionCommand("fts-weight", "Sets retrieval.ftsWeight (integer >= 0, default 1)",
-            "Shows the current retrieval.ftsWeight (row value, else 1)"));
-        retrieval.Add(RetrievalOptionCommand("vector-weight", "Sets retrieval.vectorWeight (integer >= 0, default 1)",
-            "Shows the current retrieval.vectorWeight (row value, else 1)"));
-        retrieval.Add(RetrievalOptionCommand("source-lambda", "Sets retrieval.sourceLambda (0..1, default 0.1)",
-            "Shows the current retrieval.sourceLambda (row value, else 0.1)"));
-        retrieval.Add(RetrievalOptionCommand("consolidation", "Sets retrieval.consolidationThreshold (>= 0, default 0.1)",
-            "Shows the current retrieval.consolidationThreshold (row value, else 0.1)"));
-        retrieval.Add(RetrievalOptionCommand("doc-formula", "Sets retrieval.docScoreFormula (max|sum, default max)",
-            "Shows the current retrieval.docScoreFormula (row value, else max)"));
-        retrieval.Add(RetrievalOptionCommand("window", "Sets retrieval.candidateWindow (max3x100|max5x50, default max3x100)",
-            "Shows the current retrieval.candidateWindow (row value, else max3x100)"));
-        var showAll = new Command("show-all", "Shows every retrieval option with its source (setting or default)");
-        showAll.Aliases.Add("list");
-        retrieval.Add(showAll);
-        return retrieval;
+        var guard = new Command("guard",
+            "Query guard: refuses a query that is machine output, annotates log-like text")
+        {
+            new Command("enable", "Arms the query guard, which is the default"),
+            new Command("disable", "Disarms the query guard; every query runs untouched"),
+            new Command("shadow",
+                "Shadow mode records verdicts without refusing or annotating; off by default")
+            {
+                new Command("enable", "Arms shadow mode"),
+                new Command("disable", "Disarms shadow mode, so the guard acts on its verdicts")
+            },
+            new Command("list", "Shows whether the query guard and shadow mode are enabled")
+        };
+        search.Add(guard);
+
+        search.Add(new Command("list", "Shows every search parameter with its stored value or its default"));
+        return search;
     }
 
-    private static Command RetrievalOptionCommand(string name, string setDescription, string showDescription) =>
-        new(name, setDescription)
-        {
-            new Command("set", setDescription) { new Argument<string>("value") { HelpName = "value" } },
-            new Command("show", showDescription)
-        };
+    private static Command SearchParameter(string name, string description, string valueHelp = "value") => new(name, description) { new Argument<string>("value") { HelpName = valueHelp } };
 
-    private static Command SweepCommand()
-    {
-        var sweep = new Command("sweep",
-            "Background reaper configuration: the kill switch, the cadence and the rating threshold it deletes below. The reaper is ON by default — 'sweep disable' is how you disarm it. Per-entry TTLs are data, set by the update_memory tool, not configured here.")
-        {
-            new Command("enable", "Arms the background reaper (the default: it deletes expired entries on its cadence)"),
-            new Command("disable", "Disarms the background reaper — nothing is deleted until it is enabled again"),
-            new Command("interval-hours", "Sets the reaper cadence in hours (1..8760, default 24); applies live, no server restart needed")
-                { new Argument<string>("hours") { HelpName = "1..8760" } }
-        };
-        var threshold = new Command("threshold", "Sweep rating threshold")
-        {
-            new Command("set", "Sets sweep.threshold (0..1, default 0.3)") { new Argument<string>("threshold") { HelpName = "0..1" } }
-        };
-        sweep.Add(threshold);
-        var show = new Command("show", "Shows the whole policy: enabled, interval hours and threshold (row values, else the defaults)");
-        show.Aliases.Add("list");
-        sweep.Add(show);
-        return sweep;
-    }
-
-    private static Command SettingsNoiseCommand()
-    {
-        var noise = new Command("noise",
-            "Pre-write noise rejection: the kill switch for the deterministic Hermes background-process-log filter. Rejection is ON by default — 'noise disable' is how you disarm it. Entries the filter rejected are read via 'noise entries', not here — that reads the noise_entries data table, not settings.")
-        {
-            new Command("enable", "Arms pre-write noise rejection (the default)"),
-            new Command("disable", "Disarms pre-write noise rejection — every write is stored, even ones a policy would otherwise refuse")
-        };
-        var show = new Command("show", "Shows whether pre-write noise rejection is enabled");
-        show.Aliases.Add("list");
-        noise.Add(show);
-        return noise;
-    }
-
-    /// <summary>The noise_entries table is data, not configuration, so summarizing it stays top level.</summary>
+    /// <summary>
+    ///     The noise_entries table is data, not configuration, so summarizing it stays top level while
+    ///     its kill switch lives under maintenance (ADR-0167).
+    /// </summary>
     private static Command NoiseCommand() =>
-        new("noise", "Rejected-write training data. Rejection is CONFIGURED under 'settings noise'.")
+        new("noise", "Rejected writes kept as training data; the filter is configured under 'settings maintenance noise'")
         {
-            new Command("entries", "Summarizes noise_entries — the training-data source for a future noise learner")
+            new Command("entries", "Summarizes noise_entries, the training-data source for a future noise learner")
         };
-
-    private static Command QueryGuardCommand()
-    {
-        var queryGuard = new Command("queryguard",
-            "Read-path query guard: refuses a query that is itself machine output (e.g. a pasted background-process notification) and annotates one that merely contains log-like content. Armed by default — 'queryguard disable' is how you disarm it.")
-        {
-            new Command("enable", "Arms the read-path query guard (the default)"),
-            new Command("disable", "Disarms the read-path query guard — every query runs untouched, even ones a policy would otherwise refuse or annotate")
-        };
-        var shadow = new Command("shadow",
-            "Shadow mode: records what the guard would have done without refusing or annotating anything — measure real traffic before enabling")
-        {
-            new Command("enable", "Arms shadow mode (off by default)"),
-            new Command("disable", "Disarms shadow mode (the default): the guard acts on its verdicts")
-        };
-        queryGuard.Add(shadow);
-        var show = new Command("show", "Shows whether the guard and shadow mode are enabled");
-        show.Aliases.Add("list");
-        queryGuard.Add(show);
-        return queryGuard;
-    }
 
     private static Command SyncCommand()
     {
         var sync = new Command("sync", "Cloud sync configuration");
-        var add = new Command("add", "Adds cloud sync");
-        var s3 = new Command("s3", "S3-compatible endpoint (credentials are persisted in the settings table, or use --cli for the AWS credential chain)")
+        var add = new Command("add", "Adds a cloud sync target");
+        var s3 = new Command("s3",
+            "S3-compatible endpoint; --cli uses the AWS credential chain instead of stored keys")
         {
             new Argument<string>("url") { HelpName = "url" },
             new Option<string>("--bucket") { Description = "S3 bucket name", HelpName = "name", Required = true },
             new Option<string>("--region") { Description = "S3 region", HelpName = "name" },
-            new Option<string>("--object-key") { Description = "S3 object key (default memory-<projectId>.db)", HelpName = "key" },
-            new Option<bool>("--cli") { Description = "Use the AWS default credential chain (aws configure / aws sso login); no key prompts" }
+            new Option<string>("--object-key") { Description = "S3 object key, default memory-<projectId>.db", HelpName = "key" },
+            new Option<bool>("--cli") { Description = "Use the AWS default credential chain; no key prompts" }
         };
         add.Add(s3);
-        var azure = new Command("azure", "Azure Blob container (connection string prompted, or --cli with DefaultAzureCredential)")
+        var azure = new Command("azure",
+            "Azure Blob container; --cli uses DefaultAzureCredential instead of a prompt")
         {
             new Argument<string>("container") { HelpName = "name" },
-            new Option<string>("--object-key") { Description = "Azure blob name (default memory-<projectId>.db)", HelpName = "key" },
-            new Option<bool>("--cli") { Description = "Use DefaultAzureCredential (az login); no connection-string prompt" },
-            new Option<string>("--account") { Description = "Azure storage account name (required with --cli)", HelpName = "name" }
+            new Option<string>("--object-key") { Description = "Azure blob name, default memory-<projectId>.db", HelpName = "key" },
+            new Option<bool>("--cli") { Description = "Use DefaultAzureCredential; no connection-string prompt" },
+            new Option<string>("--account") { Description = "Azure storage account name, required with --cli", HelpName = "name" }
         };
         add.Add(azure);
         sync.Add(add);
-        var remove = new Command("remove", "Back to default: sync off");
-        remove.Aliases.Add("reset");
-        remove.Aliases.Add("unset");
-        sync.Add(remove);
-        var show = new Command("show", "Shows the sync configuration (keys redacted)");
-        show.Aliases.Add("list");
-        sync.Add(show);
+        sync.Add(new Command("remove", "Back to sync off"));
+        sync.Add(new Command("list", "Shows the sync configuration, with its keys redacted"));
         return sync;
     }
 
@@ -409,20 +356,16 @@ internal static class CliCommandTree
     {
         var encryption = new Command("encryption", "Bank encryption source configuration");
         var bitwarden = new Command("bitwarden",
-            "Configures Bitwarden Secrets Manager as the bank key source (interactive ids; rekeys the bank)")
+            "Configures Bitwarden Secrets Manager as the key source and rekeys the bank")
         {
-            new Option<string>("-t") { Description = "access token for this run only — never persisted; defaults to BWS_ACCESS_TOKEN", HelpName = "token" }
+            new Option<string>("-t") { Description = "Access token for this run only, never persisted; defaults to BWS_ACCESS_TOKEN", HelpName = "token" }
         };
         encryption.Add(bitwarden);
         encryption.Add(new Command("1password",
-            "Configures the 1Password CLI (op) as the bank key source (prompts for an op:// secret reference to an SSH Key item; authenticates through the inherited OP_SERVICE_ACCOUNT_TOKEN or the desktop app; rekeys the bank)"));
-        var show = new Command("show", "Shows the current encryption source");
-        show.Aliases.Add("list");
-        encryption.Add(show);
-        var unset = new Command("unset", "Returns to the env default (rekeys the bank when AIRACCOON_DB_PASSPHRASE is set)");
-        unset.Aliases.Add("reset");
-        unset.Aliases.Add("remove");
-        encryption.Add(unset);
+            "Configures the 1Password CLI as the key source and rekeys the bank"));
+        encryption.Add(new Command("list", "Shows the current encryption source"));
+        encryption.Add(new Command("unset",
+            "Returns to the env default; rekeys the bank when the passphrase is set"));
         encryption.Add(new Command("migrate", "Rekeys a bank still encrypted under the old key derivation"));
         return encryption;
     }
@@ -433,26 +376,26 @@ internal static class CliCommandTree
     /// </summary>
     private static Command RepairCommand() =>
         new("repair",
-            "Fixes bank-state drift by asking the server to repair it. chunk-index fixes wrong chunk positions; reingest re-processes files a chunker change made unreproducible; project-ids folds fragment ids into one.")
+            "Fixes bank-state drift by asking the server to repair it; every verb reports first")
         {
             new Command("chunk-index",
-                "Use this when chunk positions drifted from document order. Reports by default; --apply asks the server to fix them.")
+                "Reports chunk positions that drifted from document order; --apply fixes them")
             {
-                new Option<bool>("--apply") { Description = "Ask the server to fix the positions on its next maintenance poll (~15s)" }
+                new Option<bool>("--apply") { Description = "Ask the server to fix the positions on its next maintenance poll" }
             },
             new Command("reingest",
-                "Use this when a chunker change makes stored chunks unreproducible. Reports by default; --apply asks the server to re-ingest them.")
+                "Reports files a chunker change made unreproducible; --apply re-ingests them on the server")
             {
-                new Option<bool>("--apply") { Description = "Ask the server to re-ingest the files on its next maintenance poll (~15s)" }
+                new Option<bool>("--apply") { Description = "Ask the server to re-ingest the files on its next maintenance poll" }
             },
             new Command("project-ids",
-                "Use this when several project ids name the same project. Diagnoses by default; --apply asks the server to fold them.")
+                "Diagnoses fragment project ids naming one project; --apply folds them")
             {
-                new Option<bool>("--apply") { Description = "Ask the server to fold the ids on its next maintenance poll (~15s)" },
-                new Option<bool>("--queue-only") { Description = "With --apply: queue one request and exit without waiting for the run-until-fixed loop to converge" },
-                new Option<bool>("--diagnose") { Description = "Show the id clusters without queueing anything (the default)" },
+                new Option<bool>("--apply") { Description = "Ask the server to fold the ids on its next maintenance poll" },
+                new Option<bool>("--queue-only") { Description = "With --apply: queue one request and exit without waiting for the run to converge" },
+                new Option<bool>("--diagnose") { Description = "Show the id clusters without queueing anything, which is the default" },
                 new Option<string?>("--map")
-                    { Description = "JSON alias map override; defaults to <data-root>/project-id-map.json when present, otherwise the empty map plans no folds", HelpName = "path" }
+                    { Description = "JSON alias map override; defaults to <data-root>/project-id-map.json, else the empty map", HelpName = "path" }
             }
         };
 
@@ -467,11 +410,11 @@ internal static class CliCommandTree
                     new Argument<string>("id") { HelpName = "project-id" },
                     new Option<string>("--name") { Description = "Repository name to record; fills an unset name, never overwrites one", HelpName = "name" }
                 },
-                new Command("get", "Prints the one project id registered under a name (exit 18: none, 19: several)")
+                new Command("get", "Prints the one project id registered under a name; exits 18 or 19")
                 {
                     new Option<string>("--name") { Description = "Repository name, matched exactly and case-sensitively", HelpName = "name", Required = true }
                 },
-                new Command("check", "Prints whether a project id is known, unknown or retired (exit 18 unless known)")
+                new Command("check", "Prints whether a project id is known, unknown or retired; exit 18 unless known")
                 {
                     new Argument<string>("id") { HelpName = "project-id" }
                 }
@@ -484,7 +427,7 @@ internal static class CliCommandTree
     /// </summary>
     private static Command DoctorCommand() =>
         new("doctor",
-            "Shows the bank schema/version, code engine state, and embedding settings without changing the bank. Use this when a bank looks mismatched or a search result feels wrong.");
+            "Shows bank schema and version, code engine state and embedding settings; read-only");
 
     /// <summary>
     ///     The bank's error log (ADR-0156): `dump` reads it and `prune` sheds it. A read-only verb that
@@ -493,62 +436,42 @@ internal static class CliCommandTree
     private static Command LogsCommand()
     {
         var dump = new Command("dump",
-            "Prints the bank's error log read-only — each entry with its stack, app version, settings snapshot and the metrics rows sharing its trace id. Never changes the bank; 'logs prune' sheds it.")
+            "Prints the bank error log with each entry's stack, app version and settings snapshot")
         {
             new Option<string?>("--since")
-                { Description = "Only entries at or after this point: a span back from now (30m, 24h, 7d) or an instant (2026-12-05T12:00:00Z)", HelpName = "span|instant" },
+                { Description = "Only entries at or after this point: a span back from now, or an instant", HelpName = "span|instant" },
             new Option<string?>("--until") { Description = "Only entries at or before this point, in the same forms", HelpName = "span|instant" },
             new Option<string?>("--level") { Description = "Only this level: Warning, Error or Critical", HelpName = "level" },
             new Option<string?>("--project-id") { Description = "Only entries recorded for this project", HelpName = "id" },
-            new Option<string?>("--trace-id") { Description = "Only entries with this trace id (32 lowercase hex)", HelpName = "hex" },
-            new Option<int?>("--limit") { Description = "Most entries to print (1..10000; default 100)", HelpName = "N" }
+            new Option<string?>("--trace-id") { Description = "Only entries with this trace id, 32 lowercase hex", HelpName = "hex" },
+            new Option<int?>("--limit") { Description = "Most entries to print, 1 to 10000; default 100", HelpName = "N" }
         };
 
         return new Command("logs",
-            "The bank's error log: 'logs dump' reads it without changing the bank, 'logs prune' rolls the rows past the retention window up and deletes them.")
+            "The bank error log: 'logs dump' reads it, 'logs prune' sheds it")
         {
             dump,
             new Command("prune",
-                "Rolls up and deletes the log rows past the retention window, exactly as the server's own reaper does — the same service, so there is one definition of the rule.")
+                "Rolls up and deletes the log rows past the retention window, as the server reaper does")
         };
     }
-
-    private static Command ScopeCommand(string description) =>
-        new("scope", description)
-        {
-            new Command("add", "Adds a scope path (normalized absolute, deduped, re-sorted)")
-                { new Argument<string>("target") { HelpName = "project-id|*" }, new Argument<string>("path") { HelpName = "path" } },
-            new Command("remove", "Removes a scope path")
-                { new Argument<string>("target") { HelpName = "project-id|*" }, new Argument<string>("path") { HelpName = "path" } },
-            new Command("list", "Lists a target's scope allowlist") { new Argument<string>("target") { HelpName = "project-id|*" } }
-        };
-
-    private static Command IngestCommand() =>
-        new("ingest",
-            "Ingestion configuration. The scope allowlist bounds every path the server reads from disk — ingest, add_watch and the file watcher. It is empty by default, so a project ingests nothing until a scope is added.")
-        {
-            ScopeCommand("Scope allowlist (absolute paths, covers dir + subdirs) — the paths this server may read")
-        };
 
     /// <summary>The project decision graph, read and written only through the server.</summary>
     private static Command DecisionsCommand()
     {
         var register = new Command("register",
-            "Registers a task in the project's server order (same as register_decision_task); register it at work start, before its first decision. " +
-            "Without --session-id/--request-id the CLI generates them and prints them to stderr before sending; pass them back to retry safely.")
+            "Registers a task before its first decision; the CLI generates the request ids")
         {
             ProjectIdOption(),
             new Option<string>("--task-id") { Description = "The task's identity", HelpName = "task", Required = true },
             new Option<string>("--title") { Description = "The task's title", HelpName = "text", Required = true },
-            new Option<string?>("--source-ref") { Description = "Where the task is tracked (a URI); never fetched", HelpName = "uri" },
+            new Option<string?>("--source-ref") { Description = "Where the task is tracked, as a URI; never fetched", HelpName = "uri" },
             new Option<string?>("--session-id") { Description = "The writing session, for an exact retry", HelpName = "id" },
             new Option<string?>("--request-id") { Description = "The request identity, for an exact retry", HelpName = "id" }
         };
 
         var record = new Command("record",
-            "Records one decision (same as record_decision) under a registered task; an unregistered task is refused. --input names a JSON file holding the record fields " +
-            "(title, category, scenario, outcome, reasoning, and optionally status, confidence, maker, alternatives, consequences, sources, validFrom, validUntil). " +
-            "Without --session-id/--request-id the CLI generates them and prints them to stderr before sending; pass them back to retry safely.")
+            "Records one decision under a registered task, from a JSON file named by --input")
         {
             ProjectIdOption(),
             new Option<string>("--task-id") { Description = "The registered task the decision belongs to", HelpName = "task", Required = true },
@@ -557,7 +480,8 @@ internal static class CliCommandTree
             new Option<string?>("--request-id") { Description = "The request identity, for an exact retry", HelpName = "id" }
         };
 
-        var get = new Command("get", "One decision (same as get_decision): its current version, or every version with --history, as JSON (default) or Markdown.")
+        var get = new Command("get",
+            "Prints one decision, its current version or every version with --history")
         {
             new Argument<string>("decision") { Description = "The decision's id" },
             ProjectIdOption(),
@@ -566,58 +490,50 @@ internal static class CliCommandTree
         };
 
         var query = new Command("query",
-            "Current decision summaries (same as query_decisions) as JSON: literal --query text matched by full-text search, optionally narrowed to one --category. " +
-            "With neither, lists the project's decisions by id.")
+            "Prints matching decision summaries; with no text it lists every decision by id")
         {
             ProjectIdOption(),
-            new Option<string?>("--query") { Description = "Literal search text (1-2000 characters)", HelpName = "text" },
+            new Option<string?>("--query") { Description = "Literal search text, 1 to 2000 characters", HelpName = "text" },
             new Option<string?>("--category") { Description = "Only decisions in this category", HelpName = "category" }
         };
 
         var export = new Command("export",
-            "Writes the complete selected snapshot — every decision version, edge history, boundary stubs, referenced tasks and import records — as JSON (default, lossless) or Markdown (for reading). " +
-            "Selects the latest task by default. The output is plaintext even for an encrypted bank. Without --output the answer is read in full before printing, but a failure while printing " +
-            "(a closed pipe, Ctrl-C) can leave partial output on stdout, so check the exit status. With --output the file is written beside the destination and published only once complete, " +
-            "so a nonzero exit leaves the destination untouched; an existing file is refused without --force.")
+            "Writes the complete decision snapshot as JSON or Markdown; plaintext, even encrypted")
         {
             ProjectIdOption(),
             ChoiceOption("--format", "json", "json", "markdown"),
-            new Option<string?>("--output") { Description = "Publish to this file atomically instead of stdout (owner-only on POSIX)", HelpName = "path" },
+            new Option<string?>("--output") { Description = "Publish to this file atomically instead of stdout; owner-only on POSIX", HelpName = "path" },
             new Option<bool>("--force") { Description = "Replace an existing --output file" }
         };
         AddTaskSelection(export);
 
         var preview = new Command("preview",
-            "A compact, budgeted summary of the selected tasks' decisions and direct links, as plain text (default) or JSON. Selects the latest task by default; " +
-            "--all still applies the display limits — only export is complete. Terminal controls in decision text are replaced before printing.")
+            "Prints a compact, budgeted summary of the selected tasks' decisions and links")
         {
             ProjectIdOption(),
             ChoiceOption("--format", "text", "text", "json"),
-            new Option<int?>("--max-decisions") { Description = "Decisions shown (1-100; server default 20)", HelpName = "N" },
-            new Option<int?>("--max-edges") { Description = "Edges shown (0-200; server default 30)", HelpName = "N" },
-            new Option<int?>("--max-chars") { Description = "Text budget in Unicode scalar values (1000-50000; server default 12000)", HelpName = "N" }
+            new Option<int?>("--max-decisions") { Description = "Decisions shown, 1 to 100; server default 20", HelpName = "N" },
+            new Option<int?>("--max-edges") { Description = "Edges shown, 0 to 200; server default 30", HelpName = "N" },
+            new Option<int?>("--max-chars") { Description = "Text budget in Unicode scalar values, 1000 to 50000; server default 12000", HelpName = "N" }
         };
         AddTaskSelection(preview);
 
         var import = new Command("import-semantica",
-            "One-time import of a Semantica 0.7.0 export_graph JSON file into the project's decision graph, with an operator-written mapping. " +
-            "Without --apply it is a dry run: the report goes to stdout, and a clean report prints the exact --apply command on stderr. " +
-            "--apply needs --request-id, --source-digest, --mapping-digest and --expected-project-revision from that preview; --session-id defaults to the request id. " +
-            "Each file may be at most 10 MiB.")
+            "Imports a Semantica export_graph file into the decision graph; a dry run unless --apply")
         {
             ProjectIdOption(),
             new Option<string>("--input") { Description = "The Semantica export_graph JSON file", HelpName = "path", Required = true },
             new Option<string>("--mapping") { Description = "The mapping JSON file", HelpName = "path", Required = true },
             new Option<bool>("--apply") { Description = "Write the import; without it the command only previews" },
             new Option<string?>("--request-id") { Description = "With --apply: the request identity, for an exact retry", HelpName = "id" },
-            new Option<string?>("--session-id") { Description = "With --apply: the writing session (default: the request id)", HelpName = "id" },
+            new Option<string?>("--session-id") { Description = "With --apply: the writing session; default the request id", HelpName = "id" },
             new Option<string?>("--source-digest") { Description = "With --apply: the sourceDigest the preview reported", HelpName = "hex" },
             new Option<string?>("--mapping-digest") { Description = "With --apply: the mappingDigest the preview reported", HelpName = "hex" },
             new Option<long?>("--expected-project-revision") { Description = "With --apply: the projectRevision the preview reported", HelpName = "N" }
         };
 
         return new Command("decisions",
-            "The project decision graph through the server (the CLI never opens the bank): register tasks, record, get and query decisions, export complete snapshots, preview compact summaries.")
+            "The project decision graph through the server: register, record, query, export")
         {
             new Command("task", "Decision tasks: the unit export and preview select by") { register },
             record,
@@ -635,7 +551,7 @@ internal static class CliCommandTree
     {
         var option = new Option<string>(name)
         {
-            Description = $"Output format: {string.Join('|', choices)} (default {defaultValue})",
+            Description = $"Output format: {string.Join('|', choices)}; default {defaultValue}",
             HelpName = "format",
             DefaultValueFactory = _ => defaultValue
         };
@@ -646,9 +562,9 @@ internal static class CliCommandTree
     /// <summary>--tasks N, --all and repeated --task-id: at most one of them; none means the server's default (the latest task).</summary>
     private static void AddTaskSelection(Command command)
     {
-        var tasks = new Option<int?>("--tasks") { Description = "The latest N registered tasks, not N decisions (1-1000)", HelpName = "N" };
+        var tasks = new Option<int?>("--tasks") { Description = "The latest N registered tasks, not N decisions; 1 to 1000", HelpName = "N" };
         var all = new Option<bool>("--all") { Description = "Every task in the project" };
-        var taskIds = new Option<string[]>("--task-id") { Description = "A named task; repeat for several (up to 100)", HelpName = "task" };
+        var taskIds = new Option<string[]>("--task-id") { Description = "A named task; repeat for several, up to 100", HelpName = "task" };
         tasks.Validators.Add(result =>
         {
             if (result.GetValueOrDefault<int?>() is { } count and (< 1 or > 1000))
@@ -674,102 +590,71 @@ internal static class CliCommandTree
     /// <summary>The watches table is data, not configuration, so registering and listing watches stays top level.</summary>
     private static Command WatchCommand() =>
         new("watch",
-            "Registered watches: add, remove, live status and the raw registration list. Watching is CONFIGURED under 'settings watch' (enable) and 'settings ingest scope' (allowlist); 'watch add' and the add_watch MCP tool register through the same server-side checks.")
+            "Registered watches: add, remove, status and the registration list; configured in settings")
         {
             new Command("add",
-                    "Registers a file or directory to be mirrored into the project's memory (same checks and result as add_watch). Watching must be enabled and the path inside the ingest scope; a path inside an existing watch is refused, a broader one prunes the watches it contains.")
+                    "Registers a file or directory to be mirrored into memory; the same checks as add_watch")
                 { new Argument<string>("project-id") { HelpName = "project-id" }, new Argument<string>("path") { HelpName = "path" } },
-            new Command("remove", "Stops watching a path and removes its registration (same as remove_watch); removing a path that is not watched is a no-op.")
+            new Command("remove", "Removes a watch; removing a path that is not watched is a no-op")
                 { new Argument<string>("project-id") { HelpName = "project-id" }, new Argument<string>("path") { HelpName = "path" } },
             new Command("status",
-                    "Shows each registered watch's live state (scanning/healthy/retrying/stopped), last sync and last error (same as get_watch_status); without a project id, every project's watches.")
+                    "Shows each watch's live state, last sync and last error")
                 { new Argument<string?>("project-id") { HelpName = "project-id", Arity = ArgumentArity.ZeroOrOne } },
             new Command("registered",
-                    "Lists every REGISTERED watch (project, path, registered at, last change) from the watches table. Use 'watch status' for live state (scanning/healthy/…).")
+                    "Lists every registered watch: project, path, registered at, last change")
                 { new Argument<string?>("project-id") { HelpName = "project-id", Arity = ArgumentArity.ZeroOrOne } }
         };
 
-    private static Command SettingsWatchCommand()
-    {
-        var watch = new Command("watch",
-            "Watch configuration: enable/disable and concurrency per target. This node CONFIGURES watching — it does not register watches; use 'watch add' to register and 'watch registered' to list registrations.")
+    private static Command SettingsWatchCommand() =>
+        new("watch", "Watch configuration: enable, concurrency and removal per target; registers nothing")
         {
-            new Command("enable", "Enables or disables watching for a target (configuration only — does not register a watch; use 'watch add' or add_watch to register)")
+            new Command("enable", "Enables or disables watching for a target; registers no watch")
                 { new Argument<string>("target") { HelpName = "project-id|*" }, new Argument<bool>("enabled") { HelpName = "true|false", Arity = ArgumentArity.ExactlyOne } },
-            new Command("disable", "Alias for enable … false")
+            new Command("disable", "Alias for enable with false")
                 { new Argument<string>("target") { HelpName = "project-id|*" }, new Argument<bool>("enabled") { HelpName = "true|false", Arity = ArgumentArity.ExactlyOne } },
-            new Command("concurrency", "Sets the watcher concurrency (1..16, default 4)")
+            new Command("concurrency", "Watcher concurrency, 1 to 16, default 4")
                 { new Argument<string>("target") { HelpName = "project-id|*" }, new Argument<int>("value") { HelpName = "1..16" } },
-            new Command("remove", "Removes all watch config rows for a target") { new Argument<string>("target") { HelpName = "project-id|*" } }
+            new Command("remove", "Removes every watch config row for a target")
+                { new Argument<string>("target") { HelpName = "project-id|*" } },
+            new Command("list", "Shows each target's watch configuration: enabled, concurrency, scope")
         };
-        var list = new Command("list", "Lists each target's watch CONFIGURATION (enabled, concurrency, scope) — not registered watches; use 'watch registered' for those");
-        list.Aliases.Add("show");
-        watch.Add(list);
-        return watch;
-    }
 
     /// <summary>`share candidates list|reject`: the operator's review of the propose tier, served by the running server.</summary>
     private static Command ShareCommand()
     {
         var list = new Command("list",
-            "Lists the propose tier: sharing candidates waiting for review, ranked by score. Values are previews unless --full is given.")
+            "Lists the propose tier: candidates awaiting review, ranked by score")
         {
             new Option<string?>("--project-id") { Description = "The project whose queue to list; omit with --all-projects", HelpName = "id" },
-            new Option<int>("--limit") { Description = "Maximum rows (default 50)", HelpName = "n", DefaultValueFactory = _ => 50 },
+            new Option<int>("--limit") { Description = "Maximum rows; default 50", HelpName = "n", DefaultValueFactory = _ => 50 },
             new Option<bool>("--full") { Description = "Prints each candidate's full value instead of a preview" },
             new Option<bool>("--all-projects") { Description = "Lists every project's queue; required when --project-id is omitted" }
         };
         var reject = new Command("reject",
-            "Removes candidates from the propose tier without sharing them. Without --hash it clears the project's whole queue. An unknown hash rejects nothing.")
+            "Removes candidates from the propose tier; without --hash it clears the queue")
         {
             new Option<string>("--project-id") { Description = "The project whose queue to change", HelpName = "id", Required = true },
             new Option<string?>("--hash") { Description = "The candidate to reject; omit to clear the whole queue", HelpName = "hash" }
         };
-        return new Command("share", "Shared-tier operations, through the running server")
+        return new Command("share", "Shared-tier operations through the running server")
         {
-            new Command("candidates", "The propose tier: candidates that the extraction pass or share_memory queued for review") { list, reject }
+            new Command("candidates", "The propose tier: candidates the extraction pass or share_memory queued")
+            {
+                list,
+                reject
+            }
         };
     }
 
     /// <summary>`extract prune` deletes promotion_queue rows (ADR-0023), so it is an operation.</summary>
     private static Command ExtractCommand() =>
-        new("extract", "Shared-extraction operations. The service is CONFIGURED under 'settings extract'.")
+        new("extract",
+            "Shared-extraction operations: prune the promotion queue; configured in settings")
         {
             new Command("prune",
-                    "Reports promotion_queue rows whose backing entry is gone. Reports per-project counts by default; --apply removes them. Idempotent.")
+                    "Reports promotion-queue rows whose backing entry is gone; --apply removes them")
                 { new Option<bool>("--apply") { Description = "Removes the orphaned rows instead of only reporting them" } }
         };
-
-    private static Command SettingsExtractCommand()
-    {
-        var extract = new Command("extract",
-            "Background shared-extraction configuration: enables or disables the hosted service that periodically checks each project's committed memories and extracts the shared-worthy ones, and sets its mode (propose logs candidates; promote shares them).")
-        {
-            new Command("enable", "Enables or disables the background shared-extraction service (disabled by default; promote mode shares data between projects)")
-                { new Argument<bool>("enabled") { HelpName = "true|false" } },
-            new Command("mode", "Sets the extraction mode: propose (default, logs ranked candidates) or promote (shares the top candidates into the shared tier)")
-                { new Argument<string>("mode") { HelpName = "propose|promote" } },
-            new Command("interval", "Sets the extraction pass interval in minutes (positive integer; default 30)")
-                { new Argument<string>("minutes") { HelpName = "minutes" } },
-            new Command("capacity", "Sets the propose-tier queue capacity (positive integer; default 1000) — the total queued candidates across projects, split into per-project reservations")
-                { new Argument<string>("capacity") { HelpName = "capacity" } },
-            new Command("auto-promote-threshold",
-                    "Sets the score-gated auto-promote threshold (0..4, e.g. 3.5) or 'off' (default): in promote mode, queued candidates scoring at or above share automatically and nothing below is queued")
-                { new Argument<string>("threshold") { HelpName = "score|off" } },
-            new Command("exclude", "Excludes source_file prefixes from shared-extraction candidacy (extract.exclude.prefixes; e.g. 'scratch/' keeps agent scratch files out of the shared tier)")
-            {
-                new Command("add", "Adds a source_file prefix to the exclusion list (deduped)")
-                    { new Argument<string>("prefix") { HelpName = "prefix" } },
-                new Command("remove", "Removes a source_file prefix from the exclusion list")
-                    { new Argument<string>("prefix") { HelpName = "prefix" } },
-                new Command("list", "Lists the excluded source_file prefixes")
-            }
-        };
-        var list = new Command("list", "Shows the extraction configuration (enabled, mode, interval minutes)");
-        list.Aliases.Add("show");
-        extract.Add(list);
-        return extract;
-    }
 
     private static Option<string> CreateFormatOption()
     {
@@ -808,50 +693,99 @@ internal static class CliCommandTree
         return option;
     }
 
-    private static Command MaintenanceCommand()
-    {
-        var maintenance = new Command("maintenance",
-            "Bank maintenance configuration (CLI-only channel): the checkpoint interval bounds the WAL — every process runs wal_checkpoint(TRUNCATE) at startup and shutdown, and the periodic timer on this cadence — the vacuum interval sets how often VACUUM + ANALYZE run (per-process clock; short-lived processes never vacuum) — and the embed rows-per-run cap bounds how many pending rows one embed-drain pass takes, for both corpora. Each verb's help names the settings key it writes.")
+    /// <summary>
+    ///     Bank maintenance, split by what it maintains: `store` is the bank file and the drain cap,
+    ///     `memory` the shared-extraction service, `sweep` the expired-entry reaper and `noise` the
+    ///     pre-write filter (ADR-0167). All four are rules the server applies on its own, which is
+    ///     what separates them from the top-level operations that change the bank on request.
+    /// </summary>
+    private static Command MaintenanceCommand() =>
+        new("maintenance",
+            "Bank maintenance: the store, the memory extraction service, the reaper and the noise filter")
         {
-            new Command("interval", "Sets the WAL checkpoint interval in minutes (positive integer; default 60)")
+            StoreMaintenanceCommand(),
+            MemoryMaintenanceCommand(),
+            SweepMaintenanceCommand(),
+            NoiseMaintenanceCommand()
+        };
+
+    private static Command StoreMaintenanceCommand() =>
+        new("store", "Bank file maintenance: WAL checkpoint, vacuum and the embed drain cap")
+        {
+            new Command("interval", "WAL checkpoint cadence in minutes; positive integer, default 60")
                 { new Argument<string>("minutes") { HelpName = "minutes" } },
-            new Command("vacuum-interval", "Sets the VACUUM + ANALYZE interval in days (positive integer; default 7)")
+            new Command("vacuum-interval", "VACUUM and ANALYZE cadence in days; positive integer, default 7")
                 { new Argument<string>("days") { HelpName = "days" } },
             new Command("embed-rows-per-run",
-                    $"Sets the embed drain's rows-per-signal, for both corpora (integer between {BankMaintenanceConfigKeys.MinEmbedRowsPerRun} and {BankMaintenanceConfigKeys.MaxEmbedRowsPerRun}; default {BankMaintenanceConfigKeys.DefaultEmbedRowsPerRun}) — writes the settings key {BankMaintenanceConfigKeys.EmbedRowsPerRunGlobal}, read the value back with 'settings maintenance list' — takes effect on the drain's next pass, no restart")
-                { new Argument<string>("rows") { HelpName = "rows" } }
+                    $"Embed drain rows per pass, both corpora; {BankMaintenanceConfigKeys.MinEmbedRowsPerRun} to {BankMaintenanceConfigKeys.MaxEmbedRowsPerRun}, default {BankMaintenanceConfigKeys.DefaultEmbedRowsPerRun}")
+                { new Argument<string>("rows") { HelpName = "rows" } },
+            new Command("list", "Shows the checkpoint interval, the vacuum interval and the embed rows per run")
         };
-        var list = new Command("list", "Shows the bank maintenance configuration (checkpoint interval, vacuum interval, embed rows per run)");
-        list.Aliases.Add("show");
-        maintenance.Add(list);
-        return maintenance;
-    }
 
-    private static Command PerformanceCommand()
-    {
-        var performance = new Command("performance",
-            "Metrics subsystem configuration (CLI-only channel): buffer capacity and flush interval tune the background writer, hot-table retention tunes the reaper. Each takes effect on a different cadence — buffer capacity on the next server restart, flush interval on the next flush tick, retention on the next maintenance pass — every command below states its own.")
+    private static Command MemoryMaintenanceCommand() =>
+        new("memory",
+            "The memory extraction service: its mode, cadence, queue capacity and exclusions")
+        {
+            new Command("enable", "Enables or disables the background extraction service; disabled by default")
+                { new Argument<bool>("enabled") { HelpName = "true|false", Arity = ArgumentArity.ExactlyOne } },
+            new Command("mode", "propose logs the ranked candidates; promote shares them; default propose")
+                { new Argument<string>("mode") { HelpName = "propose|promote" } },
+            new Command("interval", "Extraction pass interval in minutes; positive integer, default 30")
+                { new Argument<string>("minutes") { HelpName = "minutes" } },
+            new Command("capacity", "Propose-queue capacity across projects; positive integer, default 1000")
+                { new Argument<string>("capacity") { HelpName = "capacity" } },
+            new Command("auto-promote-threshold", "Score at or above which a candidate shares itself; 0 to 4, or off")
+                { new Argument<string>("threshold") { HelpName = "score|off" } },
+            new Command("exclude", "Source-file prefixes kept out of extraction candidacy")
+            {
+                new Command("add", "Adds a source-file prefix to the exclusion list")
+                    { new Argument<string>("prefix") { HelpName = "prefix" } },
+                new Command("remove", "Removes a source-file prefix from the exclusion list")
+                    { new Argument<string>("prefix") { HelpName = "prefix" } },
+                new Command("list", "Shows the excluded source-file prefixes")
+            },
+            new Command("list", "Shows enabled, mode, interval, capacity and threshold in one call")
+        };
+
+    private static Command SweepMaintenanceCommand() =>
+        new("sweep", "Expired-entry reaper: its kill switch, cadence and the rating it deletes below")
+        {
+            new Command("enable", "Arms the background reaper, which is the default"),
+            new Command("disable", "Disarms the reaper; nothing is deleted until it is enabled again"),
+            new Command("interval-hours", "Reaper cadence in hours, 1 to 8760, default 24; applies without a restart")
+                { new Argument<string>("hours") { HelpName = "hours" } },
+            new Command("threshold", "Rating below which an expired entry is deleted; 0 to 1, default 0.3")
+                { new Argument<string>("threshold") { HelpName = "0..1" } },
+            new Command("list", "Shows the whole policy: enabled, interval hours and threshold")
+        };
+
+    private static Command NoiseMaintenanceCommand() =>
+        new("noise", "Pre-write noise rejection: its kill switch; rejected writes land in noise_entries")
+        {
+            new Command("enable", "Arms pre-write noise rejection, which is the default"),
+            new Command("disable", "Disarms it, so every write is stored"),
+            new Command("list", "Shows whether pre-write noise rejection is enabled")
+        };
+
+    private static Command MetricsCommand() =>
+        new("metrics", "Metrics writer configuration: buffer capacity, flush cadence and hot retention")
         {
             new Command("buffer-capacity",
-                    $"Sets the measurement buffer capacity (positive integer, max {MetricsConfigKeys.MaxBufferCapacity}; default {MetricsConfigKeys.DefaultBufferCapacity}) — takes effect on the next server restart")
+                    $"Measurement buffer capacity; at most {MetricsConfigKeys.MaxBufferCapacity}, default {MetricsConfigKeys.DefaultBufferCapacity}; on restart")
                 { new Argument<string>("capacity") { HelpName = "capacity" } },
             new Command("flush-interval",
-                    $"Sets the metrics flush interval in seconds (positive integer; default {MetricsConfigKeys.DefaultFlushIntervalSeconds}) — takes effect on the next flush tick")
+                    $"Metrics flush interval in seconds; positive integer, default {MetricsConfigKeys.DefaultFlushIntervalSeconds}")
                 { new Argument<string>("seconds") { HelpName = "seconds" } },
             new Command("retention",
-                    $"Sets the hot metrics-table retention in days (positive integer, max {MetricsConfigKeys.MaxRetentionDays}; default {MetricsConfigKeys.DefaultRetentionDays}) — takes effect on the next maintenance pass")
-                { new Argument<string>("days") { HelpName = "days" } }
+                    $"Hot metrics-table retention in days; at most {MetricsConfigKeys.MaxRetentionDays}, default {MetricsConfigKeys.DefaultRetentionDays}")
+                { new Argument<string>("days") { HelpName = "days" } },
+            new Command("list", "Shows the buffer capacity, the flush interval and the retention")
         };
-        var list = new Command("list", "Shows the metrics subsystem configuration (buffer capacity, flush interval, retention)");
-        list.Aliases.Add("show");
-        performance.Add(list);
-        return performance;
-    }
 
     private static Command ServeCommand()
     {
         var serve = new Command("serve",
-            $"Serves the MCP endpoint over HTTP (always HTTP). Background it: {ToolName.Command} serve > serve.log 2>&1 &. The `serve observability` verb prints a ready-to-run monitoring command for the running server")
+            $"Serves the MCP endpoint over HTTP in the foreground; 'serve observability' prints a monitoring command")
         {
             ServePortOption,
             ServeIdleTimeoutOption,
@@ -871,8 +805,7 @@ internal static class CliCommandTree
         var kind = new Argument<string>("kind")
         {
             HelpName = "counters|trace|otlp|pid",
-            Description =
-                "What to print: counters (a dotnet-counters command naming every exported counter), trace (a dotnet-trace command naming every activity source), otlp (the OTLP endpoint the server exports to), pid (the server's process id)"
+            Description = "What to print: counters: dotnet-counters, trace: dotnet-trace, otlp: the endpoint, pid: the process id"
         };
         kind.Validators.Add(result =>
         {
@@ -884,7 +817,7 @@ internal static class CliCommandTree
         });
 
         return new Command("observability",
-            "Prints a ready-to-run monitoring command for the live server, with its PID filled in: counters (dotnet-counters), trace (dotnet-trace), otlp (the OTLP endpoint), pid (the process id)")
+            "Prints a monitoring command for the live server: counters, trace, otlp or pid")
         {
             kind,
             ObservabilityPortOption

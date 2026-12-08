@@ -142,7 +142,7 @@ public sealed class WatchToolsAccessModeTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<string, string>>(Settings
                 .Where(kv => kv.Key.StartsWith(prefix, StringComparison.Ordinal))
-                .ToDictionary(kv => kv.Key, kv => kv.Value));
+                .ToDictionary(static kv => kv.Key, static kv => kv.Value));
 
         public override Task<EmbedPendingResult> EmbedPendingAsync(string projectId, int? limit,
             CancellationToken cancellationToken = default) =>

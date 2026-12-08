@@ -34,12 +34,12 @@ public class CliGlobExpansionHintTests
     [Fact]
     public void GlobExpansionHint_WatchScopeAddGlobbedArgs_UsesPathAsTrailingValue()
     {
-        CliArgs.TryParse(["settings", "ingest", "scope", "add", "CLAUDE.md", "README.md", "docs", "/tmp/x"], out var parsed);
+        CliArgs.TryParse(["settings", "security", "scope", "add", "CLAUDE.md", "README.md", "docs", "/tmp/x"], out var parsed);
 
         var hint = CliRendering.GlobExpansionHint(parsed!, CwdEntries);
 
         hint.ShouldNotBeNull();
-        hint.ShouldContain($"{ToolName.Command} settings ingest scope add '*' /tmp/x");
+        hint.ShouldContain($"{ToolName.Command} settings security scope add '*' /tmp/x");
     }
 
     [Fact]

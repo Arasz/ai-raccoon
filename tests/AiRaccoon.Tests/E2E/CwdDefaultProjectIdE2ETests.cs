@@ -81,7 +81,7 @@ public sealed class CwdDefaultProjectIdE2ETests : IAsyncLifetime
         text.ShouldStartWith(
             "invalid-params: projectId is required (no registered project's scope contains cwd ");
         text.ShouldContain(
-            "; pass projectId explicitly, or register this directory with add_watch / settings ingest scope add)");
+            "; pass projectId explicitly, or register this directory with add_watch / settings security scope add)");
     }
 
     /// <summary>

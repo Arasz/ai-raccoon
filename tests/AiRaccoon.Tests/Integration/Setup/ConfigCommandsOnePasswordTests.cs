@@ -1,5 +1,5 @@
-using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Encryption;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Infrastructure.Encryption;
 using AiRaccoon.Infrastructure.Options;
 using AiRaccoon.Infrastructure.Sqlite;
@@ -12,8 +12,8 @@ using AiRaccoon.Tests.Unit.Setup;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup;
 
@@ -343,7 +343,7 @@ public sealed class ConfigCommandsOnePasswordTests : IDisposable
             Settings = { [EncryptionSettingsKeys.Source] = "1password", [EncryptionSettingsKeys.SecretId] = Reference }
         };
 
-        var (exit, stdout, _, _) = await Run(["encryption", "show"], store, FakeOpPrintingKey());
+        var (exit, stdout, _, _) = await Run(["encryption", "list"], store, FakeOpPrintingKey());
 
         exit.ShouldBe(0);
         stdout.ShouldContain("source: 1password");
@@ -356,7 +356,7 @@ public sealed class ConfigCommandsOnePasswordTests : IDisposable
     {
         new EncryptionSourceSidecar(BankPath()).Write(new EncryptionData("1password") { SecretId = "op://v/i/sidecar" });
 
-        var (exit, stdout, _, _) = await Run(["encryption", "show"], new FakeConfigStore(), FakeOpPrintingKey());
+        var (exit, stdout, _, _) = await Run(["encryption", "list"], new FakeConfigStore(), FakeOpPrintingKey());
 
         exit.ShouldBe(0);
         stdout.ShouldContain("source: 1password");
@@ -377,7 +377,7 @@ public sealed class ConfigCommandsOnePasswordTests : IDisposable
             }
         };
 
-        var (exit, stdout, _, _) = await Run(["encryption", "show"], store, FakeOpPrintingKey());
+        var (exit, stdout, _, _) = await Run(["encryption", "list"], store, FakeOpPrintingKey());
 
         exit.ShouldBe(0);
         stdout.ShouldContain("source: 1password");
@@ -441,8 +441,7 @@ public sealed class ConfigCommandsOnePasswordTests : IDisposable
 
         public bool IsForSource(string source) => Source.Equals(source, StringComparison.Ordinal);
 
-        public Task<Passphrase> GetPassphraseAsync(EncryptionData encryptionData, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new Passphrase(Source) { Value = passphrase });
+        public Task<Passphrase> GetPassphraseAsync(EncryptionData encryptionData, CancellationToken cancellationToken = default) => Task.FromResult(new Passphrase(Source) { Value = passphrase });
     }
 
     /// <summary>The bws runner of an op test: any call is a defect.</summary>

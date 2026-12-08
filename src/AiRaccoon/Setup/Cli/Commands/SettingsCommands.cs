@@ -361,52 +361,6 @@ public sealed class SettingsCommands(IRemoteDimensionProbe? dimensionProbe = nul
         return 0;
     }
 
-    public async Task<int> ModelEmbeddingShowAsync(IMemoryStore store, StandardStreams streams,
-        CancellationToken cancellationToken)
-    {
-        var rows = await store.GetSettingsByPrefixAsync("embedding.", cancellationToken);
-        var provider = rows.GetValueOrDefault(EmbeddingSettingsKeys.Provider);
-        if (string.IsNullOrWhiteSpace(provider))
-        {
-            await streams.WriteOutputLineAsync("provider: (none — FTS5-only search)");
-        }
-        else
-        {
-            await streams.WriteOutputLineAsync($"provider: {provider}");
-            await streams.WriteOutputLineAsync($"model: {rows.GetValueOrDefault(EmbeddingSettingsKeys.Model) ?? "(unset)"}");
-            await streams.WriteOutputLineAsync($"baseUrl: {rows.GetValueOrDefault(EmbeddingSettingsKeys.BaseUrl) ?? "(unset)"}");
-            await streams.WriteOutputLineAsync($"engine: {rows.GetValueOrDefault(EmbeddingSettingsKeys.Engine) ?? "(unset)"}");
-            var keyState = rows.ContainsKey(EmbeddingSettingsKeys.ApiKey) ? "set" : "unset";
-            await streams.WriteOutputLineAsync($"apiKey: *** ({keyState})");
-        }
-
-        var (resolvedThreads, threadsSource) =
-            EmbeddingService.ResolveThreadCountForDisplay(rows.GetValueOrDefault(EmbeddingSettingsKeys.Threads));
-        await streams.WriteOutputLineAsync($"threads: {EmbeddingService.ThreadCountDisplay(resolvedThreads)} ({threadsSource})");
-        return 0;
-    }
-
-    public async Task<int> ModelCodeShowAsync(IMemoryStore store, StandardStreams streams,
-        CancellationToken cancellationToken)
-    {
-        var rows = await store.GetSettingsByPrefixAsync("embedding.", cancellationToken);
-        var codeModel = rows.GetValueOrDefault(EmbeddingSettingsKeys.CodeModel);
-        if (string.IsNullOrWhiteSpace(codeModel))
-        {
-            await streams.WriteOutputLineAsync("codeModel: (none — FTS5-only code search)");
-        }
-        else
-        {
-            await streams.WriteOutputLineAsync($"codeModel: {codeModel}");
-            await streams.WriteOutputLineAsync($"codeEngine: {rows.GetValueOrDefault(EmbeddingSettingsKeys.CodeEngine) ?? "(unset)"}");
-        }
-
-        var (resolvedThreads, threadsSource) =
-            EmbeddingService.ResolveThreadCountForDisplay(rows.GetValueOrDefault(EmbeddingSettingsKeys.Threads));
-        await streams.WriteOutputLineAsync($"threads: {EmbeddingService.ThreadCountDisplay(resolvedThreads)} ({threadsSource})");
-        return 0;
-    }
-
     public async Task<int> ModelShowAsync(IMemoryStore store, StandardStreams streams,
         CancellationToken cancellationToken)
     {
@@ -452,7 +406,7 @@ public sealed class SettingsCommands(IRemoteDimensionProbe? dimensionProbe = nul
     public async Task<int> RetrievalAlphaSetAsync(ParseResult parseResult, IMemoryStore store,
         StandardStreams streams, CancellationToken cancellationToken)
     {
-        var raw = parseResult.GetValue<string>("alpha")!;
+        var raw = parseResult.GetValue<string>("value")!;
         if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var alpha) ||
             alpha is < 0.0 or > 1.0)
         {
@@ -463,17 +417,6 @@ public sealed class SettingsCommands(IRemoteDimensionProbe? dimensionProbe = nul
         await store.SetSettingAsync(SearchParameterSettingsKeys.StructureAlpha,
             alpha.ToString(CultureInfo.InvariantCulture), cancellationToken);
         await streams.WriteOutputLineAsync($"retrieval alpha set to {alpha.ToString(CultureInfo.InvariantCulture)}");
-        return 0;
-    }
-
-    public async Task<int> RetrievalAlphaShowAsync(IMemoryStore store, StandardStreams streams,
-        CancellationToken cancellationToken)
-    {
-        var raw = await store.GetSettingAsync(SearchParameterSettingsKeys.StructureAlpha, cancellationToken);
-        var alpha = double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
-            ? parsed
-            : SearchParameterSettingsKeys.DefaultStructureAlpha;
-        await streams.WriteOutputLineAsync(alpha.ToString(CultureInfo.InvariantCulture));
         return 0;
     }
 
@@ -508,71 +451,35 @@ public sealed class SettingsCommands(IRemoteDimensionProbe? dimensionProbe = nul
         CancellationToken cancellationToken) =>
         SetRetrievalIntAsync(parseResult, store, streams, SearchParameterSettingsKeys.RrfK, "rrfK", 1, cancellationToken);
 
-    public Task<int> RetrievalRrfKShowAsync(IMemoryStore store, StandardStreams streams,
-        CancellationToken cancellationToken) =>
-        ShowRetrievalOptionAsync(store, streams, SearchParameterSettingsKeys.RrfK, "rrfK",
-            SearchParameterSettingsKeys.DefaultRrfK.ToString(CultureInfo.InvariantCulture), cancellationToken);
-
     public Task<int> RetrievalFtsWeightSetAsync(ParseResult parseResult, IMemoryStore store, StandardStreams streams,
         CancellationToken cancellationToken) =>
         SetRetrievalIntAsync(parseResult, store, streams, SearchParameterSettingsKeys.FtsWeight, "fts-weight", 0,
             cancellationToken);
-
-    public Task<int> RetrievalFtsWeightShowAsync(IMemoryStore store, StandardStreams streams,
-        CancellationToken cancellationToken) =>
-        ShowRetrievalOptionAsync(store, streams, SearchParameterSettingsKeys.FtsWeight, "fts-weight",
-            SearchParameterSettingsKeys.DefaultFtsWeight.ToString(CultureInfo.InvariantCulture), cancellationToken);
 
     public Task<int> RetrievalVectorWeightSetAsync(ParseResult parseResult, IMemoryStore store, StandardStreams streams,
         CancellationToken cancellationToken) =>
         SetRetrievalIntAsync(parseResult, store, streams, SearchParameterSettingsKeys.VectorWeight, "vector-weight", 0,
             cancellationToken);
 
-    public Task<int> RetrievalVectorWeightShowAsync(IMemoryStore store, StandardStreams streams,
-        CancellationToken cancellationToken) =>
-        ShowRetrievalOptionAsync(store, streams, SearchParameterSettingsKeys.VectorWeight, "vector-weight",
-            SearchParameterSettingsKeys.DefaultVectorWeight.ToString(CultureInfo.InvariantCulture), cancellationToken);
-
     public Task<int> RetrievalSourceLambdaSetAsync(ParseResult parseResult, IMemoryStore store, StandardStreams streams,
         CancellationToken cancellationToken) =>
         SetRetrievalDoubleAsync(parseResult, store, streams, SearchParameterSettingsKeys.SourceLambda, "source-lambda",
             0.0, 1.0, cancellationToken);
-
-    public Task<int> RetrievalSourceLambdaShowAsync(IMemoryStore store, StandardStreams streams,
-        CancellationToken cancellationToken) =>
-        ShowRetrievalOptionAsync(store, streams, SearchParameterSettingsKeys.SourceLambda, "source-lambda",
-            SearchParameterSettingsKeys.DefaultSourceLambda.ToString(CultureInfo.InvariantCulture), cancellationToken);
 
     public Task<int> RetrievalConsolidationSetAsync(ParseResult parseResult, IMemoryStore store, StandardStreams streams,
         CancellationToken cancellationToken) =>
         SetRetrievalDoubleAsync(parseResult, store, streams, SearchParameterSettingsKeys.ConsolidationThreshold,
             "consolidation", 0.0, double.MaxValue, cancellationToken);
 
-    public Task<int> RetrievalConsolidationShowAsync(IMemoryStore store, StandardStreams streams,
-        CancellationToken cancellationToken) =>
-        ShowRetrievalOptionAsync(store, streams, SearchParameterSettingsKeys.ConsolidationThreshold, "consolidation",
-            SearchParameterSettingsKeys.DefaultConsolidationThreshold.ToString(CultureInfo.InvariantCulture),
-            cancellationToken);
-
     public Task<int> RetrievalDocFormulaSetAsync(ParseResult parseResult, IMemoryStore store, StandardStreams streams,
         CancellationToken cancellationToken) =>
         SetRetrievalEnumAsync(parseResult, store, streams, SearchParameterSettingsKeys.DocScoreFormula, "doc-formula",
             ["max", "sum"], cancellationToken);
 
-    public Task<int> RetrievalDocFormulaShowAsync(IMemoryStore store, StandardStreams streams,
-        CancellationToken cancellationToken) =>
-        ShowRetrievalOptionAsync(store, streams, SearchParameterSettingsKeys.DocScoreFormula, "doc-formula",
-            SearchParameterSettingsKeys.DefaultDocScoreFormula.ToString().ToLowerInvariant(), cancellationToken);
-
     public Task<int> RetrievalWindowSetAsync(ParseResult parseResult, IMemoryStore store, StandardStreams streams,
         CancellationToken cancellationToken) =>
         SetRetrievalEnumAsync(parseResult, store, streams, SearchParameterSettingsKeys.CandidateWindow, "window",
             ["max3x100", "max5x50"], cancellationToken);
-
-    public Task<int> RetrievalWindowShowAsync(IMemoryStore store, StandardStreams streams,
-        CancellationToken cancellationToken) =>
-        ShowRetrievalOptionAsync(store, streams, SearchParameterSettingsKeys.CandidateWindow, "window",
-            SearchParameterSettingsKeys.DefaultCandidateWindow.ToString().ToLowerInvariant(), cancellationToken);
 
     /// <summary>Prints every retrieval option with its source — one call answers "what does a search run with?".</summary>
     public async Task<int> RetrievalShowAllAsync(IMemoryStore store, StandardStreams streams,
@@ -651,14 +558,6 @@ public sealed class SettingsCommands(IRemoteDimensionProbe? dimensionProbe = nul
 
         await store.SetSettingAsync(key, normalized, cancellationToken);
         await streams.WriteOutputLineAsync($"retrieval {displayName} set to {normalized}");
-        return 0;
-    }
-
-    private static async Task<int> ShowRetrievalOptionAsync(IMemoryStore store, StandardStreams streams, string key,
-        string displayName, string fallbackText, CancellationToken cancellationToken)
-    {
-        var raw = await store.GetSettingAsync(key, cancellationToken);
-        await streams.WriteOutputLineAsync($"{displayName}: {raw ?? fallbackText}  (default: {fallbackText})");
         return 0;
     }
 

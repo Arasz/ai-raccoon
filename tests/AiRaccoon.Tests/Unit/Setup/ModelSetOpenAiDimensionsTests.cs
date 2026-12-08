@@ -65,7 +65,7 @@ public sealed class ModelSetOpenAiDimensionsTests
         var store = new FakeConfigStore();
         store.Settings[EmbeddingSettingsKeys.Dimensions] = "1024";
 
-        await CliRun.RunAsync(["settings", "model", "reset"],
+        await CliRun.RunAsync(["settings", "model", "embedding", "reset"],
             (_, streams, ct) => new SettingsCommands().ModelResetAsync(store, streams, ct));
 
         store.Settings.ShouldNotContainKey(EmbeddingSettingsKeys.Dimensions);

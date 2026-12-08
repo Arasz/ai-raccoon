@@ -94,6 +94,6 @@ public sealed class ToolGate(
         }
 
         throw new McpException(
-            $"invalid-params: projectId is required (no registered project's scope contains cwd {Environment.CurrentDirectory}; pass projectId explicitly, or register this directory with add_watch / settings ingest scope add)");
+            $"invalid-params: projectId is required (no registered project's scope contains cwd {Environment.CurrentDirectory}; pass projectId explicitly, or register this directory with add_watch / settings security scope add)");
     }
 }

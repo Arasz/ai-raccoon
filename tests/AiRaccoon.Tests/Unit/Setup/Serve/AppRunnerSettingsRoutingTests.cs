@@ -40,7 +40,7 @@ public sealed class AppRunnerSettingsRoutingTests : IDisposable
                 acquireCalls++;
                 return Task.FromResult<ISettingsStore>(fake);
             },
-            ["--data-root", _dataRoot, "settings", "sweep", "show"]);
+            ["--data-root", _dataRoot, "settings", "maintenance", "sweep", "list"]);
 
         exit.ShouldBe(0);
         acquireCalls.ShouldBe(1);
@@ -58,7 +58,7 @@ public sealed class AppRunnerSettingsRoutingTests : IDisposable
                 acquireCalls++;
                 return Task.FromResult<ISettingsStore>(new InMemorySettings());
             },
-            ["--data-root", _dataRoot, "encryption", "show"]);
+            ["--data-root", _dataRoot, "encryption", "list"]);
 
         exit.ShouldBe(0);
         acquireCalls.ShouldBe(0);
@@ -139,7 +139,7 @@ public sealed class AppRunnerSettingsRoutingTests : IDisposable
     }
 
     /// <summary>
-    ///     ADR-0075 amendment: `settings maintenance list` used to open the bank directly from the
+    ///     ADR-0075 amendment: `settings maintenance store list` used to open the bank directly from the
     ///     CLI process to read pragma stats, unconditionally, on every invocation. It now routes
     ///     through the same acquired IMaintenanceStatsStore as every other non-opted-out command.
     /// </summary>
@@ -155,7 +155,7 @@ public sealed class AppRunnerSettingsRoutingTests : IDisposable
                 acquireCalls++;
                 return Task.FromResult<ISettingsStore>(fake);
             },
-            ["--data-root", _dataRoot, "settings", "maintenance", "list"]);
+            ["--data-root", _dataRoot, "settings", "maintenance", "store", "list"]);
 
         exit.ShouldBe(0);
         acquireCalls.ShouldBe(1);
@@ -242,7 +242,7 @@ public sealed class AppRunnerSettingsRoutingTests : IDisposable
         var (exit, _) = await Run(
             (_, _, _) => Task.FromException<ISettingsStore>(
                 new SettingsServerUnavailableException(ErrorCode.Reach.Unavailable, "ai-raccoon: no settings server answered")),
-            ["--data-root", _dataRoot, "settings", "sweep", "show"]);
+            ["--data-root", _dataRoot, "settings", "maintenance", "sweep", "list"]);
 
         exit.ShouldBe(ErrorCode.Reach.Unavailable);
     }

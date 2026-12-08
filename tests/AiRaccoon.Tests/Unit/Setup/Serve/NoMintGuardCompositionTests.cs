@@ -123,7 +123,7 @@ public sealed class NoMintGuardCompositionTests
         }
     }
 
-    /// <summary>Runs `settings sweep show` through the real production acquire delegate, with the
+    /// <summary>Runs `settings maintenance sweep list` through the real production acquire delegate, with the
     /// process path pinned so the dotnet test-host muxer never masks the guard under test — mirrors
     /// QuietLoggingTests' Console-redirection discipline since AppRunner's default streams are the
     /// real, process-global Console.</summary>
@@ -141,7 +141,7 @@ public sealed class NoMintGuardCompositionTests
             try
             {
                 var exit = await new AppRunner(CliSettingsBackend.AcquireAsync, AppHost).Run(
-                    ["--data-root", dataRoot, "settings", "sweep", "show"]);
+                    ["--data-root", dataRoot, "settings", "maintenance", "sweep", "list"]);
                 return (exit, errWriter.ToString());
             }
             finally
@@ -159,7 +159,6 @@ public sealed class NoMintGuardCompositionTests
     /// <summary>A refused verb must never reach the network; handing out a client would hide that it tried.</summary>
     private sealed class NoDownloadHttpClientFactory : IHttpClientFactory
     {
-        public HttpClient CreateClient(string name) =>
-            throw new InvalidOperationException("a verb refused for a missing bank must not start a download");
+        public HttpClient CreateClient(string name) => throw new InvalidOperationException("a verb refused for a missing bank must not start a download");
     }
 }

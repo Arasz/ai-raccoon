@@ -13,7 +13,7 @@ using Xunit;
 namespace AiRaccoon.Tests.Integration.Setup;
 
 /// <summary>
-///     ADR-0075 amendment: `settings maintenance list`'s disk-stats read reaches the server
+///     ADR-0075 amendment: `settings maintenance store list`'s disk-stats read reaches the server
 ///     entirely — read-only, unconditional. Modelled on <see cref="RepairEndpointTests" />.
 /// </summary>
 [Trait(TestCategories.Category, TestCategories.Integration)]
