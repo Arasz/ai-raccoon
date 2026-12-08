@@ -11,6 +11,7 @@ What's new list.
 
 Newest first; add each release's line in the same PR that adds its file.
 
+- [5.0.4 — one-shot CLI commands keep their Information lines](5.0.4-cli-console-keeps-its-disclosure.md)
 - [5.0.3 — the console logs at Warning unless you ask for more](5.0.3-console-default-warning.md)
 - [5.0.2 — prompts state the ritual](5.0.2-prompts-state-the-ritual.md)
 - [5.0.1 — shorter tool descriptions](5.0.1-shorter-tool-descriptions.md)
