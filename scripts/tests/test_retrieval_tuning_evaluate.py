@@ -87,8 +87,8 @@ class TestEvaluate:
         evaluate(server, {"rrfK": 5, "fusion": True}, corpus, apply_settings=True)
         calls = [line.split("|") for line in log.read_text().splitlines()]
         assert len(calls) == 2
-        assert calls[0][4:] == ["settings", "retrieval", "rrfk", "set", "5"]
-        assert calls[1][4:] == ["settings", "retrieval", "fusion", "enable"]
+        assert calls[0][4:] == ["settings", "search", "rrfk", "5"]
+        assert calls[1][4:] == ["settings", "search", "fusion", "enable"]
 
     def test_apply_settings_false_never_spawns(self, tmp_path, recording_binary, monkeypatch):
         script, log = recording_binary
