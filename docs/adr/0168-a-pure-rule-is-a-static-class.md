@@ -17,7 +17,7 @@ answered.
 The port was injected into ten types: `EntryTools`, `ChunkBackfill`, `ChunkBoundaryRepair`,
 `ChunkBudgetReconciler`, `FileIngestor`, `WorkspaceService`, `SqliteMemoryStore`,
 `WriteChunks.InsertAsync`, `ChunkBoundaryRepairJob` and the `ChunkBackfillJob` in
-`MaintenanceJobs`. `AppRegistrations` registered it once and passed it into four constructor
+`MaintenanceJobs`. `AppRegistrations` registered it once and passed it into three constructor
 calls. No test substituted it: no `Substitute.For<IEntryKindClassifier>` and no mock exists
 anywhere in the suite — every test constructed the real class and handed it over.
 
@@ -70,9 +70,9 @@ added.
 
 ## Consequences
 
-- Ten constructors lose a parameter, four `GetRequiredService<IEntryKindClassifier>()` calls and
-  one `AddRequiredSingleton` registration disappear, and 84 test construction sites lose one
-  argument. `EveryToolClass_InjectsOnlyInterfaces` still holds, because `EntryTools` now injects
+- Ten constructors lose a parameter, three `GetRequiredService<IEntryKindClassifier>()` calls and
+  one `AddRequiredSingleton` registration disappear, and 98 test construction sites across 52
+  files lose one argument (84 unqualified, 14 spelled `AiRaccoon.Core.Memory.EntryKindClassifier`). `EveryToolClass_InjectsOnlyInterfaces` still holds, because `EntryTools` now injects
   one fewer port rather than a concrete type.
 - The rule is callable without an instance, so the test that pins it no longer needs a local
   named `classifier`. The compile-time cost is the gate: `new EntryKindClassifier()` stops

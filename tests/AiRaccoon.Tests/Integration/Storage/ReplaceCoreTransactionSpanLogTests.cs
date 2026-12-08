@@ -57,14 +57,13 @@ public sealed class ReplaceCoreTransactionSpanLogTests : IDisposable
         var realIngestor = new FileIngestor(
             new FileTypeMatcher([new MarkdownFileTypeHandler(TestData.RealMarkdownChunker())]), sourceStore, time,
             embeddings, NullIgnoreRulesProvider.Instance, NullCodeFileTypeMatcher.Instance, NullCodeIngestor.Instance,
-            NullWatchStore.Instance, NullEmbedDrainPump.Instance, new IndexableFileWalk(), TestData.SharedScope,
-            new EntryKindClassifier());
+            NullWatchStore.Instance, NullEmbedDrainPump.Instance, new IndexableFileWalk(), TestData.SharedScope);
         var blocker = new BlockingFileIngestor(realIngestor);
         var measurements = new RecordingMeasurementRecorder();
         var store = new SqliteMemoryStore(_factory, sourceStore, blocker,
             TestData.CreateEntryEmbedder(embeddings, Substitute.For<IModelMigrationLease>(), time, new VecDimensionReconciler()),
             time, logger, new NoiseFilteringService([]), new SqliteSettingsStore(_factory), NullEmbedDrainPump.Instance,
-            measurements, TestData.SharedScope, new EntryKindClassifier());
+            measurements, TestData.SharedScope);
         return (store, blocker, measurements);
     }
 

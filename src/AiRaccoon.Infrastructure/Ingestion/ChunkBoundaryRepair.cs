@@ -30,7 +30,6 @@ public sealed record ChunkBoundaryRepairReport(
 ///     New rows are left pending for the embed drain.
 /// </summary>
 public sealed class ChunkBoundaryRepair(
-    IEntryKindClassifier entryTypeClassifier,
     IFileTypeMatcher fileTypeMatcher,
     IMarkdownChunker noteChunker,
     IPlainTextChunker fallbackChunker,
@@ -392,7 +391,7 @@ public sealed class ChunkBoundaryRepair(
                 sourceId = row.SourceId,
                 // The row keeps the kind its writer declared; the shape is only the fallback
                 // for a row that carries no kind.
-                entryType = entryTypeClassifier.ResolveStoredValue(
+                entryType = EntryKindClassifier.ResolveStoredValue(
                     row.EntryType, row.Path, row.SourceFile),
                 chunkIndex = -1,
                 totalChunks = 0

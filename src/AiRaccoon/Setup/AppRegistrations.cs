@@ -74,7 +74,6 @@ internal static partial class AppRegistrations
 
             services.AddRequiredSingleton<ISharedProjectScope, SharedProjectScope>();
 
-            services.AddRequiredSingleton<IEntryKindClassifier, EntryKindClassifier>();
             services.RegisterStores();
         }
 
@@ -186,13 +185,13 @@ internal static partial class AppRegistrations
 
             services.AddSingleton<IReadOnlyList<IMaintenanceJob>>(static sp =>
             [
-                new ChunkBackfillJob(sp.GetRequiredService<IEntryKindClassifier>(), sp.GetRequiredService<IFileTypeMatcher>(), sp.GetRequiredService<IMarkdownChunker>(),
+                new ChunkBackfillJob(sp.GetRequiredService<IFileTypeMatcher>(), sp.GetRequiredService<IMarkdownChunker>(),
                     sp.GetRequiredService<IPlainTextChunker>(), sp.GetRequiredService<TimeProvider>(),
                     sp.GetRequiredService<IEmbeddingService>()),
 
                 new NoteChunkOrderRepairJob(sp.GetRequiredService<ILogger<NoteChunkOrderRepairJob>>()),
 
-                new ChunkBoundaryRepairJob(sp.GetRequiredService<IEntryKindClassifier>(), sp.GetRequiredService<IFileTypeMatcher>(), sp.GetRequiredService<IMarkdownChunker>(),
+                new ChunkBoundaryRepairJob(sp.GetRequiredService<IFileTypeMatcher>(), sp.GetRequiredService<IMarkdownChunker>(),
                     sp.GetRequiredService<IPlainTextChunker>(), sp.GetRequiredService<IEmbeddingService>(),
                     sp.GetRequiredService<IMemoryStore>(), sp.GetRequiredService<TimeProvider>(),
                     sp.GetRequiredService<ILogger<ChunkBoundaryRepairJob>>()),
@@ -371,8 +370,7 @@ internal static partial class AppRegistrations
                 sp.GetRequiredService<IMarkdownChunker>(), sp.GetRequiredService<IEmbeddingService>(),
                 sp.GetRequiredService<TimeProvider>(),
                 sp.GetRequiredService<IMemoryStore>,
-                sp.GetRequiredService<ILogger<ChunkBudgetReconciler>>(),
-                sp.GetRequiredService<IEntryKindClassifier>()));
+                sp.GetRequiredService<ILogger<ChunkBudgetReconciler>>()));
             services.AddSingleton<EmbedDrainReporter>();
             services.AddRequiredSingleton<IEntryEmbedder, EntryEmbedder>();
             services.AddRequiredSingleton<IEmbeddingAvailability, EmbeddingAvailability>();

@@ -240,7 +240,7 @@ public sealed class SqliteMemoryStoreChunkColumnMaintenanceTests : IAsyncLifetim
     [RetryFact]
     public async Task ConsolidateAsync_PromotesWithoutASourceFile_LeavingChunkColumnsAtTheUnknownSentinel()
     {
-        var workspaceService = new WorkspaceService(_store, _workspaces, new FakeTimeProvider(FixedNow), TestData.SharedScope, new EntryKindClassifier());
+        var workspaceService = new WorkspaceService(_store, _workspaces, new FakeTimeProvider(FixedNow), TestData.SharedScope);
         var workspace = await workspaceService.BeginAsync("acme", cancellationToken: TestContext.Current.CancellationToken);
         var entry = await _store.WriteAsync(
             new MemoryWriteRequest("acme", "scratch note", WorkspaceId: workspace.Id),

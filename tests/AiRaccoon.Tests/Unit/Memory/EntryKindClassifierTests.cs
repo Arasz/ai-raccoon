@@ -25,8 +25,7 @@ public sealed class EntryKindClassifierTests
     public void Resolve_PreservesDeclarationsAndOnlyClassifiesUnclassifiedRows(
         string? storedKind, string? path, string? sourceFile, EntryKind expected)
     {
-        IEntryKindClassifier classifier = new EntryKindClassifier();
-        classifier.Resolve(storedKind, path, sourceFile).ShouldBe(expected);
+        EntryKindClassifier.Resolve(storedKind, path, sourceFile).ShouldBe(expected);
     }
 
     /// <summary>
@@ -36,8 +35,7 @@ public sealed class EntryKindClassifierTests
     [Fact]
     public void Resolve_AnUnknownStoredValue_FallsBackToTheShape()
     {
-        IEntryKindClassifier classifier = new EntryKindClassifier();
-        classifier.Resolve("transcript", "docs/guide.md", "docs/guide.md").ShouldBe(EntryKind.File);
+        EntryKindClassifier.Resolve("transcript", "docs/guide.md", "docs/guide.md").ShouldBe(EntryKind.File);
     }
 
     /// <summary>
@@ -53,8 +51,7 @@ public sealed class EntryKindClassifierTests
     public void Resolve_AcceptsEveryMissingInput(
         string? storedKind, string? path, string? sourceFile, EntryKind expected)
     {
-        IEntryKindClassifier classifier = new EntryKindClassifier();
-        classifier.Resolve(storedKind, path, sourceFile).ShouldBe(expected);
+        EntryKindClassifier.Resolve(storedKind, path, sourceFile).ShouldBe(expected);
     }
 
     /// <summary>
@@ -69,12 +66,12 @@ public sealed class EntryKindClassifierTests
     [InlineData("9f2c.md", "hermes/20260806_215718_fd7f66", EntryKind.Memory)]
     [InlineData("9f2c.md", null, EntryKind.Memory)]
     public void Classify_KeysOnTheRowsShape(string? path, string? sourceFile, EntryKind expected) =>
-        new EntryKindClassifier().Classify(path, sourceFile).ShouldBe(expected);
+        EntryKindClassifier.Classify(path, sourceFile).ShouldBe(expected);
 
     /// <summary>An empty source file is no locator at all: the row is a memory.</summary>
     [Fact]
     public void Classify_AnEmptySourceFile_IsAMemory() =>
-        new EntryKindClassifier().Classify("docs/guide.md", "").ShouldBe(EntryKind.Memory);
+        EntryKindClassifier.Classify("docs/guide.md", "").ShouldBe(EntryKind.Memory);
 
     /// <summary>The stored form and the wire form agree in both directions.</summary>
     [Theory]
@@ -82,15 +79,14 @@ public sealed class EntryKindClassifierTests
     [InlineData(EntryKind.File, "file")]
     [InlineData(EntryKind.None, "none")]
     public void ToStoredValue_NamesEveryKind(EntryKind kind, string expected) =>
-        new EntryKindClassifier().ToStoredValue(kind).ShouldBe(expected);
+        EntryKindClassifier.ToStoredValue(kind).ShouldBe(expected);
 
     [Fact]
     public void FromStoredValue_ReadsBackWhatToStoredValueWrote()
     {
-        var classifier = new EntryKindClassifier();
         foreach (var kind in new[] { EntryKind.Memory, EntryKind.File, EntryKind.None })
         {
-            classifier.FromStoredValue(classifier.ToStoredValue(kind)).ShouldBe(kind);
+            EntryKindClassifier.FromStoredValue(EntryKindClassifier.ToStoredValue(kind)).ShouldBe(kind);
         }
     }
 
@@ -101,10 +97,9 @@ public sealed class EntryKindClassifierTests
     [Fact]
     public void AnUnknownStoredValue_IsNone()
     {
-        var classifier = new EntryKindClassifier();
-        classifier.FromStoredValue(null).ShouldBe(EntryKind.None);
-        classifier.FromStoredValue("transcript").ShouldBe(EntryKind.None);
-        classifier.ToStoredValue(EntryKind.None).ShouldBe("none");
+        EntryKindClassifier.FromStoredValue(null).ShouldBe(EntryKind.None);
+        EntryKindClassifier.FromStoredValue("transcript").ShouldBe(EntryKind.None);
+        EntryKindClassifier.ToStoredValue(EntryKind.None).ShouldBe("none");
     }
 
     /// <summary>
@@ -116,9 +111,8 @@ public sealed class EntryKindClassifierTests
     [Fact]
     public void ToStoredValue_ASet_RefusesLoudly()
     {
-        var classifier = new EntryKindClassifier();
         Should.Throw<ArgumentOutOfRangeException>(() =>
-            classifier.ToStoredValue((EntryKind)(EntryKind.Memory | EntryKind.File)));
+            EntryKindClassifier.ToStoredValue((EntryKind)(EntryKind.Memory | EntryKind.File)));
     }
 
     /// <summary>The query parameter's types are a flag set, so a caller can ask for several at once.</summary>
@@ -135,15 +129,14 @@ public sealed class EntryKindClassifierTests
     [Fact]
     public void ResolveStoredValue_TellsTheThreeStatesApart()
     {
-        var classifier = new EntryKindClassifier();
 
-        classifier.ResolveStoredValue("file", "docs/guide.md", "docs/guide.md").ShouldBe("file",
+        EntryKindClassifier.ResolveStoredValue("file", "docs/guide.md", "docs/guide.md").ShouldBe("file",
             "a declared kind is kept");
-        classifier.ResolveStoredValue("none", "docs/guide.md", "docs/guide.md").ShouldBe("file",
+        EntryKindClassifier.ResolveStoredValue("none", "docs/guide.md", "docs/guide.md").ShouldBe("file",
             "an undeclared row is classified by its shape");
-        classifier.ResolveStoredValue(null, "9f2c.md", null).ShouldBe("memory",
+        EntryKindClassifier.ResolveStoredValue(null, "9f2c.md", null).ShouldBe("memory",
             "an undeclared row is classified by its shape");
-        classifier.ResolveStoredValue("transcript", "9f2c.md", null).ShouldBe("transcript",
+        EntryKindClassifier.ResolveStoredValue("transcript", "9f2c.md", null).ShouldBe("transcript",
             "an unknown value is a defect, not a declaration: it is carried through untouched");
     }
 
@@ -156,17 +149,16 @@ public sealed class EntryKindClassifierTests
     [Fact]
     public void ReadStoredKind_TellsTheThreeStatesApart()
     {
-        var classifier = new EntryKindClassifier();
 
-        var declared = classifier.ReadStoredKind("file");
+        var declared = EntryKindClassifier.ReadStoredKind("file");
         declared.State.ShouldBe(StoredKindState.Declared);
         declared.Kind.ShouldBe(EntryKind.File);
 
-        classifier.ReadStoredKind("none").State.ShouldBe(StoredKindState.Undeclared);
-        classifier.ReadStoredKind(null).State.ShouldBe(StoredKindState.Undeclared);
-        classifier.ReadStoredKind("").State.ShouldBe(StoredKindState.Undeclared);
+        EntryKindClassifier.ReadStoredKind("none").State.ShouldBe(StoredKindState.Undeclared);
+        EntryKindClassifier.ReadStoredKind(null).State.ShouldBe(StoredKindState.Undeclared);
+        EntryKindClassifier.ReadStoredKind("").State.ShouldBe(StoredKindState.Undeclared);
 
-        var unknown = classifier.ReadStoredKind("transcript");
+        var unknown = EntryKindClassifier.ReadStoredKind("transcript");
         unknown.State.ShouldBe(StoredKindState.Unknown);
         unknown.Raw.ShouldBe("transcript", "the unknown value is kept, so the evidence survives");
     }

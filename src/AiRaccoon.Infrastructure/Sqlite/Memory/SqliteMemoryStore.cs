@@ -33,8 +33,7 @@ public sealed partial class SqliteMemoryStore(
     ISettingsStore settings,
     IEventPump<EmbedDrainRequest> embedDrainPump,
     IMeasurementRecorder measurements,
-    ISharedProjectScope scope,
-    IEntryKindClassifier entryTypeClassifier)
+    ISharedProjectScope scope)
     : IMemoryStore
 {
     private readonly INoiseEntryStore _noiseEntryStore = NoOpNoiseEntryStore.Instance;
@@ -53,10 +52,9 @@ public sealed partial class SqliteMemoryStore(
         IMeasurementRecorder measurements,
         INoiseShadowObserver noiseShadowObserver,
         INoiseEntryStore noiseEntryStore,
-        ISharedProjectScope scope,
-        IEntryKindClassifier entryTypeClassifier)
+        ISharedProjectScope scope)
         : this(factory, sourceStore, fileIngestor, embedder, timeProvider, logger, noiseFilteringService, settings,
-            embedDrainPump, measurements, scope, entryTypeClassifier)
+            embedDrainPump, measurements, scope)
     {
         _noiseShadowObserver = noiseShadowObserver;
         _noiseEntryStore = noiseEntryStore;
@@ -158,7 +156,7 @@ public sealed partial class SqliteMemoryStore(
         var row = entryKind is { } selectedKind
             ? await connection.QueryFirstOrDefaultAsync<EntryRow>(
                 Def(MemorySql.SelectTypedEntryByHashForRead,
-                    new { hash, projectId, entryKind = entryTypeClassifier.ToStoredValue(selectedKind) }, cancellationToken))
+                    new { hash, projectId, entryKind = EntryKindClassifier.ToStoredValue(selectedKind) }, cancellationToken))
             : await connection.QueryFirstOrDefaultAsync<EntryRow>(
                 Def(MemorySql.SelectEntryByHashForRead, new { hash, projectId }, cancellationToken));
         return row?.ToEntry();
@@ -172,7 +170,7 @@ public sealed partial class SqliteMemoryStore(
         return source is null
             ? throw new UnknownHashException(hash, projectId)
             : await AddContentAsync(projectId, $"shared/{ContentHash.OfValue(source.Value)}.md",
-                source.Value, ContextNaming.SharedContext, entryTypeClassifier.Resolve(source.EntryType, source.Path, source.SourceFile),
+                source.Value, ContextNaming.SharedContext, EntryKindClassifier.Resolve(source.EntryType, source.Path, source.SourceFile),
                 source.SourceFile, source.Section, cancellationToken);
     }
 
@@ -321,8 +319,8 @@ public sealed partial class SqliteMemoryStore(
                     createdAt = now,
                     updatedAt = now,
                     sourceId = source.Id,
-                    entryType = entryTypeClassifier.ToStoredValue(
-                        entryKind == EntryKind.None ? entryTypeClassifier.Classify(path, sourceFile) : entryKind),
+                    entryType = EntryKindClassifier.ToStoredValue(
+                        entryKind == EntryKind.None ? EntryKindClassifier.Classify(path, sourceFile) : entryKind),
                     chunkIndex = -1,
                     totalChunks = 0
                 },
@@ -408,7 +406,7 @@ public sealed partial class SqliteMemoryStore(
         var chunks = await fileIngestor.ChunkToBudgetAsync(connection, request.Content, cancellationToken);
         foreach (var chunk in chunks)
         {
-            await connection.InsertAsync(ContentHash.Of(path, chunk), path, chunk, source, request, bucket, now, entryTypeClassifier, cancellationToken);
+            await connection.InsertAsync(ContentHash.Of(path, chunk), path, chunk, source, request, bucket, now, cancellationToken);
         }
 
         return chunks;

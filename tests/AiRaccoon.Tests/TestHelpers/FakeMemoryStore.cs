@@ -44,7 +44,7 @@ public class FakeMemoryStore : IMemoryStore, ISettingsStore
         CancellationToken cancellationToken = default, EntryKind? entryKind = null)
     {
         var entry = await GetAsyncCore(projectId, hash, cancellationToken);
-        var requested = entryKind is { } kind ? new EntryKindClassifier().ToStoredValue(kind) : null;
+        var requested = entryKind is { } kind ? EntryKindClassifier.ToStoredValue(kind) : null;
         return entry is null || requested is null || entry.EntryKind == requested ? entry : null;
     }
 

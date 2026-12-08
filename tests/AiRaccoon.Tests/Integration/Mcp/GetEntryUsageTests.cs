@@ -98,7 +98,7 @@ public sealed class GetEntryUsageTests : IAsyncLifetime
         read.Data!.Hash.ShouldBe(entry.Hash);
     }
 
-    private EntryTools Tools(ISearchQualityService quality) => new(_store, _codeSearch, _gate, new EntryKindClassifier(), quality, NullLogger<EntryTools>.Instance);
+    private EntryTools Tools(ISearchQualityService quality) => new(_store, _codeSearch, _gate, quality, NullLogger<EntryTools>.Instance);
 
     private async Task<EntryRow> EntryRowAsync(string hash)
     {

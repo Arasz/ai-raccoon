@@ -79,8 +79,7 @@ public sealed partial class ChunkBudgetReconciler(
     IEmbeddingService embeddingService,
     TimeProvider timeProvider,
     Func<IMemoryStore> memoryStore,
-    ILogger<ChunkBudgetReconciler> logger,
-    IEntryKindClassifier entryTypeClassifier) : IChunkBudgetReconciler
+    ILogger<ChunkBudgetReconciler> logger) : IChunkBudgetReconciler
 {
     /// <summary>
     ///     How many server starts a permanently-unprovable group may withhold the stamp before it is
@@ -177,7 +176,7 @@ public sealed partial class ChunkBudgetReconciler(
             }
 
             await ReplaceNoteGroupAsync(connection, group, rows, pieces, pieceHashes, now,
-                entryTypeClassifier.ResolveStoredValue(rows[0].EntryType, group.Path, rows[0].SourceFile),
+                EntryKindClassifier.ResolveStoredValue(rows[0].EntryType, group.Path, rows[0].SourceFile),
                 cancellationToken);
             notesRechunked++;
             if (rows[0].SourceFile is not null)

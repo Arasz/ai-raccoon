@@ -215,7 +215,7 @@ public sealed class TypedEntryMigrationTests
                     path = row.Path,
                     sourceFile = row.SourceFile,
                     embedding = row.Embedding,
-                    kind = new EntryKindClassifier().ToStoredValue(row.Kind)
+                    kind = EntryKindClassifier.ToStoredValue(row.Kind)
                 },
                 cancellationToken: TestContext.Current.CancellationToken));
 

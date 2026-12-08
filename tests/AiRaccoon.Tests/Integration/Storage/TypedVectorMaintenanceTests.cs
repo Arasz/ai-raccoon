@@ -122,7 +122,7 @@ public sealed class TypedVectorMaintenanceTests
                     path = row.Path,
                     sourceFile = row.SourceFile,
                     embedding = new byte[Dimension * sizeof(float)],
-                    kind = new EntryKindClassifier().ToStoredValue(row.Kind)
+                    kind = EntryKindClassifier.ToStoredValue(row.Kind)
                 },
                 cancellationToken: TestContext.Current.CancellationToken));
 

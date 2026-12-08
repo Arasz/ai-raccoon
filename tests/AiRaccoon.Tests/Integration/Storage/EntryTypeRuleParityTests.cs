@@ -66,7 +66,6 @@ public sealed class EntryTypeRuleParityTests
             }
         }
 
-        var classifier = new EntryKindClassifier();
         var sqlKinds = new List<string>();
         await using (var select = connection.CreateCommand())
         {
@@ -84,7 +83,7 @@ public sealed class EntryTypeRuleParityTests
         {
             var row = Fixture[i];
 
-            var csharp = classifier.ToStoredValue(classifier.Classify(row.Path, row.SourceFile));
+            var csharp = EntryKindClassifier.ToStoredValue(EntryKindClassifier.Classify(row.Path, row.SourceFile));
             csharp.ShouldBe(row.Expected, $"the C# rule disagrees about ({row.Path}, {row.SourceFile})");
             sqlKinds[i].ShouldBe(row.Expected, $"the SQL rule disagrees about ({row.Path}, {row.SourceFile})");
             sqlKinds[i].ShouldBe(csharp, $"the two rules disagree about ({row.Path}, {row.SourceFile})");
@@ -134,14 +133,13 @@ public sealed class EntryTypeRuleParityTests
             }
         }
 
-        var classifier = new EntryKindClassifier();
         for (var i = 0; i < stored.Length; i++)
         {
             var kind = stored[i];
-            var read = classifier.ReadStoredKind(kind);
+            var read = EntryKindClassifier.ReadStoredKind(kind);
             var expected = read.State == StoredKindState.Unknown
                 ? EntryKindWireNames.None
-                : classifier.ToStoredValue(classifier.Resolve(kind, "docs/guide.md", "docs/guide.md"));
+                : EntryKindClassifier.ToStoredValue(EntryKindClassifier.Resolve(kind, "docs/guide.md", "docs/guide.md"));
             sqlKinds[i].ShouldBe(expected, $"the two rules disagree about the stored kind '{kind}'");
         }
     }

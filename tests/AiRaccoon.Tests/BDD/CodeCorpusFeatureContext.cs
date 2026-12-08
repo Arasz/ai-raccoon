@@ -72,7 +72,7 @@ public sealed class CodeCorpusFeatureContext : IDisposable
             new SearchDispatcher(Store, CodeSearch, SearchQuality, TestData.SharedScope),
             new QueryGuardService(Settings), new MemoryWriteService(Store, new FakePromotionQueue(), TestData.SharedScope),
             new NoOpMeasurementRecorder(), Settings, NullLogger<MemoryTools>.Instance, FakeEmbeddingService);
-        EntryTools = new EntryTools(Store, CodeSearch, gate, new EntryKindClassifier(), new NoOpSearchQualityService(), NullLogger<EntryTools>.Instance);
+        EntryTools = new EntryTools(Store, CodeSearch, gate, new NoOpSearchQualityService(), NullLogger<EntryTools>.Instance);
 
         ComposeWatchStack();
     }
@@ -231,11 +231,11 @@ public sealed class CodeCorpusFeatureContext : IDisposable
         var codeFileTypeMatcher = new CodeFileTypeMatcher();
         var codeIngestor = new CodeIngestor(codeFileTypeMatcher, new StubCodeChunker(), TimeProvider);
         var fileIngestor = new FileIngestor(matcher, sourceStore, TimeProvider, embeddings,
-            TestIgnoreRules.Create(), codeFileTypeMatcher, codeIngestor, WatchStore, EmbedDrainPump, new IndexableFileWalk(), TestData.SharedScope, new EntryKindClassifier());
+            TestIgnoreRules.Create(), codeFileTypeMatcher, codeIngestor, WatchStore, EmbedDrainPump, new IndexableFileWalk(), TestData.SharedScope);
         var noiseFilteringService = new NoiseFilteringService([]);
         return new SqliteMemoryStore(Factory, sourceStore, fileIngestor, embedder, TimeProvider,
             NullLogger<SqliteMemoryStore>.Instance, noiseFilteringService, Settings, EmbedDrainPump,
-            NoOpMeasurementRecorder.Instance, TestData.SharedScope, new EntryKindClassifier());
+            NoOpMeasurementRecorder.Instance, TestData.SharedScope);
     }
 
     private void ComposeWatchStack()

@@ -3,8 +3,24 @@ namespace AiRaccoon.Core.Memory;
 /// <summary>
 ///     Resolves the kind a row holds: the kind its writer declared, or — for a row that carries
 ///     none — the kind the row's own shape implies.
+///     <para>
+///         All the inputs are nullable, and each for a measured reason.
+///     </para>
+///     <para>
+///         The <c>storedKind</c> argument is null or <c>none</c> for a row that carries no kind
+///         yet: the v20 backfill fills those from the row's shape, so a missing kind is the signal
+///         to fall back, not an error.
+///     </para>
+///     <para>
+///         The <c>path</c> argument reaches the resolver unfiltered, because the backfill's row
+///         query does not exclude a null path.
+///     </para>
+///     <para>
+///         The <c>sourceFile</c> argument is null for a row with no source file — 215 of the
+///         25,340 rows on the live bank — which is the ordinary shape of an agent-written note.
+///     </para>
 /// </summary>
-public sealed class EntryKindClassifier : IEntryKindClassifier
+public static class EntryKindClassifier
 {
     /// <summary>
     ///     The kind a row holds. A declared kind wins; a row with none is classified by its own
@@ -12,7 +28,7 @@ public sealed class EntryKindClassifier : IEntryKindClassifier
     ///     stored value is not a kind this build knows falls back to the shape rather than
     ///     carrying a value nothing can read.
     /// </summary>
-    public EntryKind Resolve(string? storedKind, string? path, string? sourceFile)
+    public static EntryKind Resolve(string? storedKind, string? path, string? sourceFile)
     {
         var declared = FromStoredValue(storedKind);
         return declared != EntryKind.None ? declared : Classify(path, sourceFile);
@@ -40,7 +56,7 @@ public sealed class EntryKindClassifier : IEntryKindClassifier
     ///         have been filed as documents.
     ///     </para>
     /// </summary>
-    public EntryKind Classify(string? path, string? sourceFile) =>
+    public static EntryKind Classify(string? path, string? sourceFile) =>
         !string.IsNullOrEmpty(sourceFile) && string.Equals(path, sourceFile, StringComparison.Ordinal)
             ? EntryKind.File
             : EntryKind.Memory;
@@ -50,7 +66,7 @@ public sealed class EntryKindClassifier : IEntryKindClassifier
     ///     SET has no stored form — a row holds one kind — so a set is refused loudly rather than
     ///     written as a value nothing can read.
     /// </summary>
-    public string ToStoredValue(EntryKind kind) =>
+    public static string ToStoredValue(EntryKind kind) =>
         kind switch
         {
             EntryKind.None => EntryKindWireNames.None,
@@ -61,7 +77,7 @@ public sealed class EntryKindClassifier : IEntryKindClassifier
         };
 
     /// <summary>The kind a stored value names; <see cref="EntryKind.None" /> for null or an unknown value.</summary>
-    public EntryKind FromStoredValue(string? value) =>
+    public static EntryKind FromStoredValue(string? value) =>
         value switch
         {
             EntryKindWireNames.Memory => EntryKind.Memory,
@@ -80,7 +96,7 @@ public sealed class EntryKindClassifier : IEntryKindClassifier
     ///         path leave an unknown value alone and the doctor count it.
     ///     </para>
     /// </summary>
-    public StoredKind ReadStoredKind(string? value)
+    public static StoredKind ReadStoredKind(string? value)
     {
         if (string.IsNullOrEmpty(value) || value == EntryKindWireNames.None)
         {
@@ -113,7 +129,7 @@ public sealed class EntryKindClassifier : IEntryKindClassifier
     ///         </item>
     ///     </list>
     /// </summary>
-    public string ResolveStoredValue(string? storedKind, string? path, string? sourceFile)
+    public static string ResolveStoredValue(string? storedKind, string? path, string? sourceFile)
     {
         var read = ReadStoredKind(storedKind);
         return read.State switch

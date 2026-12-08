@@ -30,8 +30,7 @@ public sealed class FileIngestor(
     IWatchStore watchStore,
     IEventPump<EmbedDrainRequest> embedDrainPump,
     IndexableFileWalk walk,
-    ISharedProjectScope scope,
-    IEntryKindClassifier entryTypeClassifier) : IFileIngestor
+    ISharedProjectScope scope) : IFileIngestor
 {
     private const string SetCitingPosition =
         "UPDATE entries SET chunk_index = @chunkIndex, total_chunks = @totalChunks "
@@ -340,7 +339,7 @@ public sealed class FileIngestor(
               AND context_label IS @context_label AND workspace_id IS @workspace_id
             ORDER BY id LIMIT 1
             """, bucketParams, cancellationToken));
-        var entryType = entryTypeClassifier.ResolveStoredValue(previous?.EntryType, path, path);
+        var entryType = EntryKindClassifier.ResolveStoredValue(previous?.EntryType, path, path);
         var ttlDays = previous?.TtlDays;
         var citing = (await connection.QueryAsync<(long Id, long ChunkIndex)>(Def(SelectCitingRows, bucketParams, cancellationToken)))
             .Select(row => new PartitionRow(row.Id, false, row.ChunkIndex)).ToList();

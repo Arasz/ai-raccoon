@@ -38,7 +38,7 @@ public sealed class FileIngestorIgnoreTests : IDisposable
         var matcher = new FileTypeMatcher([new MarkdownFileTypeHandler(TestData.RealMarkdownChunker())]);
         _ingestor = new FileIngestor(matcher, sourceStore, TimeProvider.System, TestData.CreateEmbeddingService(),
             TestIgnoreRules.Create(), NullCodeFileTypeMatcher.Instance, NullCodeIngestor.Instance,
-            NullWatchStore.Instance, NullEmbedDrainPump.Instance, new IndexableFileWalk(), TestData.SharedScope, new EntryKindClassifier());
+            NullWatchStore.Instance, NullEmbedDrainPump.Instance, new IndexableFileWalk(), TestData.SharedScope);
 
         using var scopeCmd = _conn.CreateCommand();
         scopeCmd.CommandText = "INSERT INTO settings (key, value) VALUES (@key, @scope);";
@@ -190,7 +190,7 @@ public sealed class FileIngestorIgnoreTests : IDisposable
         var matcher = new FileTypeMatcher([new MarkdownFileTypeHandler(TestData.RealMarkdownChunker())]);
         var ingestor = new FileIngestor(matcher, sourceStore, TimeProvider.System, TestData.CreateEmbeddingService(),
             TestIgnoreRules.Create(), new CsCodeFiles(), new DeletingCodeIngestor(trigger, [goneCode, goneMemory]),
-            NullWatchStore.Instance, NullEmbedDrainPump.Instance, new IndexableFileWalk(), TestData.SharedScope, new EntryKindClassifier());
+            NullWatchStore.Instance, NullEmbedDrainPump.Instance, new IndexableFileWalk(), TestData.SharedScope);
 
         var result = await ingestor.IngestDirectoryAsync(_conn, "test_project", _testDir, null,
             TestContext.Current.CancellationToken);
@@ -229,7 +229,7 @@ public sealed class FileIngestorIgnoreTests : IDisposable
         var matcher = new FileTypeMatcher([new MarkdownFileTypeHandler(TestData.RealMarkdownChunker())]);
         return new FileIngestor(matcher, sourceStore, TimeProvider.System, TestData.CreateEmbeddingService(),
             TestIgnoreRules.Create(), NullCodeFileTypeMatcher.Instance, NullCodeIngestor.Instance,
-            watchStore, NullEmbedDrainPump.Instance, new IndexableFileWalk(), TestData.SharedScope, new EntryKindClassifier());
+            watchStore, NullEmbedDrainPump.Instance, new IndexableFileWalk(), TestData.SharedScope);
     }
 
     private async Task<IWatchStore> RegisterWatchAsync(string path)

@@ -13,8 +13,7 @@ public sealed class WorkspaceService(
     IMemoryStore store,
     IWorkspaceStore workspaceStore,
     TimeProvider timeProvider,
-    ISharedProjectScope scope,
-    IEntryKindClassifier classifier) : IWorkspaceService
+    ISharedProjectScope scope) : IWorkspaceService
 {
     public async Task<WorkspaceRecord> BeginAsync(string projectId, string? agentId = null, string? name = null,
         CancellationToken cancellationToken = default)
@@ -67,7 +66,7 @@ public sealed class WorkspaceService(
             // (docs/work/records/wip/features-agent-memory/spec-issue-1.md §3.2); add_content, not add_text, to skip the global content-hash dedup.
             await store.AddContentAsync(
                 projectId, entry.Path, entry.Value, ContextNaming.ProjectContext(projectId),
-                classifier.FromStoredValue(entry.EntryKind), cancellationToken: cancellationToken);
+                EntryKindClassifier.FromStoredValue(entry.EntryKind), cancellationToken: cancellationToken);
             // Consolidate counts per KEPT HASH, not per row created: the created/existing
             // distinction belongs to promotion accounting (PromoteAsync), not this loop.
             promoted++;

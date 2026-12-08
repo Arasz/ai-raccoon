@@ -283,7 +283,7 @@ public sealed class NativeMemorySteps(ScenarioContext scenarioContext)
     public async Task WhenIWorkspaceBeginWithAgent(string projectId, string agent)
     {
         // The agent label is part of the tool contract; begin itself returns a generated id.
-        var workspace = await new WorkspaceService(_store, new SqliteWorkspaceStore(_ctx.Factory, TestData.SharedScope), _ctx.TimeProvider, TestData.SharedScope, new EntryKindClassifier())
+        var workspace = await new WorkspaceService(_store, new SqliteWorkspaceStore(_ctx.Factory, TestData.SharedScope), _ctx.TimeProvider, TestData.SharedScope)
             .BeginAsync(projectId, cancellationToken: CancellationToken.None);
         scenarioContext["WorkspaceId"] = workspace.Id;
     }
@@ -570,7 +570,7 @@ public sealed class NativeMemorySteps(ScenarioContext scenarioContext)
     {
         var projectId = (string)scenarioContext["ProjectId"];
         var wsId = (string)scenarioContext["WorkspaceId"];
-        var ws = new WorkspaceService(_store, new SqliteWorkspaceStore(_ctx.Factory, TestData.SharedScope), _ctx.TimeProvider, TestData.SharedScope, new EntryKindClassifier());
+        var ws = new WorkspaceService(_store, new SqliteWorkspaceStore(_ctx.Factory, TestData.SharedScope), _ctx.TimeProvider, TestData.SharedScope);
         var keepHashes = keep == "all"
             ? (IReadOnlyList<string>)["all"]
             : [.. keep.Split(',', StringSplitOptions.TrimEntries).Select(k => (string)scenarioContext[k])];
@@ -616,7 +616,7 @@ public sealed class NativeMemorySteps(ScenarioContext scenarioContext)
     public async Task WhenIDiscardWorkspace(string wsId)
     {
         var projectId = (string)scenarioContext["ProjectId"];
-        var ws = new WorkspaceService(_store, new SqliteWorkspaceStore(_ctx.Factory, TestData.SharedScope), _ctx.TimeProvider, TestData.SharedScope, new EntryKindClassifier());
+        var ws = new WorkspaceService(_store, new SqliteWorkspaceStore(_ctx.Factory, TestData.SharedScope), _ctx.TimeProvider, TestData.SharedScope);
         await ws.DiscardAsync(projectId, wsId, CancellationToken.None);
     }
 

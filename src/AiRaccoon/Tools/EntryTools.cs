@@ -15,7 +15,6 @@ public sealed partial class EntryTools(
     IMemoryStore store,
     ICodeSearchService codeSearch,
     IToolGate gate,
-    IEntryKindClassifier classifier,
     ISearchQualityService quality,
     ILogger<EntryTools> logger)
 {
@@ -61,7 +60,7 @@ public sealed partial class EntryTools(
             var entry = await store.GetAsync(canonical, hash, cancellationToken, kind)
                         ?? throw new UnknownHashException(hash, canonical);
             result = new GetEntryResult(entry.Hash, entry.Value, entry.Path, entry.Context, entry.CreatedAt,
-                null, null, SearchKindWireNames.Memory, classifier.ToStoredValue(kind));
+                null, null, SearchKindWireNames.Memory, EntryKindClassifier.ToStoredValue(kind));
         }
 
         await RecordUseAsync(canonical, correlationId, hash, cancellationToken);

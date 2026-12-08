@@ -108,13 +108,13 @@ public static class TestData
         var fileIngestor = codeChunker is null
             ? new FileIngestor(matcher, sourceStore, timeProvider, embeddings,
                 ignoreRulesProvider ?? NullIgnoreRulesProvider.Instance, NullCodeFileTypeMatcher.Instance,
-                NullCodeIngestor.Instance, NullWatchStore.Instance, pump, new IndexableFileWalk(), SharedScope, new EntryKindClassifier())
+                NullCodeIngestor.Instance, NullWatchStore.Instance, pump, new IndexableFileWalk(), SharedScope)
             : new FileIngestor(matcher, sourceStore, timeProvider, embeddings,
                 ignoreRulesProvider ?? NullIgnoreRulesProvider.Instance, new CodeFileTypeMatcher(),
-                new CodeIngestor(new CodeFileTypeMatcher(), codeChunker, timeProvider), NullWatchStore.Instance, pump, new IndexableFileWalk(), SharedScope, new EntryKindClassifier());
+                new CodeIngestor(new CodeFileTypeMatcher(), codeChunker, timeProvider), NullWatchStore.Instance, pump, new IndexableFileWalk(), SharedScope);
         var noiseFilteringService = new NoiseFilteringService(noisePolicies ?? []);
         return new SqliteMemoryStore(factory, sourceStore, fileIngestor, embedder, timeProvider, logger, noiseFilteringService,
-            settings ?? new SqliteSettingsStore(factory), pump, measurements ?? NoOpMeasurementRecorder.Instance, SharedScope, new EntryKindClassifier());
+            settings ?? new SqliteSettingsStore(factory), pump, measurements ?? NoOpMeasurementRecorder.Instance, SharedScope);
     }
 
     /// <summary>

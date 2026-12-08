@@ -32,7 +32,7 @@ public sealed class FileIngestorKeepsDeclaredKindTests : IDisposable
         _ingestor = new FileIngestor(matcher, new SqliteMemorySourceStore(factory), TimeProvider.System,
             TestData.CreateEmbeddingService(), NullIgnoreRulesProvider.Instance, NullCodeFileTypeMatcher.Instance,
             NullCodeIngestor.Instance, NullWatchStore.Instance, NullEmbedDrainPump.Instance, new IndexableFileWalk(),
-            TestData.SharedScope, new EntryKindClassifier());
+            TestData.SharedScope);
 
         using var scope = _conn.CreateCommand();
         scope.CommandText = "INSERT INTO settings (key, value) VALUES (@key, @scope);";

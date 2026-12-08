@@ -18,7 +18,6 @@ internal static class WriteChunks
         public async Task InsertAsync(string hash, string path, string chunk,
             MemorySource source, MemoryWriteRequest request,
             BucketColumns bucket, long now,
-            IEntryKindClassifier entryTypeClassifier,
             CancellationToken cancellationToken)
         {
             var exists = await connection.ExecuteScalarAsync<long?>(
@@ -55,7 +54,7 @@ internal static class WriteChunks
                         updatedAt = now,
                         sourceId = source.Id,
                         // An agent write is a memory, whatever it cites (see the write path).
-                        entryType = entryTypeClassifier.ToStoredValue(EntryKind.Memory),
+                        entryType = EntryKindClassifier.ToStoredValue(EntryKind.Memory),
                         // Position unknown here — this is an append to a (ctx, source_file) group, not
                         // a re-chunk of a whole document; RecomputeChunkColumnsForContext fills it in.
                         chunkIndex = -1,
