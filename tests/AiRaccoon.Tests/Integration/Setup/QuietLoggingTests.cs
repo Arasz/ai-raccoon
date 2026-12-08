@@ -259,9 +259,11 @@ public sealed class QuietLoggingTests : IAsyncLifetime
     }
 
     [RetryFact]
+    /// <summary>A named Information level: the console's floor is Warning unless the operator names
+    /// one (ADR-0156, 2026-12-08), so a test that wants an Information line on the console must name it.</summary>
     public void NonQuietHost_KeepsInformation_OnConsole()
     {
-        var config = new ServerConfig(DefaultOptions.Port, McpTransport.Http, LoudOptions(InstallScope.User));
+        var config = new ServerConfig(DefaultOptions.Port, McpTransport.Http, LoudOptions(InstallScope.User, LogLevel.Information));
 
         var entries = Capture(logger => logger.LogInformation("loud-info-marker"), config);
 
@@ -270,11 +272,13 @@ public sealed class QuietLoggingTests : IAsyncLifetime
 
     /// <summary>Per-request ASP.NET Core chatter and the MCP request-handler INFO lines flood a
     /// non-quiet serve log; this pins the default-level fix without reaching for --quiet, which
-    /// would also silence AiRaccoon's own Information logs.</summary>
+    /// would also silence AiRaccoon's own Information logs. Run at Information, because at the
+    /// amended Warning floor the app-info assertion would pass for the level's reason rather than
+    /// the category floor's, which is the defect this pins.</summary>
     [RetryFact]
     public void HttpHost_QuietsAspNetCoreAndMcpServerCategories_ButKeepsAppInfo()
     {
-        var config = new ServerConfig(0, McpTransport.Http, LoudOptions(InstallScope.User));
+        var config = new ServerConfig(0, McpTransport.Http, LoudOptions(InstallScope.User, LogLevel.Information));
 
         var entries = CaptureFactory(factory =>
         {
@@ -378,8 +382,10 @@ public sealed class QuietLoggingTests : IAsyncLifetime
         stderr.ShouldNotContain("System.Net.Http");
     }
 
-    /// <summary>Positive control for QA-4: without --quiet the same relay attempt logs its
-    /// HttpClient traffic to the console provider.</summary>
+    /// <summary>Positive control for QA-4: without --quiet, and at the Information floor the
+    /// operator names, the same relay attempt logs its HttpClient traffic to the console provider.
+    /// The level is named because Warning is the console's default: an unnamed run would print no
+    /// HttpClient line at all, and the control would then assert nothing about the quiet/console pair.</summary>
     [RetryFact]
     public async Task LoudProxy_HttpClientRelayLogs_ReachStderr()
     {
@@ -394,7 +400,7 @@ public sealed class QuietLoggingTests : IAsyncLifetime
         var (_, stderr) = await ConsoleCapture.RunAsync(async () =>
         {
             await new AppRunner(CliSettingsBackend.AcquireAsync, AppHost).Run(
-                ["--data-root", options.DataRoot, "--port", port.ToString()]);
+                ["--log-level", "information", "--data-root", options.DataRoot, "--port", port.ToString()]);
         });
 
         stderr.ShouldContain("System.Net.Http");
@@ -485,7 +491,7 @@ public sealed class QuietLoggingTests : IAsyncLifetime
 
     private InfrastructureOptions QuietOptions(InstallScope scope, LogLevel? logLevel = null) => Options(scope, quiet: true, logLevel);
 
-    private InfrastructureOptions LoudOptions(InstallScope scope) => Options(scope, quiet: false);
+    private InfrastructureOptions LoudOptions(InstallScope scope, LogLevel? logLevel = null) => Options(scope, quiet: false, logLevel);
 
     private InfrastructureOptions Options(InstallScope scope, bool quiet, LogLevel? logLevel = null)
     {

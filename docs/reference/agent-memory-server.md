@@ -564,7 +564,7 @@ own idle timeout — stop it with racmem serve --restart --port <n>`.
 | `--install-scope` | `user`, `project` | `user` |
 | `--port <n>` | `1`-`65535`; `0` (random free port) is `serve`-only | `7721` |
 | `--quiet` | flag | off |
-| `--log-level <level>` | `trace`, `debug`, `information`, `warning`, `error`, `critical` | `warning` under `--quiet`, from `AIRACCOON_LOG_LEVEL` when the flag is absent |
+| `--log-level <level>` | `trace`, `debug`, `information`, `warning`, `error`, `critical` | `warning`, from `AIRACCOON_LOG_LEVEL` when the flag is absent |
 
 `--attach` no longer exists — root and `serve` spellings alike; passing it is an
 unrecognized argument (exit 11, `Usage.Unparseable`). Attaching is no longer opt-in
@@ -618,10 +618,12 @@ misbehaves (e.g. an invalid `OTEL_EXPORTER_OTLP_ENDPOINT`) leaves no trace on th
 console — check `quiet.log` first. The file is append-only and never rotated; it
 accumulates for the life of the installation.
 
-`--log-level` also sets the console floor when `--quiet` is absent, so a loud run can be
-quietened without moving its destination. Two levels stay separate: this one is fixed before
-the host starts, while the bank log sink's floor is `logs.minimum-level.global`, read on every
-flush pass (ADR-0156).
+`--log-level` sets the console's floor too, so the console is quiet unless you ask for more and a
+louder run needs no second switch. With no level named by the flag or `AIRACCOON_LOG_LEVEL`, the
+console keeps `Warning` — the same floor as the quiet file — so the transport chatter of a relayed
+request (`System.Net.Http.HttpClient` Information lines) stays off the terminal. Two levels stay
+separate: this one is fixed before the host starts, while the bank log sink's floor is
+`logs.minimum-level.global`, read on every flush pass (ADR-0156).
 
 The proxy is deliberately exempt. It builds its own logger factory
 (`ProxyRunner.CreateLoggerFactory`) with no file destination, so under `--quiet` it still

@@ -13,7 +13,7 @@ AiRaccoon stores settings directly in the SQLite `memory.db` settings table. Env
 | Variable | Purpose | Default |
 |---|---|---|
 | `AIRACCOON_DB_PASSPHRASE` | Passphrase for page-level SQLite3MC encryption | `(unset - plaintext)` |
-| `AIRACCOON_LOG_LEVEL` | Floor for the quiet-mode file log when `--log-level` is absent (`trace`, `debug`, `information`, `warning`, `error`, `critical`) | `warning` |
+| `AIRACCOON_LOG_LEVEL` | Floor for the console, and for the quiet-mode file log under `--quiet`, when `--log-level` is absent (`trace`, `debug`, `information`, `warning`, `error`, `critical`) | `warning` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Endpoint for OTLP metrics and trace export | `(unset - disabled)` |
 
 ### Launch flags
@@ -25,7 +25,7 @@ AiRaccoon stores settings directly in the SQLite `memory.db` settings table. Env
 | `--install-scope` | Scope partition for database storage | `user`, `project` | `user` |
 | `--port <n>` | HTTP listen port for serve mode | `1-65535` (`0` for random free port) | `7721` |
 | `--quiet` | Send the serve host's log to a file beside the bank instead of stdout/stderr | flag | off |
-| `--log-level <level>` | Floor for that file under `--quiet`, the console's floor otherwise | `trace`, `debug`, `information`, `warning`, `error`, `critical` | `warning` under `--quiet`; `AIRACCOON_LOG_LEVEL` when the flag is absent |
+| `--log-level <level>` | Floor for the console, and for the quiet-mode file log under `--quiet` | `trace`, `debug`, `information`, `warning`, `error`, `critical` | `warning` when neither the flag nor `AIRACCOON_LOG_LEVEL` names a level |
 
 Two `--transport` values were removed outright
 ([ADR-0104](../adr/0104-remove-the-stdio-full-server-mode.md)). On a bare launch,

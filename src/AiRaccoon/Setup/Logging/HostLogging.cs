@@ -3,18 +3,17 @@ using AiRaccoon.Infrastructure.Options;
 namespace AiRaccoon.Setup.Logging;
 
 /// <summary>
-///     Configures the web host's logging destination and level filters.
+///     Configures the web host's logging destination and level filters. The console's floor is
+///     <c>--log-level</c> / <c>AIRACCOON_LOG_LEVEL</c> when either names one, and Warning otherwise.
 /// </summary>
 internal static class HostLogging
 {
     internal static void Configure(ILoggingBuilder loggingBuilder, InfrastructureOptions options)
     {
-        // A level the operator named applies to the console too, so a loud run can be quietened
-        // without switching destination; an unnamed level leaves the host's own console default alone.
-        if (options.LogLevel is { } level)
-        {
-            loggingBuilder.SetMinimumLevel(level);
-        }
+        // Warning unless the operator names a level: the console is a console, and the host's own
+        // Information default put one HttpClient line per backend request in front of the operator.
+        // A named level still applies, so a louder run stays available on request (ADR-0156, 2026-12-08).
+        loggingBuilder.SetMinimumLevel(options.LogLevel ?? LogLevelSetting.Default);
 
         // Sole surviving host is the web host: the floors always apply.
         loggingBuilder.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
