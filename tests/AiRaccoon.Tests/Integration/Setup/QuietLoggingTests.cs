@@ -258,9 +258,9 @@ public sealed class QuietLoggingTests : IAsyncLifetime
         }
     }
 
-    [RetryFact]
     /// <summary>A named Information level: the console's floor is Warning unless the operator names
     /// one (ADR-0156, 2026-12-08), so a test that wants an Information line on the console must name it.</summary>
+    [RetryFact]
     public void NonQuietHost_KeepsInformation_OnConsole()
     {
         var config = new ServerConfig(DefaultOptions.Port, McpTransport.Http, LoudOptions(InstallScope.User, LogLevel.Information));
