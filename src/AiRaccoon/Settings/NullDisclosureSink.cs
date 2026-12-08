@@ -5,7 +5,7 @@ namespace AiRaccoon.Settings;
 ///     than a level. The disclosure is still never a log record, so no level setting can hide it
 ///     (ADR-0156 amendment, 2026-12-08).
 /// </summary>
-internal sealed class NullDisclosureOutput : IDisclosureOutput
+internal sealed class NullDisclosureSink : IDisclosureSink
 {
     public void WriteLine(string line)
     {

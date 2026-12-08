@@ -11,7 +11,7 @@ namespace AiRaccoon.Settings;
 ///     identity proof (ADR-0106). A proven listener on <see cref="ServerConfig.Port" /> is reused,
 ///     confirmed connection refusal starts one there, and an unproven holder causes refusal. The acquired
 ///     backend is shared and outlives this command under its own idle timeout (ruling N1); the
-///     disclosure line (<see cref="IDisclosureOutput" />) fires once the acquire has a live,
+///     disclosure line (<see cref="IDisclosureSink" />) fires once the acquire has a live,
 ///     token-checked store to hand back. A disclosure is not a log record, so the console floor
 ///     cannot hide it (ADR-0156 amendment, 2026-12-08). An undialable --port is an <see cref="UndialablePortException" />;
 ///     every other failure mode — no answer within the acquire budget, a data root with no minted token — is reported as
@@ -42,9 +42,9 @@ internal static class CliSettingsBackend
 
         var prover = new IdentityProver(config.Options, proverClient);
 
-        IDisclosureOutput disclosureOutput = config.Options.Quiet ? new NullDisclosureOutput() : new ConsoleDisclosureOutput();
+        IDisclosureSink disclosureSink = config.Options.Quiet ? new NullDisclosureSink() : new ConsoleDisclosureSink();
 
-        return await AcquireAsync(launcher, prover, probe, Environment.ProcessPath, config, loggerFactory.CreateLogger(LoggerCategory), disclosureOutput, ctx);
+        return await AcquireAsync(launcher, prover, probe, Environment.ProcessPath, config, loggerFactory.CreateLogger(LoggerCategory), disclosureSink, ctx);
     }
 
     /// <summary>
@@ -53,7 +53,7 @@ internal static class CliSettingsBackend
     ///     calling process was launched.
     /// </summary>
     internal static async Task<ISettingsStore> AcquireAsync(IBackendLauncher launcher, IIdentityProver prover,
-        IServerProbe probe, string? processPath, ServerConfig config, ILogger logger, IDisclosureOutput disclosure,
+        IServerProbe probe, string? processPath, ServerConfig config, ILogger logger, IDisclosureSink disclosure,
         CancellationToken ctx)
     {
         if (config.Port is < 1 or > 65535)

@@ -27,8 +27,7 @@ public sealed class CliSettingsBackendTests
     /// <summary>The dotnet muxer: what Environment.ProcessPath names under `dotnet exec`/`dotnet run`.</summary>
     private const string DotnetHost = "/usr/local/share/dotnet/dotnet";
 
-    private static ServerConfig Config(int port, string dataRoot) =>
-        new(port, McpTransport.Http, new InfrastructureOptions { DataRoot = dataRoot, Scope = InstallScope.User });
+    private static ServerConfig Config(int port, string dataRoot) => new(port, McpTransport.Http, new InfrastructureOptions { DataRoot = dataRoot, Scope = InstallScope.User });
 
     [Fact]
     public async Task AcquireAsync_WithAProvenListener_AttachesWithoutSpawning()
@@ -55,8 +54,7 @@ public sealed class CliSettingsBackendTests
             line.ShouldContain("54221");
             line.ShouldContain("serve --restart --port 54221");
             line.ShouldNotContain("--attach");
-            logger.Collector.GetSnapshot().ShouldNotContain(
-                r => r.Message.Contains("keeps running after this command exits"));
+            logger.Collector.GetSnapshot().ShouldNotContain(r => r.Message.Contains("keeps running after this command exits"));
         }
         finally
         {
@@ -80,7 +78,6 @@ public sealed class CliSettingsBackendTests
 
             store.ShouldBeOfType<ServerSettingsStore>();
             launcher.AcquireCalls.ShouldBe(1);
-
         }
         finally
         {
@@ -325,7 +322,7 @@ public sealed class CliSettingsBackendTests
     }
 
     /// <summary>Records what the command disclosed: a line owed to the operator, not a log record.</summary>
-    private sealed class RecordingDisclosure : IDisclosureOutput
+    private sealed class RecordingDisclosure : IDisclosureSink
     {
         public List<string> Lines { get; } = [];
 
@@ -334,8 +331,8 @@ public sealed class CliSettingsBackendTests
 
     private sealed class FakeBackendLauncher : IBackendLauncher
     {
-        private readonly Exception? _throws;
         private readonly BackendResult _result;
+        private readonly Exception? _throws;
 
         public FakeBackendLauncher(BackendResult result) => _result = result;
         public FakeBackendLauncher(Exception throws) => _throws = throws;
@@ -358,7 +355,6 @@ public sealed class CliSettingsBackendTests
     /// <summary>Any launcher call is a gate failure: the proven path must never consult it.</summary>
     private sealed class ThrowingBackendLauncher : IBackendLauncher
     {
-
         public Task<BackendResult> AcquireAsync(int port, string fileName, IReadOnlyList<string> arguments, CancellationToken ctx) =>
             throw new InvalidOperationException("a proven listener must be attached to, never start anything");
     }

@@ -6,7 +6,7 @@ namespace AiRaccoon.Settings;
 ///     and no console floor, <c>--log-level</c> or quiet-mode file floor can hide it (ADR-0156
 ///     amendment, 2026-12-08).
 /// </summary>
-internal interface IDisclosureOutput
+internal interface IDisclosureSink
 {
     void WriteLine(string line);
 }
