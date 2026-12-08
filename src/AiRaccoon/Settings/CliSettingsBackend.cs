@@ -1,6 +1,6 @@
-using AiRaccoon.Core.Setup;
 using System.Globalization;
 using AiRaccoon.Core.Memory;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Proxy;
 
@@ -11,14 +11,17 @@ namespace AiRaccoon.Settings;
 ///     identity proof (ADR-0106). A proven listener on <see cref="ServerConfig.Port" /> is reused,
 ///     confirmed connection refusal starts one there, and an unproven holder causes refusal. The acquired
 ///     backend is shared and outlives this command under its own idle timeout (ruling N1); the
-///     disclosure line (<see cref="Log.BackendOutlivesCommand" />) fires once the acquire has a
-///     live, token-checked store to hand back. An undialable --port is an <see cref="UndialablePortException" />;
+///     disclosure line (<see cref="IDisclosureSink" />) fires once the acquire has a live,
+///     token-checked store to hand back. A disclosure is not a log record, so the console floor
+///     cannot hide it (ADR-0156 amendment, 2026-12-08). An undialable --port is an <see cref="UndialablePortException" />;
 ///     every other failure mode — no answer within the acquire budget, a data root with no minted token — is reported as
 ///     <see cref="SettingsServerUnavailableException" />; a wrong-but-present token is reported
 ///     later, by <see cref="ServerSettingsStore" /> itself, as <see cref="SettingsServerRefusedException" />.
 /// </summary>
-internal static partial class CliSettingsBackend
+internal static class CliSettingsBackend
 {
+    private const string LoggerCategory = $"{nameof(AiRaccoon)}.{nameof(Settings)}.{nameof(CliSettingsBackend)}";
+
     /// <summary>How long an ordinary settings call waits before the server counts as not answering.</summary>
     internal static readonly TimeSpan RequestDeadline = TimeSpan.FromSeconds(100);
 
@@ -30,13 +33,18 @@ internal static partial class CliSettingsBackend
     internal static async Task<ISettingsStore> AcquireAsync(ServerConfig config, ILoggerFactory loggerFactory, CancellationToken ctx)
     {
         using var probeClient = new HttpClient();
+
         var probe = new ServerProbe(probeClient);
-        var launcher = new BackendLauncher(probe, BackendLauncher.DefaultBudget,
-            TimeProvider.System, loggerFactory.CreateLogger<BackendLauncher>());
+
+        var launcher = new BackendLauncher(probe, BackendLauncher.DefaultBudget, TimeProvider.System, loggerFactory.CreateLogger<BackendLauncher>());
+
         using var proverClient = new HttpClient();
+
         var prover = new IdentityProver(config.Options, proverClient);
-        return await AcquireAsync(launcher, prover, probe, Environment.ProcessPath, config,
-            loggerFactory.CreateLogger("AiRaccoon.Settings.CliSettingsBackend"), ctx);
+
+        IDisclosureSink disclosureSink = config.Options.Quiet ? new NullDisclosureSink() : new ConsoleDisclosureSink();
+
+        return await AcquireAsync(launcher, prover, probe, Environment.ProcessPath, config, loggerFactory.CreateLogger(LoggerCategory), disclosureSink, ctx);
     }
 
     /// <summary>
@@ -45,7 +53,8 @@ internal static partial class CliSettingsBackend
     ///     calling process was launched.
     /// </summary>
     internal static async Task<ISettingsStore> AcquireAsync(IBackendLauncher launcher, IIdentityProver prover,
-        IServerProbe probe, string? processPath, ServerConfig config, ILogger logger, CancellationToken ctx)
+        IServerProbe probe, string? processPath, ServerConfig config, ILogger logger, IDisclosureSink disclosure,
+        CancellationToken ctx)
     {
         if (config.Port is < 1 or > 65535)
         {
@@ -78,20 +87,16 @@ internal static partial class CliSettingsBackend
             }
 
             throw new SettingsServerUnavailableException(ErrorCode.Reach.Unavailable,
-                $"ai-raccoon: no settings server at {ServerProbe.EndpointFor(config.Port)} (serve exit {acquired.Result.ServeExitCode?.ToString(CultureInfo.InvariantCulture) ?? "none"}){(acquired.Result.ServeStderr is { } stderr ? $" — stderr: {stderr}" : "")}");
+                $"ai-raccoon: no settings server at {ServerProbe.EndpointFor(config.Port)} (serve exit {acquired.Result.ServeExitCode?.ToString(CultureInfo.InvariantCulture) ?? "none"}){(acquired.Result.ServeStderr is { } stderr ? $" — {nameof(stderr)}: {stderr}" : "")}");
         }
 
-        // ADR-0107 PC.4: acquired.Result.Url is only ever non-null once identity is already proven
-        // for both attach and start, so "another data root" never applies
-        // here — RefusalReason (e.g. a chmod-700 remedy) is the real, actionable cause when set.
         var tokenFile = new McpTokenFile(config.Options);
         var token = tokenFile.Read() ?? throw new SettingsServerUnavailableException(ErrorCode.Server.NoToken,
             $"ai-raccoon: the backend at {acquired.Result.Url} is listening but has no usable token for this data root ({tokenFile.RefusalReason ?? $"{tokenFile.Path} holds no token yet"})");
 
-        // F38 residual (owner ruling N1, 2026-09-22): the idle default stays intended, so this is
-        // disclosure only — the backend survives this command; the line names the port that actually
-        // holds it and how to stop it.
-        Log.BackendOutlivesCommand(logger, new Uri(acquired.Result.Url).Port, ToolName.Command);
+        var port = new Uri(acquired.Result.Url).Port.ToString(CultureInfo.InvariantCulture);
+        disclosure.WriteLine(
+            $"ai-raccoon: the backend on {nameof(port)} {port} keeps running after this command exits, under its own idle timeout — stop it with {ToolName.Command} serve --restart --{nameof(port)} {port}");
         return new ServerSettingsStore(CreateClient(acquired.Result.Url), token, RequestDeadline);
     }
 
@@ -100,11 +105,4 @@ internal static partial class CliSettingsBackend
     ///     each call with <see cref="RequestDeadline" />, and a repair report's bank-wide scan runs unbounded.
     /// </summary>
     internal static HttpClient CreateClient(string url) => new() { BaseAddress = new Uri(url), Timeout = Timeout.InfiniteTimeSpan };
-
-    internal static partial class Log
-    {
-        [LoggerMessage(EventId = 687, Level = LogLevel.Information,
-            Message = "ai-raccoon: the backend on port {Port} keeps running after this command exits, under its own idle timeout — stop it with {Command} serve --restart --port {Port}")]
-        public static partial void BackendOutlivesCommand(ILogger logger, int port, string command);
-    }
 }

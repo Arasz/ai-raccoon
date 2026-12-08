@@ -5,8 +5,8 @@
   "completedTasks": [
     {
       "id": "air-console-default-warning-level",
-      "title": "The console log floor is Warning unless --log-level or AIRACCOON_LOG_LEVEL names a level, so relayed-request HttpClient Information lines stay off the terminal; HostLoggingTests pins the three cases and was watched red before the fix; ADR-0156 amended, 5.0.3",
-      "pr": 1020,
+      "title": "The console floor is Warning for the serve host and the bare-launch proxy unless --log-level/AIRACCOON_LOG_LEVEL names a level; the floor is a console-provider rule (bank sink, EventSource and test providers keep their levels). Shipped unscoped in 5.0.3 (PR #1020); 5.0.3 hid the shared-backend disclosure of one-shot commands. The scoping fix (AppRunner.RunProxy opts in, one-shot CLI keeps the host default) landed via cli-surface PR #1024, commit a1f9bf86, with the ADR-0156 amendment; gates: ASettingsCommand_... red on main, green with the scoping; DefaultProxy_DoesNotLogHttpClientAtInformation added",
+      "pr": 1024,
       "finished": "2026-12-08"
     },
     {

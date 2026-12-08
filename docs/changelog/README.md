@@ -11,6 +11,7 @@ What's new list.
 
 Newest first; add each release's line in the same PR that adds its file.
 
+- [6.0.1 — a disclosure is not a log record](6.0.1-disclosure-is-not-a-log-record.md)
 - [6.0.0 — a smaller `settings` surface](6.0.0-a-smaller-cli-surface.md)
 - [5.0.3 — the console logs at Warning unless you ask for more](5.0.3-console-default-warning.md)
 - [5.0.2 — prompts state the ritual](5.0.2-prompts-state-the-ritual.md)
