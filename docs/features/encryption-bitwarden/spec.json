@@ -20,7 +20,7 @@
         { "id": "D5", "card": "Rotation", "ruling": "Rotating the secret in the Bitwarden UI without PRAGMA rekey bricks the bank — the config command warns." },
         { "id": "D6", "card": "Config flow", "ruling": "encryption bitwarden: (a) bws presence check with install guidance error; (b) collect project id + secret id (defaults from AIRACCOON_BITWARDEN_PROJECT_ID / AIRACCOON_BITWARDEN_SECRET_ID; absent those, an obviously-fake placeholder id); (c) optional -t <token> for runs without BWS_ACCESS_TOKEN — passed for that run only, never persisted." },
         { "id": "D7", "card": "Raw-key file option", "ruling": "REMOVED. Provider family = env + bitwarden; keychain/cloud stay documented future sources." },
-        { "id": "D8", "card": "Source surface", "ruling": "Inferred (flag at gate): encryption show prints the current source; encryption unset returns to the env default." },
+        { "id": "D8", "card": "Source surface", "ruling": "Inferred (flag at gate): encryption list prints the current source; encryption unset returns to the env default." },
         { "id": "D9", "card": "Provider wiring", "ruling": "IEncryptionKeyProvider becomes a source-selectable family; selection persisted in the settings table (encryption.source, encryption.bitwarden.projectId, encryption.bitwarden.secretId) — settings rows are read pre-open from the bank header path only where safe; the source SELECTION lives outside the encrypted content (settings table is inside the bank — the selection is read AFTER open from settings; the env path is the pre-open bootstrap, bitwarden selection must be resolvable pre-open, so the source selection is stored in a small unencrypted sidecar or derived from bank presence — implementation decision flagged)." }
     ],
     "scope": {
@@ -30,7 +30,7 @@
             "'racmem encryption migrate' (ADR-0012 follow-through, shipped in #99): rekeys a bank still on the pre-ADR-0012 legacy derivation to the current HKDF key, no-ops when already on the current derivation, and refuses without modifying the file when neither key opens it",
             "Reject RSA and passphrase-protected (encrypted) private keys with clear errors",
             "racmem encryption bitwarden: bws presence check (actionable install/token error when missing), interactive collection of project id + secret id (owner defaults), optional -t <token> never persisted, reachability validation, rotation-trap warning",
-            "racmem encryption show: prints the current source + bitwarden secret id when active",
+            "racmem encryption list: prints the current source + bitwarden secret id when active",
             "racmem encryption unset: returns to the env default",
             "Refuse to start when the bitwarden source cannot produce a key (missing bws, network failure, bad secret) — loud, actionable error",
             "Env path unchanged: AIRACCOON_DB_PASSPHRASE continues to work as today"

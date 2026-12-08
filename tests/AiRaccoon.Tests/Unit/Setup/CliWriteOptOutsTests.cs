@@ -19,7 +19,7 @@ public sealed class CliWriteOptOutsTests
     [Theory]
     [InlineData("encryption", "bitwarden")]
     [InlineData("encryption", "1password")]
-    [InlineData("encryption", "show")]
+    [InlineData("encryption", "list")]
     [InlineData("encryption", "unset")]
     [InlineData("encryption", "migrate")]
     // ADR-0075 amendment (ADR-0156): the log sink's on-demand retention pass, the second CLI writer.
