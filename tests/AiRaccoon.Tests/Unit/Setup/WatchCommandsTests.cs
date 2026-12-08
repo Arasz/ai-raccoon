@@ -2,9 +2,9 @@ using AiRaccoon.Infrastructure.Watch;
 using AiRaccoon.Setup.Cli;
 using AiRaccoon.Setup.Cli.Commands;
 using AiRaccoon.Tests.TestHelpers;
+using AiRaccoon.Tests.Unit.Projects;
 using AiRaccoon.Tests.Unit.Watch;
 using Shouldly;
-using AiRaccoon.Tests.Unit.Projects;
 using Xunit;
 
 namespace AiRaccoon.Tests.Unit.Setup;
@@ -28,9 +28,9 @@ public class WatchCommandsTests
             return parsed.CommandPath switch
             {
                 ["settings", "watch", "enable"] or ["settings", "watch", "disable"] => commands.SetEnabledAsync(parsed.ParsedCliArgs, store, streams, ct),
-                ["settings", "ingest", "scope", "add"] => commands.ScopeAddAsync(parsed.ParsedCliArgs, store, streams, ct),
-                ["settings", "ingest", "scope", "remove"] => commands.ScopeRemoveAsync(parsed.ParsedCliArgs, store, streams, ct),
-                ["settings", "ingest", "scope", "list"] => commands.ScopeListAsync(parsed.ParsedCliArgs, store, streams, ct),
+                ["settings", "security", "scope", "add"] => commands.ScopeAddAsync(parsed.ParsedCliArgs, store, streams, ct),
+                ["settings", "security", "scope", "remove"] => commands.ScopeRemoveAsync(parsed.ParsedCliArgs, store, streams, ct),
+                ["settings", "security", "scope", "list"] => commands.ScopeListAsync(parsed.ParsedCliArgs, store, streams, ct),
                 ["settings", "watch", "concurrency"] => commands.ConcurrencyAsync(parsed.ParsedCliArgs, store, streams, ct),
                 ["settings", "watch", "list"] => commands.ListAsync(store, streams, ct),
                 ["watch", "registered"] => commands.RegisteredAsync(parsed.ParsedCliArgs, streams, ct),
@@ -105,7 +105,7 @@ public class WatchCommandsTests
     {
         var store = new FakeConfigStore();
 
-        var (exit, _, _) = await Run(["settings", "ingest", "scope", "add", "acme", "/a/../a/b.md"], store);
+        var (exit, _, _) = await Run(["settings", "security", "scope", "add", "acme", "/a/../a/b.md"], store);
 
         exit.ShouldBe(0);
         store.Settings["ingest.scope.acme"].ShouldContain("/a/b.md");

@@ -1,10 +1,10 @@
-using AiRaccoon.Core.Setup;
 using System.Text.RegularExpressions;
+using AiRaccoon.Access;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.Ingestion;
-using AiRaccoon.Core.Watch;
-using AiRaccoon.Access;
 using AiRaccoon.Core.Projects;
+using AiRaccoon.Core.Setup;
+using AiRaccoon.Core.Watch;
 using AiRaccoon.Projects;
 using AiRaccoon.Setup.Cli;
 using AiRaccoon.Tests.TestHelpers;
@@ -35,7 +35,7 @@ public sealed class ToolRefusalsRemedyTests
 
         result.IsError.ShouldBe(true);
         TextOf(result).ShouldBe(
-            $"path-outside-scope: Path '/etc/passwd' is outside the ingest scope. Run '{ToolName.Command} settings ingest scope add <projectId|*> <path>' to allow it.");
+            $"path-outside-scope: Path '/etc/passwd' is outside the ingest scope. Run '{ToolName.Command} settings security scope add <projectId|*> <path>' to allow it.");
     }
 
     [Fact]
@@ -156,8 +156,7 @@ public sealed class ToolRefusalsRemedyTests
     }
 
     /// <summary>Every single-quoted 'ai-raccoon ...' command in a message, with the binary name stripped.</summary>
-    private static IEnumerable<string> ExtractCliCommands(string text) =>
-        Regex.Matches(text, $"'{ToolName.Command} ([^']+)'").Select(m => m.Groups[1].Value);
+    private static IEnumerable<string> ExtractCliCommands(string text) => Regex.Matches(text, $"'{ToolName.Command} ([^']+)'").Select(m => m.Groups[1].Value);
 
     private static string SubstitutePlaceholders(string args) =>
         args.Replace("<projectId|*>", "*", StringComparison.Ordinal)
@@ -165,8 +164,7 @@ public sealed class ToolRefusalsRemedyTests
             .Replace("<id>", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70", StringComparison.Ordinal)
             .Replace("<file>", "/tmp/map.json", StringComparison.Ordinal);
 
-    private static McpRequestHandler<CallToolRequestParams, CallToolResult> Throwing(Exception exception) =>
-        (_, _) => ValueTask.FromException<CallToolResult>(exception);
+    private static McpRequestHandler<CallToolRequestParams, CallToolResult> Throwing(Exception exception) => (_, _) => ValueTask.FromException<CallToolResult>(exception);
 
     private static RequestContext<CallToolRequestParams> Request(string toolName)
     {
@@ -176,8 +174,7 @@ public sealed class ToolRefusalsRemedyTests
             new CallToolRequestParams { Name = toolName });
     }
 
-    private static string TextOf(CallToolResult result) =>
-        string.Concat(result.Content.OfType<TextContentBlock>().Select(b => b.Text));
+    private static string TextOf(CallToolResult result) => string.Concat(result.Content.OfType<TextContentBlock>().Select(b => b.Text));
 
     /// <summary>Permits every guarded call except mode resolution stays default rw — no settings rows at all.</summary>
     private sealed class EmptySettingsStore : FakeMemoryStore

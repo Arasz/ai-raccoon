@@ -32,7 +32,7 @@ public sealed class SettingsChannelExitCodeTests
             "test-token", CliSettingsBackend.RequestDeadline);
         var commands = TestData.CreateConfigCommands(new SettingsRoutedStore(serverStore), settings: new SettingsCommands());
 
-        var (exit, _, err) = await CliRun.RunAsync(["settings", "sweep", "show"], commands);
+        var (exit, _, err) = await CliRun.RunAsync(["settings", "maintenance", "sweep", "list"], commands);
 
         exit.ShouldBe(ErrorCode.Internal.ServerError);
         err.ShouldContain("500");
@@ -43,7 +43,7 @@ public sealed class SettingsChannelExitCodeTests
     [Fact]
     public async Task AGenuineBadArgument_StillExitsWithInvalidArgument()
     {
-        var (exit, _, err) = await CliRun.RunAsync(["settings", "retrieval", "alpha", "set", "abc"],
+        var (exit, _, err) = await CliRun.RunAsync(["settings", "search", "alpha", "abc"],
             TestData.CreateConfigCommands(new FakeConfigStore(), settings: new SettingsCommands()));
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
@@ -88,8 +88,7 @@ public sealed class SettingsChannelExitCodeTests
     /// <c>LazyServerSettingsStore</c> does in production — the fake stands in for that indirection.</summary>
     private sealed class SettingsRoutedStore(ISettingsStore inner) : FakeMemoryStore
     {
-        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
-            inner.GetSettingAsync(key, cancellationToken);
+        public override Task<string?> GetSettingAsync(string key, CancellationToken cancellationToken = default) => inner.GetSettingAsync(key, cancellationToken);
     }
 
     private sealed class StubHandler(HttpStatusCode statusCode) : HttpMessageHandler

@@ -47,7 +47,7 @@ public sealed class CliSettingsSharedBackendTests : IAsyncLifetime
     }
 
     /// <summary>
-    ///     The gate: three separate `settings sweep show` invocations against a scratch root with no
+    ///     The gate: three separate `settings maintenance sweep show` invocations against a scratch root with no
     ///     server running leave exactly one shared backend on the configured port, reused by commands
     ///     2 and 3 — not one apiece. Red on the pre-ruling private-spawn default: nothing ever answers
     ///     the configured port at all, because each command started its own backend on an ephemeral
@@ -63,7 +63,7 @@ public sealed class CliSettingsSharedBackendTests : IAsyncLifetime
         for (var i = 1; i <= 3; i++)
         {
             var run = await RaccoonProcess.RunAsync(
-                ["--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture), "settings", "sweep", "show"],
+                ["--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture), "settings", "maintenance", "sweep", "list"],
                 HardCap, TestContext.Current.CancellationToken);
             run.ExitCode.ShouldBe(0, $"command {i} failed; stderr: {run.Stderr}");
 
@@ -88,7 +88,7 @@ public sealed class CliSettingsSharedBackendTests : IAsyncLifetime
             (EnvEncryptionKeyProvider.EnvVarName, null));
 
         var run = await RaccoonProcess.RunAsync(
-            ["--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture), "settings", "sweep", "show"],
+            ["--data-root", _dataRoot, "--port", _port.ToString(CultureInfo.InvariantCulture), "settings", "maintenance", "sweep", "list"],
             HardCap, TestContext.Current.CancellationToken);
 
         run.ExitCode.ShouldBe(0, $"command failed; stderr: {run.Stderr}");

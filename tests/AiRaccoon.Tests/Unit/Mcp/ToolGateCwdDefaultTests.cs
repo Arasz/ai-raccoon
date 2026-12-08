@@ -20,13 +20,12 @@ namespace AiRaccoon.Tests.Unit.Mcp;
 public sealed class ToolGateCwdDefaultTests
 {
     private readonly RecordingAccessGuard _guard = new();
-    private readonly FakePromotionQueue _queue = new();
     private readonly NeverMigratingStore _migrations = new();
+    private readonly FakePromotionQueue _queue = new();
     private readonly RecordingRegistrationGuard _registration = new();
     private readonly StubResolver _resolver = new();
 
-    private ToolGate NewGate() =>
-        new(_guard, _queue, _migrations, _registration, TestData.ScopeCheck, _resolver);
+    private ToolGate NewGate() => new(_guard, _queue, _migrations, _registration, TestData.ScopeCheck, _resolver);
 
     [Fact]
     public async Task BlankId_Resolved_NonCanonicalGuid_CanonicalizedOnce()
@@ -57,7 +56,7 @@ public sealed class ToolGateCwdDefaultTests
         ex.Message.ShouldStartWith(
             "invalid-params: projectId is required (no registered project's scope contains cwd ");
         ex.Message.ShouldContain(
-            "; pass projectId explicitly, or register this directory with add_watch / settings ingest scope add)");
+            "; pass projectId explicitly, or register this directory with add_watch / settings security scope add)");
         _guard.Calls.ShouldBeEmpty();
         _registration.Calls.ShouldBeEmpty();
     }
@@ -124,7 +123,7 @@ public sealed class ToolGateCwdDefaultTests
         ex.Message.ShouldStartWith(
             "invalid-params: projectId is required (no registered project's scope contains cwd ");
         ex.Message.ShouldContain(
-            "; pass projectId explicitly, or register this directory with add_watch / settings ingest scope add)");
+            "; pass projectId explicitly, or register this directory with add_watch / settings security scope add)");
         _guard.Calls.ShouldBeEmpty();
         _registration.Calls.ShouldBeEmpty();
     }
@@ -133,22 +132,19 @@ public sealed class ToolGateCwdDefaultTests
     {
         public ProjectIdResolution Result { get; set; } = new ProjectIdResolution.None();
 
-        public Task<ProjectIdResolution> ResolveAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result);
+        public Task<ProjectIdResolution> ResolveAsync(CancellationToken cancellationToken = default) => Task.FromResult(Result);
     }
 
     private sealed class ThrowingResolver : IProjectIdResolver
     {
-        public Task<ProjectIdResolution> ResolveAsync(CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("resolver consulted on an explicit id");
+        public Task<ProjectIdResolution> ResolveAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException("resolver consulted on an explicit id");
     }
 
     private sealed class RecordingAccessGuard : IMemoryAccessGuard
     {
         public List<(string ProjectId, AccessRequirement Requirement, string ToolName)> Calls { get; } = [];
 
-        public Task<AccessMode> ResolveAsync(string projectId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(AccessMode.Full);
+        public Task<AccessMode> ResolveAsync(string projectId, CancellationToken cancellationToken = default) => Task.FromResult(AccessMode.Full);
 
         public Task EnsureAsync(string projectId, AccessRequirement requirement, string toolName,
             CancellationToken cancellationToken = default)

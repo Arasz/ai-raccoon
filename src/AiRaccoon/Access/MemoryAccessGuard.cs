@@ -1,6 +1,6 @@
-using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.Memory;
+using AiRaccoon.Core.Setup;
 
 namespace AiRaccoon.Access;
 
@@ -46,6 +46,6 @@ public sealed class MemoryAccessGuard(IMemoryStore store) : IMemoryAccessGuard
         var required = AccessModePolicy.RequiredFor(requirement);
         var requiredText = AccessModePolicy.Serialize(required);
         throw new AccessDeniedException(
-            $"{toolName} requires mode {requiredText} (current {AccessModePolicy.Serialize(mode)}); run '{ToolName.Command} settings access set {projectId} {requiredText}' to raise this project's mode, or '{ToolName.Command} settings access default set {requiredText}' for all projects");
+            $"{toolName} requires mode {requiredText} (current {AccessModePolicy.Serialize(mode)}); run '{ToolName.Command} settings security access set {projectId} {requiredText}' to raise this project's mode, or '{ToolName.Command} settings security access default set {requiredText}' for all projects");
     }
 }

@@ -25,7 +25,7 @@ public class SyncCommandsTests
                 ["settings", "sync", "add", "s3"] => commands.AddS3Async(parsed.ParsedCliArgs, store, streams, ct),
                 ["settings", "sync", "add", "azure"] => commands.AddAzureAsync(parsed.ParsedCliArgs, store, streams, ct),
                 ["settings", "sync", "remove"] => commands.RemoveAsync(store, streams, ct),
-                ["settings", "sync", "show"] => commands.ShowAsync(store, streams, ct),
+                ["settings", "sync", "list"] => commands.ShowAsync(store, streams, ct),
                 _ => throw new InvalidOperationException($"unhandled: {string.Join(' ', parsed.CommandPath)}")
             };
         }, stdin);
@@ -83,7 +83,7 @@ public class SyncCommandsTests
     [Fact]
     public async Task Show_NotConfigured_PrintsMessage()
     {
-        var (exit, stdout, _) = await Run(["settings", "sync", "show"], new FakeConfigStore());
+        var (exit, stdout, _) = await Run(["settings", "sync", "list"], new FakeConfigStore());
 
         exit.ShouldBe(0);
         stdout.Trim().ShouldBe("sync not configured");
@@ -102,7 +102,7 @@ public class SyncCommandsTests
             }
         };
 
-        var (exit, stdout, _) = await Run(["settings", "sync", "show"], store);
+        var (exit, stdout, _) = await Run(["settings", "sync", "list"], store);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("container: mem");

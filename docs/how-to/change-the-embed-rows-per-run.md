@@ -8,7 +8,7 @@ Set how many pending rows one embed-drain pass takes, and know what the number c
 
 | Where | What |
 |---|---|
-| The command | `racmem settings maintenance embed-rows-per-run <rows>` |
+| The command | `racmem settings maintenance store embed-rows-per-run <rows>` |
 | The setting it writes | `maintenance.embed-rows-per-run.global` |
 | Where that lands | the `settings` table of the bank (`memory.db`), one row: `key` holds the setting name, `value` holds the number |
 | Who reads it | the embed drain, on every pass, for the memory corpus and the code corpus alike |
@@ -16,14 +16,14 @@ Set how many pending rows one embed-drain pass takes, and know what the number c
 | The accepted range | 64 to 4096, default 128 |
 
 Every link in that table was checked against a running tool rather than read off the source: the
-command writes the row, `settings maintenance list` reads the value back, and the row itself is
+command writes the row, `settings maintenance store list` reads the value back, and the row itself is
 visible in the bank's `settings` table. The reasoning behind the range is
 [ADR-0136](../adr/0136-the-embed-drain-rows-per-run-runs-from-64-to-4096.md).
 
 ## Set the value
 
 ```bash
-racmem settings maintenance embed-rows-per-run 512
+racmem settings maintenance store embed-rows-per-run 512
 ```
 
 The command prints what it stored and exits 0:
@@ -53,7 +53,7 @@ tells you that the backend keeps running afterwards, under its own idle timeout;
 A value outside the range is refused, and nothing is written:
 
 ```
-$ racmem settings maintenance embed-rows-per-run 0
+$ racmem settings maintenance store embed-rows-per-run 0
 ai-raccoon: embed rows per run must be an integer between 64 and 4096
 ```
 
@@ -81,7 +81,7 @@ a number in an old record is not necessarily the number you get now.
 ## Read the value back
 
 ```bash
-racmem settings maintenance list
+racmem settings maintenance store list
 ```
 
 ```
@@ -112,12 +112,12 @@ Writing 128 restores the default behaviour: a value of 128 is exactly what an ab
 so the stored value becomes indistinguishable from the default the drain would have used anyway.
 
 ```bash
-racmem settings maintenance embed-rows-per-run 128
+racmem settings maintenance store embed-rows-per-run 128
 ```
 
 No verb removes the row, and that follows from the shape of the settings tree. Each subsystem's
-verbs are specific to it, so `settings access unset` removes an access key and
-`settings extract exclude remove` removes an exclude prefix, but nothing removes a maintenance
+verbs are specific to it, so `settings security access unset` removes an access key and
+`settings maintenance memory exclude remove` removes an exclude prefix, but nothing removes a maintenance
 key. The server does have the route (`DELETE /settings?key=…`, where an absent key and a
 removed row mean the same thing), it is simply not exposed for this one.
 

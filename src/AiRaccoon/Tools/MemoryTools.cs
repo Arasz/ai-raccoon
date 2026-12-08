@@ -414,7 +414,7 @@ public sealed partial class MemoryTools(
     [McpServerTool(Name = ToolNames.Ingest, ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [CommandDescription(
-        "Why: index a file or a directory tree now. How: the path must be inside the ingest scope ({command} settings ingest scope " +
+        "Why: index a file or a directory tree now. How: the path must be inside the ingest scope ({command} settings security scope " +
         "add); use add_watch instead when it must stay current. Effect: new and changed files indexed, unchanged ones " +
         "counted as 0.")]
     public async Task<ApiEnvelope<IngestOutcome>> Ingest(

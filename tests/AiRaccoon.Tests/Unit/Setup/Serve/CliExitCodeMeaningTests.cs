@@ -21,8 +21,8 @@ public sealed class CliExitCodeMeaningTests : IDisposable
     [InlineData("--attach")]
     [InlineData("serve", "--attach")]
     [InlineData("settings", "noise", "show", "extra")]
-    [InlineData("settings", "sweep")]
-    [InlineData("settings", "sweep", "bogus")]
+    [InlineData("settings", "maintenance", "sweep")]
+    [InlineData("settings", "maintenance", "sweep", "bogus")]
     [InlineData("serve", "--transport", "stdio")]
     public async Task ArgvOutsideTheGrammar_IsUnparseable(params string[] args)
     {
@@ -44,8 +44,8 @@ public sealed class CliExitCodeMeaningTests : IDisposable
     }
 
     [Theory]
-    [InlineData("settings", "access", "set")]
-    [InlineData("settings", "sweep", "threshold", "set")]
+    [InlineData("settings", "security", "access", "set")]
+    [InlineData("settings", "maintenance", "sweep", "threshold")]
     public async Task ArgvMissingARequiredValue_IsMissingValue(params string[] args)
     {
         await ShouldExitWithoutLaunching(args, ErrorCode.Usage.MissingValue);
@@ -63,8 +63,8 @@ public sealed class CliExitCodeMeaningTests : IDisposable
     [Theory]
     [InlineData("--port", "0")]
     [InlineData("--port", "70000")]
-    [InlineData("--port", "0", "settings", "sweep", "show")]
-    [InlineData("--port", "70000", "settings", "sweep", "show")]
+    [InlineData("--port", "0", "settings", "maintenance", "sweep", "list")]
+    [InlineData("--port", "70000", "settings", "maintenance", "sweep", "list")]
     [InlineData("serve", "observability", "pid", "--port", "0")]
     [InlineData("serve", "observability", "pid", "--port", "70000")]
     public async Task APortThatMustBeDialledButCannotBe_IsUndialablePort(params string[] args)

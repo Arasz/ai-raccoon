@@ -147,7 +147,7 @@ public sealed partial class BackendLaunchIdentityProofE2ETests : IAsyncLifetime
             (await proxy.CloseAsync(HardCap)).ShouldBe(ErrorCode.Server.Unproven, proxy.Stderr);
             proxy.Stderr.ShouldContain("no extra backend was started");
             ChildPorts().ShouldBeEmpty();
-            var settings = await RunCliAsync(port, "settings", "sweep", "show");
+            var settings = await RunCliAsync(port, "settings", "maintenance", "sweep", "list");
             settings.ExitCode.ShouldBe(ErrorCode.Server.Unproven, settings.Stderr);
             settings.Stdout.ShouldBeEmpty();
             (await RealServe.PidOnAsync(port, Ct)).ShouldBe(server.Process.Id);
@@ -205,7 +205,7 @@ public sealed partial class BackendLaunchIdentityProofE2ETests : IAsyncLifetime
 
             var set = await RunCliAsync(port, "settings", "sweep", "interval-hours", "12");
             set.ExitCode.ShouldBe(ErrorCode.Ok.Success, set.Stderr);
-            var show = await RunCliAsync(port, "settings", "sweep", "show");
+            var show = await RunCliAsync(port, "settings", "maintenance", "sweep", "list");
             show.ExitCode.ShouldBe(ErrorCode.Ok.Success, show.Stderr);
             show.Stdout.ShouldContain("12");
             (set.Stderr + show.Stderr).ShouldNotContain("did not prove");
@@ -226,7 +226,7 @@ public sealed partial class BackendLaunchIdentityProofE2ETests : IAsyncLifetime
                 (second.Stderr + ReadQuietLog()).ShouldNotContain("did not prove");
             }
 
-            (await RunCliAsync(port, "settings", "sweep", "show")).Stdout.ShouldContain("12");
+            (await RunCliAsync(port, "settings", "maintenance", "sweep", "list")).Stdout.ShouldContain("12");
             (await RealServe.PidOnAsync(port, Ct)).ShouldBe(cycled.Process.Id, "every client after the restart attached to the cycled instance");
             ChildPorts().ShouldAllBe(child => child == port);
         }

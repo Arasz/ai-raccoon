@@ -71,7 +71,7 @@ public sealed class AppRunnerUnrecognisedVerbTests : IDisposable
     {
         var runner = new AppRunner();
 
-        var exitCode = await runner.Run(["--data-root", _dataRoot, "settings", "access", "set"]);
+        var exitCode = await runner.Run(["--data-root", _dataRoot, "settings", "security", "access", "set"]);
 
         exitCode.ShouldBe(ErrorCode.Usage.MissingValue);
     }
@@ -94,7 +94,7 @@ public sealed class AppRunnerUnrecognisedVerbTests : IDisposable
     [Fact]
     public void KnownVerb_CarriesNoParseError()
     {
-        CliArgs.TryParse(["--data-root", _dataRoot, "settings", "noise", "show"], out var parsed).ShouldBeTrue();
+        CliArgs.TryParse(["--data-root", _dataRoot, "settings", "maintenance", "noise", "list"], out var parsed).ShouldBeTrue();
 
         parsed!.Errors.ShouldBeEmpty();
         parsed.IsCommandInput.ShouldBeTrue();

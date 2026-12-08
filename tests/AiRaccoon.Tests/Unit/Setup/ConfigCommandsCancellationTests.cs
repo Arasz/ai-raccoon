@@ -22,7 +22,7 @@ public sealed class ConfigCommandsCancellationTests
         await cts.CancelAsync();
         var commands = TestData.CreateConfigCommands(new CancelledStore(), settings: new SettingsCommands());
 
-        var (exit, outp, err) = await CliRun.RunAsync(["settings", "sweep", "show"],
+        var (exit, outp, err) = await CliRun.RunAsync(["settings", "maintenance", "sweep", "list"],
             (parsed, streams, _) => commands.RunAsync(parsed, streams, cts.Token));
 
         exit.ShouldBe(ErrorCode.Ok.Sigc);
@@ -38,7 +38,7 @@ public sealed class ConfigCommandsCancellationTests
     {
         var commands = TestData.CreateConfigCommands(new CancelledStore(), settings: new SettingsCommands());
 
-        var (exit, _, _) = await CliRun.RunAsync(["settings", "sweep", "show"], commands);
+        var (exit, _, _) = await CliRun.RunAsync(["settings", "maintenance", "sweep", "list"], commands);
 
         exit.ShouldBe(ErrorCode.Internal.Timeout);
     }

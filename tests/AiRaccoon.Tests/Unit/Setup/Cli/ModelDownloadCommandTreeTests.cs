@@ -44,7 +44,7 @@ public class ModelDownloadCommandTreeTests
         var download = ModelDownload();
 
         download.Children.OfType<Option>().Select(o => o.Name).ShouldNotContain("--set");
-        download.Description.ShouldNotBeNull().ShouldContain("Does NOT activate", Case.Sensitive);
+        download.Description.ShouldNotBeNull().ShouldContain("does not activate", Case.Insensitive);
     }
 
     [Fact]

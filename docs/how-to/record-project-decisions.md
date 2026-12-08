@@ -91,7 +91,7 @@ memory. Reads work in every mode. Writes (register, record, amend, transition, s
 unlink) need `rw` or `full`.
 
 ```bash
-racmem settings access set <project-id> ro
+racmem settings security access set <project-id> ro
 ```
 In `ro` mode HTTP answers 422 with kind `access-denied`, MCP returns an `access-denied:` tool error,
 and the CLI exits 17 with the same message, and nothing is written. The mode is stored in the bank,

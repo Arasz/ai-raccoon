@@ -178,7 +178,7 @@ class MCPClient:
 
     def ingest_directory(self, project_id: str, path: str, context: Optional[str] = None) -> dict:
         """ingest_directory: recursively indexes `path` (must be inside the
-        project's configured ingest scope — settings ingest scope add) into memory
+        project's configured ingest scope — settings security scope add) into memory
         and the code corpus. Returns the raw tool payload (ScannedResult)."""
         arguments = {"projectId": project_id, "path": path}
         if context is not None:

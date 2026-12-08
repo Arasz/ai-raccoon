@@ -5,13 +5,13 @@ using AiRaccoon.Core.Projects;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Setup.Cli;
 using AiRaccoon.Setup.Cli.Commands;
+using AiRaccoon.Sharing;
 using AiRaccoon.Tests.Integration.Setup;
 using AiRaccoon.Tests.TestHelpers;
 using AiRaccoon.Tests.Unit.Watch;
 using NSubstitute;
 using Shouldly;
 using Xunit;
-using AiRaccoon.Sharing;
 
 namespace AiRaccoon.Tests.Unit.Setup.Cli;
 
@@ -34,81 +34,70 @@ public class SettingsCommandTreeTests
     /// </summary>
     public static readonly (string Path, string[] Argv)[] SettingsLeaves =
     [
-        ("settings access default set", ["settings", "access", "default", "set", "rw"]),
-        ("settings access default show", ["settings", "access", "default", "show"]),
-        ("settings access set", ["settings", "access", "set", "p1", "ro"]),
-        ("settings access unset", ["settings", "access", "unset", "p1"]),
-        ("settings access list", ["settings", "access", "list"]),
+        ("settings security access default set", ["settings", "security", "access", "default", "set", "rw"]),
+        ("settings security access default list", ["settings", "security", "access", "default", "list"]),
+        ("settings security access set", ["settings", "security", "access", "set", "p1", "ro"]),
+        ("settings security access unset", ["settings", "security", "access", "unset", "p1"]),
+        ("settings security access list", ["settings", "security", "access", "list"]),
+        ("settings security scope add", ["settings", "security", "scope", "add", "*", "/tmp"]),
+        ("settings security scope remove", ["settings", "security", "scope", "remove", "*", "/tmp"]),
+        ("settings security scope list", ["settings", "security", "scope", "list", "*"]),
         ("settings model embedding reset", ["settings", "model", "embedding", "reset"]),
-        ("settings model embedding show", ["settings", "model", "embedding", "show"]),
         ("settings model code reset", ["settings", "model", "code", "reset"]),
-        ("settings model code show", ["settings", "model", "code", "show"]),
-        ("settings model reset", ["settings", "model", "reset"]),
-        ("settings model show", ["settings", "model", "show"]),
         ("settings model threads", ["settings", "model", "threads", "5"]),
         ("settings model device", ["settings", "model", "device", "gpu"]),
-        ("settings retrieval alpha set", ["settings", "retrieval", "alpha", "set", "0.5"]),
-        ("settings retrieval alpha show", ["settings", "retrieval", "alpha", "show"]),
-        ("settings retrieval fusion enable", ["settings", "retrieval", "fusion", "enable"]),
-        ("settings retrieval fusion disable", ["settings", "retrieval", "fusion", "disable"]),
-        ("settings retrieval fusion show", ["settings", "retrieval", "fusion", "show"]),
-        ("settings retrieval rrfk set", ["settings", "retrieval", "rrfk", "set", "30"]),
-        ("settings retrieval rrfk show", ["settings", "retrieval", "rrfk", "show"]),
-        ("settings retrieval fts-weight set", ["settings", "retrieval", "fts-weight", "set", "2"]),
-        ("settings retrieval fts-weight show", ["settings", "retrieval", "fts-weight", "show"]),
-        ("settings retrieval vector-weight set", ["settings", "retrieval", "vector-weight", "set", "0"]),
-        ("settings retrieval vector-weight show", ["settings", "retrieval", "vector-weight", "show"]),
-        ("settings retrieval source-lambda set", ["settings", "retrieval", "source-lambda", "set", "0.3"]),
-        ("settings retrieval source-lambda show", ["settings", "retrieval", "source-lambda", "show"]),
-        ("settings retrieval consolidation set", ["settings", "retrieval", "consolidation", "set", "0.05"]),
-        ("settings retrieval consolidation show", ["settings", "retrieval", "consolidation", "show"]),
-        ("settings retrieval doc-formula set", ["settings", "retrieval", "doc-formula", "set", "sum"]),
-        ("settings retrieval doc-formula show", ["settings", "retrieval", "doc-formula", "show"]),
-        ("settings retrieval window set", ["settings", "retrieval", "window", "set", "max5x50"]),
-        ("settings retrieval window show", ["settings", "retrieval", "window", "show"]),
-        ("settings retrieval show-all", ["settings", "retrieval", "show-all"]),
-        ("settings sweep enable", ["settings", "sweep", "enable"]),
-        ("settings sweep disable", ["settings", "sweep", "disable"]),
-        ("settings sweep interval-hours", ["settings", "sweep", "interval-hours", "12"]),
-        ("settings sweep threshold set", ["settings", "sweep", "threshold", "set", "0.3"]),
-        ("settings sweep show", ["settings", "sweep", "show"]),
-        ("settings noise enable", ["settings", "noise", "enable"]),
-        ("settings noise disable", ["settings", "noise", "disable"]),
-        ("settings noise show", ["settings", "noise", "show"]),
-        ("settings queryguard enable", ["settings", "queryguard", "enable"]),
-        ("settings queryguard disable", ["settings", "queryguard", "disable"]),
-        ("settings queryguard shadow enable", ["settings", "queryguard", "shadow", "enable"]),
-        ("settings queryguard shadow disable", ["settings", "queryguard", "shadow", "disable"]),
-        ("settings queryguard show", ["settings", "queryguard", "show"]),
+        ("settings model list", ["settings", "model", "list"]),
+        ("settings search rrfk", ["settings", "search", "rrfk", "30"]),
+        ("settings search fts-weight", ["settings", "search", "fts-weight", "2"]),
+        ("settings search vector-weight", ["settings", "search", "vector-weight", "0"]),
+        ("settings search source-lambda", ["settings", "search", "source-lambda", "0.3"]),
+        ("settings search consolidation", ["settings", "search", "consolidation", "0.05"]),
+        ("settings search doc-formula", ["settings", "search", "doc-formula", "sum"]),
+        ("settings search window", ["settings", "search", "window", "max5x50"]),
+        ("settings search alpha", ["settings", "search", "alpha", "0.5"]),
+        ("settings search fusion enable", ["settings", "search", "fusion", "enable"]),
+        ("settings search fusion disable", ["settings", "search", "fusion", "disable"]),
+        ("settings search fusion list", ["settings", "search", "fusion", "list"]),
+        ("settings search guard enable", ["settings", "search", "guard", "enable"]),
+        ("settings search guard disable", ["settings", "search", "guard", "disable"]),
+        ("settings search guard shadow enable", ["settings", "search", "guard", "shadow", "enable"]),
+        ("settings search guard shadow disable", ["settings", "search", "guard", "shadow", "disable"]),
+        ("settings search guard list", ["settings", "search", "guard", "list"]),
+        ("settings search list", ["settings", "search", "list"]),
         ("settings sync add s3", ["settings", "sync", "add", "s3", "https://example.invalid", "--bucket", "b", "--cli"]),
         ("settings sync add azure", ["settings", "sync", "add", "azure", "c", "--cli", "--account", "a"]),
         ("settings sync remove", ["settings", "sync", "remove"]),
-        ("settings sync show", ["settings", "sync", "show"]),
-        ("settings ingest scope add", ["settings", "ingest", "scope", "add", "*", "/tmp"]),
-        ("settings ingest scope remove", ["settings", "ingest", "scope", "remove", "*", "/tmp"]),
-        ("settings ingest scope list", ["settings", "ingest", "scope", "list", "*"]),
+        ("settings sync list", ["settings", "sync", "list"]),
         ("settings watch enable", ["settings", "watch", "enable", "*", "true"]),
         ("settings watch disable", ["settings", "watch", "disable", "*", "false"]),
         ("settings watch concurrency", ["settings", "watch", "concurrency", "*", "4"]),
         ("settings watch remove", ["settings", "watch", "remove", "*"]),
         ("settings watch list", ["settings", "watch", "list"]),
-        ("settings extract enable", ["settings", "extract", "enable", "true"]),
-        ("settings extract mode", ["settings", "extract", "mode", "propose"]),
-        ("settings extract interval", ["settings", "extract", "interval", "30"]),
-        ("settings extract capacity", ["settings", "extract", "capacity", "100"]),
-        ("settings extract auto-promote-threshold", ["settings", "extract", "auto-promote-threshold", "3.5"]),
-        ("settings extract exclude add", ["settings", "extract", "exclude", "add", "scratch/"]),
-        ("settings extract exclude remove", ["settings", "extract", "exclude", "remove", "scratch/"]),
-        ("settings extract exclude list", ["settings", "extract", "exclude", "list"]),
-        ("settings extract list", ["settings", "extract", "list"]),
-        ("settings maintenance interval", ["settings", "maintenance", "interval", "60"]),
-        ("settings maintenance vacuum-interval", ["settings", "maintenance", "vacuum-interval", "7"]),
-        ("settings maintenance embed-rows-per-run", ["settings", "maintenance", "embed-rows-per-run", "128"]),
-        ("settings maintenance list", ["settings", "maintenance", "list"]),
-        ("settings performance buffer-capacity", ["settings", "performance", "buffer-capacity", "1000"]),
-        ("settings performance flush-interval", ["settings", "performance", "flush-interval", "30"]),
-        ("settings performance retention", ["settings", "performance", "retention", "28"]),
-        ("settings performance list", ["settings", "performance", "list"])
+        ("settings maintenance store interval", ["settings", "maintenance", "store", "interval", "60"]),
+        ("settings maintenance store vacuum-interval", ["settings", "maintenance", "store", "vacuum-interval", "7"]),
+        ("settings maintenance store embed-rows-per-run", ["settings", "maintenance", "store", "embed-rows-per-run", "128"]),
+        ("settings maintenance store list", ["settings", "maintenance", "store", "list"]),
+        ("settings maintenance memory enable", ["settings", "maintenance", "memory", "enable", "true"]),
+        ("settings maintenance memory mode", ["settings", "maintenance", "memory", "mode", "propose"]),
+        ("settings maintenance memory interval", ["settings", "maintenance", "memory", "interval", "30"]),
+        ("settings maintenance memory capacity", ["settings", "maintenance", "memory", "capacity", "100"]),
+        ("settings maintenance memory auto-promote-threshold", ["settings", "maintenance", "memory", "auto-promote-threshold", "3.5"]),
+        ("settings maintenance memory exclude add", ["settings", "maintenance", "memory", "exclude", "add", "scratch/"]),
+        ("settings maintenance memory exclude remove", ["settings", "maintenance", "memory", "exclude", "remove", "scratch/"]),
+        ("settings maintenance memory exclude list", ["settings", "maintenance", "memory", "exclude", "list"]),
+        ("settings maintenance memory list", ["settings", "maintenance", "memory", "list"]),
+        ("settings maintenance sweep enable", ["settings", "maintenance", "sweep", "enable"]),
+        ("settings maintenance sweep disable", ["settings", "maintenance", "sweep", "disable"]),
+        ("settings maintenance sweep interval-hours", ["settings", "maintenance", "sweep", "interval-hours", "12"]),
+        ("settings maintenance sweep threshold", ["settings", "maintenance", "sweep", "threshold", "0.3"]),
+        ("settings maintenance sweep list", ["settings", "maintenance", "sweep", "list"]),
+        ("settings maintenance noise enable", ["settings", "maintenance", "noise", "enable"]),
+        ("settings maintenance noise disable", ["settings", "maintenance", "noise", "disable"]),
+        ("settings maintenance noise list", ["settings", "maintenance", "noise", "list"]),
+        ("settings metrics buffer-capacity", ["settings", "metrics", "buffer-capacity", "1000"]),
+        ("settings metrics flush-interval", ["settings", "metrics", "flush-interval", "30"]),
+        ("settings metrics retention", ["settings", "metrics", "retention", "28"]),
+        ("settings metrics list", ["settings", "metrics", "list"])
     ];
 
     /// <summary>
@@ -118,7 +107,10 @@ public class SettingsCommandTreeTests
     ///     that cannot run with no arguments at all (`model download` needs a repo-id).
     /// </summary>
     private static readonly string[] WriteOptOuts =
-        ["model embedding set local", "model embedding set openai", "model code set default", "model code set local", "model download", "encryption bitwarden", "encryption 1password", "encryption show", "encryption unset", "encryption migrate", "serve", "serve observability"];
+    [
+        "model embedding set local", "model embedding set openai", "model code set default", "model code set local", "model download", "encryption bitwarden", "encryption 1password",
+        "encryption list", "encryption unset", "encryption migrate", "serve", "serve observability"
+    ];
 
     /// <summary>Sample arguments for the leaves outside `settings` that cannot run bare.</summary>
     private static readonly Dictionary<string, string[]> RequiredArguments = new(StringComparer.Ordinal)
@@ -129,13 +121,13 @@ public class SettingsCommandTreeTests
         ["project id check"] = ["0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70"],
         ["watch add"] = ["0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70", "/tmp"],
         ["watch remove"] = ["0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70", "/tmp"],
-["decisions task register"] = ["--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70", "--task-id", "t", "--title", "T"],
-["decisions export"] = ["--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70"],
-["decisions preview"] = ["--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70"],
-["decisions record"] = ["--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70", "--task-id", "t", "--input", "/nonexistent/decision.json"],
-["decisions get"] = ["d1", "--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70"],
-["decisions query"] = ["--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70"],
-["decisions import-semantica"] = ["--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70", "--input", "/nonexistent/export.json", "--mapping", "/nonexistent/mapping.json"]
+        ["decisions task register"] = ["--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70", "--task-id", "t", "--title", "T"],
+        ["decisions export"] = ["--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70"],
+        ["decisions preview"] = ["--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70"],
+        ["decisions record"] = ["--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70", "--task-id", "t", "--input", "/nonexistent/decision.json"],
+        ["decisions get"] = ["d1", "--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70"],
+        ["decisions query"] = ["--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70"],
+        ["decisions import-semantica"] = ["--project-id", "0b7c2b0e-6a8e-4f7e-9d1a-2f3c4d5e6f70", "--input", "/nonexistent/export.json", "--mapping", "/nonexistent/mapping.json"]
     };
 
     /// <summary>`--apply` leaves that reach the bank only through the server's HTTP routes, never an outbox request; DecisionImportCliTests proves the route.</summary>
@@ -179,17 +171,17 @@ public class SettingsCommandTreeTests
     [Fact]
     public void NewTopLevelVerb_NeedsNoSecondList()
     {
-        CliArgs.TryParse(["settings", "sweep", "show"], out var parsed).ShouldBeTrue();
+        CliArgs.TryParse(["settings", "maintenance", "sweep", "list"], out var parsed).ShouldBeTrue();
 
         parsed!.Errors.ShouldBeEmpty();
-        parsed.CommandPath.ShouldBe(["settings", "sweep", "show"]);
+        parsed.CommandPath.ShouldBe(["settings", "maintenance", "sweep", "list"]);
     }
 
     [Fact]
     public void QueryGuardStructuralCommand_IsNotAvailable()
     {
         var parseResult = CliCommandTree.BuildFullRootCommand()
-            .Parse(["settings", "queryguard", "structural", "enable"]);
+            .Parse(["settings", "search", "guard", "structural", "enable"]);
 
         parseResult.Errors.Select(e => e.Message).ShouldNotBeEmpty();
     }
@@ -259,20 +251,20 @@ public class SettingsCommandTreeTests
     }
 
     /// <summary>
-    ///     The whole path of the embed-rows-per-run setting is in the help: the settings key it
-    ///     writes, and the leaf that reads the value back. An operator who has only the help text
-    ///     can find the setting in the bank and read it back without guessing.
+    ///     The embed-rows-per-run cap sits under `settings maintenance store`, beside the `list` leaf
+    ///     that reads it back. ADR-0167 caps the listed description, so the settings-key name left the
+    ///     help line; the leaf's own path is what the reader needs.
     /// </summary>
     [Fact]
-    public void EmbedRowsPerRun_HelpNamesTheSettingsKeyAndTheReadBack()
+    public void EmbedRowsPerRun_LivesBesideItsReadBack()
     {
         var maintenance = CliCommandTree.BuildFullRootCommand().Subcommands.Single(c => c.Name == "settings")
             .Subcommands.Single(c => c.Name == "maintenance");
-        var command = maintenance.Subcommands.Single(c => c.Name == "embed-rows-per-run");
+        var store = maintenance.Subcommands.Single(c => c.Name == "store");
 
-        command.Description.ShouldNotBeNull().ShouldContain(BankMaintenanceConfigKeys.EmbedRowsPerRunGlobal);
-        command.Description.ShouldNotBeNull().ShouldContain("settings maintenance list");
-        maintenance.Subcommands.Select(c => c.Name).ShouldContain("list");
+        store.Subcommands.Select(c => c.Name).ShouldContain("embed-rows-per-run");
+        store.Subcommands.Select(c => c.Name).ShouldContain("list");
+        maintenance.Subcommands.Select(c => c.Name).ShouldBe(["store", "memory", "sweep", "noise"]);
     }
 
     [Theory]

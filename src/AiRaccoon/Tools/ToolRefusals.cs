@@ -128,7 +128,7 @@ internal static partial class ToolRefusals
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> RefusalRemedies = new Dictionary<string, string>
     {
-        ["path-outside-scope"] = $" Run '{ToolName.Command} settings ingest scope add <projectId|*> <path>' to allow it.",
+        ["path-outside-scope"] = $" Run '{ToolName.Command} settings security scope add <projectId|*> <path>' to allow it.",
         ["watching-disabled"] = $" Run '{ToolName.Command} settings watch enable <projectId|*> true' to enable it."
     };
 

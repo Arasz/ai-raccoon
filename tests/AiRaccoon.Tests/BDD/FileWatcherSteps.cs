@@ -309,7 +309,7 @@ public sealed class FileWatcherSteps(ScenarioContext scenarioContext)
     [When("^the user runs settings watch enable \\* true$")]
     public Task WhenUserRunsWatchEnable() => RunCliAsync("settings", "watch", "enable", "*", "true");
 
-    [When("^the user runs settings ingest scope add \\* ([^ ]*)$")]
+    [When("^the user runs settings security scope add \\* ([^ ]*)$")]
     public Task WhenUserRunsIngestScopeAdd(string path) => RunCliAsync("settings", "ingest", "scope", "add", "*", Map(path));
 
     [When("^the user runs settings watch disable ([^ ]*) (true|false)$")]

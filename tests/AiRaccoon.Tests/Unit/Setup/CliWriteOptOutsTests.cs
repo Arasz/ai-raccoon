@@ -24,13 +24,12 @@ public sealed class CliWriteOptOutsTests
     [InlineData("encryption", "migrate")]
     // ADR-0075 amendment (ADR-0156): the log sink's on-demand retention pass, the second CLI writer.
     [InlineData("logs", "prune")]
-    public void WritesDirectly_IsTrue_ForTheDeclaredOptOuts(params string[] commandPath) =>
-        CliWriteOptOuts.WritesDirectly(commandPath).ShouldBeTrue();
+    public void WritesDirectly_IsTrue_ForTheDeclaredOptOuts(params string[] commandPath) => CliWriteOptOuts.WritesDirectly(commandPath).ShouldBeTrue();
 
     [Theory]
     [InlineData("settings", "sweep", "threshold", "set")]
-    [InlineData("settings", "access", "default", "show")]
-    [InlineData("settings", "model", "show")]
+    [InlineData("settings", "security", "access", "default", "list")]
+    [InlineData("settings", "model", "list")]
     [InlineData("watch", "registered")]
     [InlineData("extract", "prune")]
     [InlineData("serve")]
@@ -47,6 +46,5 @@ public sealed class CliWriteOptOutsTests
     [InlineData("repair", "project-ids")] // Ledger — project-ids-writes-directly : --filter CliWriteOptOutsTests : command tree, no fixture.
     // `logs dump` only reads: it opens the bank read-only and must never be on the writer list.
     [InlineData("logs", "dump")]
-    public void WritesDirectly_IsFalse_ForEverythingElse(params string[] commandPath) =>
-        CliWriteOptOuts.WritesDirectly(commandPath).ShouldBeFalse();
+    public void WritesDirectly_IsFalse_ForEverythingElse(params string[] commandPath) => CliWriteOptOuts.WritesDirectly(commandPath).ShouldBeFalse();
 }

@@ -1,9 +1,9 @@
-using AiRaccoon.Core.Setup;
 using System.Net;
 using System.Text.Json;
 using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Projects;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Core.Watch;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Hosting.Node;
@@ -182,7 +182,7 @@ public sealed class WatchEndpointTests : IAsyncLifetime
         var refused = await Should.ThrowAsync<WatchRefusedException>(() => _client.AddAsync(Project, Repo, Ct));
 
         refused.Kind.ShouldBe("path-outside-scope");
-        refused.Message.ShouldContain($"{ToolName.Command} settings ingest scope add {Project} {Repo}");
+        refused.Message.ShouldContain($"{ToolName.Command} settings security scope add {Project} {Repo}");
     }
 
     [RetryFact]

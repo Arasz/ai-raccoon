@@ -116,7 +116,7 @@ public sealed class CommandFailureExitCodeTests
     [Fact]
     public async Task AServer409OnAModelReset_ExitsMigrationRefused()
     {
-        var (exit, _, _) = await CliRun.RunAsync(["settings", "model", "reset"],
+        var (exit, _, _) = await CliRun.RunAsync(["settings", "model", "embedding", "reset"],
             TestData.CreateConfigCommands(new SettingsRoutedStore(RespondingWith(HttpStatusCode.Conflict)), settings: new SettingsCommands()));
 
         exit.ShouldBe(ErrorCode.Server.MigrationRefused);
@@ -140,7 +140,7 @@ public sealed class CommandFailureExitCodeTests
             "test-token", CliSettingsBackend.RequestDeadline);
         var commands = TestData.CreateConfigCommands(new SettingsRoutedStore(serverStore), settings: new SettingsCommands());
 
-        var (exit, _, err) = await CliRun.RunAsync(["settings", "sweep", "show"],
+        var (exit, _, err) = await CliRun.RunAsync(["settings", "maintenance", "sweep", "list"],
             (parsed, streams, _) => commands.RunAsync(parsed, streams, cts.Token));
 
         exit.ShouldBe(ErrorCode.Ok.Sigc);
@@ -306,7 +306,7 @@ public sealed class CommandFailureExitCodeTests
             "test-token", CliSettingsBackend.RequestDeadline);
 
     private static Task<(int Exit, string Out, string Err)> RunWithStoreThrowing(Exception toThrow) =>
-        CliRun.RunAsync(["settings", "sweep", "show"],
+        CliRun.RunAsync(["settings", "maintenance", "sweep", "list"],
             TestData.CreateConfigCommands(new ThrowingStore(toThrow), settings: new SettingsCommands()));
 
     private sealed class ThrowingStore(Exception toThrow) : FakeMemoryStore

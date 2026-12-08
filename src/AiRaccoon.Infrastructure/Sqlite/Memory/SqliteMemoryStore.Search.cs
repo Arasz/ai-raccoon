@@ -111,14 +111,14 @@ public sealed partial class SqliteMemoryStore
     ///     list (fused order kept within each group); the vector leg's view of a path string only
     ///     orders what follows.
     /// </summary>
-    internal static IReadOnlyList<MemorySearchResult> AnchorMatchesFirst(
+    private static IReadOnlyList<MemorySearchResult> AnchorMatchesFirst(
         IReadOnlyList<MemorySearchResult> fused, IReadOnlySet<string> anchorMatches) =>
         [.. fused.Where(result => anchorMatches.Contains(result.Hash)), .. fused.Where(result => !anchorMatches.Contains(result.Hash))];
 
     /// <summary>Maps FTS candidate rows to results with <see cref="MemorySearchResult.Snippet" /> left unresolved.</summary>
     internal static IReadOnlyList<MemorySearchResult> BuildFtsResults(IReadOnlyList<SearchRow> rows) =>
     [
-        .. rows.Select(row => new MemorySearchResult(
+        .. rows.Select(static row => new MemorySearchResult(
             row.Hash, row.Ranking, row.Path, "",
             row.SourceFile, row.ChunkIndex, row.TotalChunks, EntryKind: row.EntryKind))
     ];

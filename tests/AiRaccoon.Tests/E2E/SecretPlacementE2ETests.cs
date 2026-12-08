@@ -33,8 +33,7 @@ public sealed class SecretPlacementE2ETests : IAsyncLifetime
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public async ValueTask InitializeAsync() =>
-        _env = await EnvScope.AcquireAsync(Ct, (EnvEncryptionKeyProvider.EnvVarName, null));
+    public async ValueTask InitializeAsync() => _env = await EnvScope.AcquireAsync(Ct, (EnvEncryptionKeyProvider.EnvVarName, null));
 
     public async ValueTask DisposeAsync()
     {
@@ -66,7 +65,7 @@ public sealed class SecretPlacementE2ETests : IAsyncLifetime
             var show = await RaccoonProcess.RunAsync(
             [
                 "--data-root", _root, "--install-scope", "project", "--quiet",
-                "--port", port.ToString(CultureInfo.InvariantCulture), "settings", "sweep", "show"
+                "--port", port.ToString(CultureInfo.InvariantCulture), "settings", "maintenance", "sweep", "list"
             ], HardCap, Ct);
             show.ExitCode.ShouldBe(ErrorCode.Ok.Success, show.Stderr);
         }

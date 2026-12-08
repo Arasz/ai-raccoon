@@ -1,7 +1,7 @@
-"""Apply retrieval knobs to a scratch bank through the `settings retrieval` CLI (plan §8).
+"""Apply search knobs to a scratch bank through the `settings search` CLI (plan §8).
 
 Every knob is written EXPLICITLY via subprocess (`ai-raccoon --data-root <root>
---port <port> settings retrieval <verb> set <value>`) — the harness never relies
+--port <port> settings search <verb> <value>`) — the harness never relies
 on inherited settings rows (the memory-db copy inherits fusion=true and
 structureAlpha=0.5 from the live bank). The settings verbs dial a backend on the
 given port: the running scratch server's port, or a picked-free one for one-shot
@@ -48,27 +48,28 @@ def _format_value(knob: str, value) -> str:
 
 
 def settings_command(knob: str, value=None, action: str = "set") -> list[str]:
-    """The verb argv after --data-root/--port: e.g. ['settings','retrieval','rrfk','set','60']."""
+    """The verb argv after --data-root/--port: e.g. ['settings','search','rrfk','60']."""
     verb = knob_verb(knob)
     if verb == "fusion":
-        if action == "show":
-            return ["settings", "retrieval", "fusion", "show"]
+        if action in ("show", "list"):
+            return ["settings", "search", "fusion", "list"]
         if action == "set":
             if value is True:
-                return ["settings", "retrieval", "fusion", "enable"]
+                return ["settings", "search", "fusion", "enable"]
             if value is False:
-                return ["settings", "retrieval", "fusion", "disable"]
+                return ["settings", "search", "fusion", "disable"]
             raise ValueError(f"fusion value must be a bool, got {value!r}")
-        raise ValueError(f"fusion supports only set/show, not {action!r}")
+        raise ValueError(f"fusion supports only set/list, not {action!r}")
     if action == "show":
-        return ["settings", "retrieval", verb, "show"]
+        # ADR-0167 keeps one read verb per node: the node's `list` prints every parameter.
+        return ["settings", "search", "list"]
     if action != "set":
         raise ValueError(f"unsupported action {action!r} (expected set or show)")
-    return ["settings", "retrieval", verb, "set", _format_value(knob, value)]
+    return ["settings", "search", verb, _format_value(knob, value)]
 
 
 def show_all_command() -> list[str]:
-    return ["settings", "retrieval", "show-all"]
+    return ["settings", "search", "list"]
 
 
 def pick_free_port() -> int:
@@ -176,7 +177,7 @@ def show_knob(data_root, knob: str, port: Optional[int] = None, binary: str = DE
 
 
 def parse_show_all(text: str) -> dict:
-    """Parse `settings retrieval show-all` lines ('rrfK: 5  (setting)') into name -> (value, source)."""
+    """Parse `settings search list` lines ('rrfK: 5  (setting)') into name -> (value, source)."""
     parsed: dict = {}
     for line in text.splitlines():
         match = re.match(r"^(\w+): (\S+)  \(([a-z]+)\)", line.strip())
@@ -186,7 +187,7 @@ def parse_show_all(text: str) -> dict:
 
 
 def parse_fusion_show(text: str) -> bool:
-    """Parse `settings retrieval fusion show` ('enabled: True  (default: False — ...)')."""
+    """Parse `settings search fusion list` ('enabled: True  (default: False — ...)')."""
     match = re.search(r"enabled:\s*(True|False)", text)
     if not match:
         raise ValueError(f"cannot parse fusion show output: {text[:200]!r}")

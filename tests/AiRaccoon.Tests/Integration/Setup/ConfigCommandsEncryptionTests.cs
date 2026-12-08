@@ -12,8 +12,8 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup;
 
@@ -422,7 +422,7 @@ public sealed class ConfigCommandsEncryptionTests : IDisposable
         var store = new FakeConfigStore();
         var runner = new FakeBwsRunner(new CliSecretResult(0, new TestOpenSshKeyBuilder().Build(), ""));
 
-        var (exit, stdout, _, _) = await Run(["encryption", "show"], store, runner);
+        var (exit, stdout, _, _) = await Run(["encryption", "list"], store, runner);
 
         exit.ShouldBe(0);
         stdout.Trim().ShouldBe("source: env");
@@ -442,7 +442,7 @@ public sealed class ConfigCommandsEncryptionTests : IDisposable
         };
         var runner = new FakeBwsRunner(new CliSecretResult(0, new TestOpenSshKeyBuilder().Build(), ""));
 
-        var (exit, stdout, _, _) = await Run(["encryption", "show"], store, runner);
+        var (exit, stdout, _, _) = await Run(["encryption", "list"], store, runner);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("source: bitwarden");
@@ -457,7 +457,7 @@ public sealed class ConfigCommandsEncryptionTests : IDisposable
         var runner = new FakeBwsRunner(new CliSecretResult(0, new TestOpenSshKeyBuilder().Build(), ""));
         WriteSidecar("bitwarden", "p-9", "s-9");
 
-        var (exit, stdout, _, _) = await Run(["encryption", "show"], store, runner);
+        var (exit, stdout, _, _) = await Run(["encryption", "list"], store, runner);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("source: bitwarden");
@@ -771,8 +771,7 @@ public sealed class ConfigCommandsEncryptionTests : IDisposable
 
         public bool IsForSource(string source) => Source.Equals(source, StringComparison.Ordinal);
 
-        public Task<Passphrase> GetPassphraseAsync(EncryptionData encryptionData, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new Passphrase(Source) { Value = passphrase });
+        public Task<Passphrase> GetPassphraseAsync(EncryptionData encryptionData, CancellationToken cancellationToken = default) => Task.FromResult(new Passphrase(Source) { Value = passphrase });
     }
 
     private sealed class FakeBwsRunner : ICliSecretManager

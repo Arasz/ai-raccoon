@@ -39,7 +39,7 @@ public sealed class WatchCommands
             IngestScopeList.Parse(await store.GetSettingAsync(IngestScopeKeys.ScopeGlobal, cancellationToken)).Count == 0)
         {
             await streams.WriteErrorLineAsync(
-                $"ai-raccoon: warning — no ingest scope configured; add at least one scope with '{ToolName.Command} settings ingest scope add '*' <path>'. Nothing can be ingested or watched until you do.");
+                $"ai-raccoon: warning — no ingest scope configured; add at least one scope with '{ToolName.Command} settings security scope add '*' <path>'. Nothing can be ingested or watched until you do.");
         }
 
         await streams.WriteOutputLineAsync($"watch {(enabled ? "enabled" : "disabled")} for {target}");
@@ -80,12 +80,30 @@ public sealed class WatchCommands
         return 0;
     }
 
+    /// <summary>
+    ///     One target prints its bare paths; no target lists every target that has a scope row,
+    ///     labelled. A list verb with no input lists everything (ADR-0167).
+    /// </summary>
     public async Task<int> ScopeListAsync(ParseResult parseResult, IMemoryStore store,
         StandardStreams streams, CancellationToken cancellationToken)
     {
-        var target = parseResult.GetValue<string>("target")!;
-        var key = target == "*" ? IngestScopeKeys.ScopeGlobal : IngestScopeKeys.ScopeProject(target);
-        foreach (var path in IngestScopeList.Parse(await store.GetSettingAsync(key, cancellationToken)))
+        if (parseResult.GetValue<string?>("target") is not { } target)
+        {
+            var rows = await store.GetSettingsByPrefixAsync("ingest.scope.", cancellationToken);
+            foreach (var (key, value) in rows.OrderBy(static row => row.Key, StringComparer.Ordinal))
+            {
+                var label = key == IngestScopeKeys.ScopeGlobal ? "*" : key["ingest.scope.".Length..];
+                foreach (var path in IngestScopeList.Parse(value))
+                {
+                    await streams.WriteOutputLineAsync($"{label}: {path}");
+                }
+            }
+
+            return 0;
+        }
+
+        var scopeKey = target == "*" ? IngestScopeKeys.ScopeGlobal : IngestScopeKeys.ScopeProject(target);
+        foreach (var path in IngestScopeList.Parse(await store.GetSettingAsync(scopeKey, cancellationToken)))
         {
             await streams.WriteOutputLineAsync(path);
         }

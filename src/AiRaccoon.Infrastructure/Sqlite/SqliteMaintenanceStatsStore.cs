@@ -5,7 +5,7 @@ namespace AiRaccoon.Infrastructure.Sqlite;
 /// <summary>
 ///     The server side of <see cref="IMaintenanceStatsStore" /> (ADR-0075 amendment): opens its own
 ///     bank connection and reads page/freelist pragmas plus a PASSIVE checkpoint, exactly what
-///     `settings maintenance list` used to do locally before this change — only the process that
+///     `settings maintenance store list` used to do locally before this change — only the process that
 ///     does it moved.
 /// </summary>
 public sealed class SqliteMaintenanceStatsStore(ISqliteConnectionFactory factory) : IMaintenanceStatsStore

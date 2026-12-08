@@ -27,45 +27,37 @@ public class SettingsCommandsTests
             var commands = new SettingsCommands();
             return parsed.CommandPath switch
             {
-                ["settings", "access", "default", "show"] => commands.AccessDefaultShowAsync(store, streams, ct),
-                ["settings", "access", "list"] => commands.AccessListAsync(store, streams, ct),
+                ["settings", "security", "access", "default", "list"] => commands.AccessDefaultShowAsync(store, streams, ct),
+                ["settings", "security", "access", "list"] => commands.AccessListAsync(store, streams, ct),
                 ["model", "embedding", "set", "local"] => commands.ModelSetLocalAsync(parsed.ParsedCliArgs, store, store, streams, ct),
-                ["settings", "model", "show"] => commands.ModelShowAsync(store, streams, ct),
+                ["settings", "model", "list"] => commands.ModelShowAsync(store, streams, ct),
                 ["settings", "model", "threads"] => commands.ModelThreadsSetAsync(parsed.ParsedCliArgs, store, streams, ct),
                 ["settings", "model", "device"] => commands.ModelDeviceSetAsync(parsed.ParsedCliArgs, store, streams, ct),
-                ["settings", "retrieval", "alpha", "set"] => commands.RetrievalAlphaSetAsync(parsed.ParsedCliArgs, store, streams, ct),
-                ["settings", "retrieval", "alpha", "show"] => commands.RetrievalAlphaShowAsync(store, streams, ct),
-                ["settings", "retrieval", "fusion", "enable"] => commands.RetrievalFusionSetAsync(true, store, streams, ct),
-                ["settings", "retrieval", "fusion", "disable"] => commands.RetrievalFusionSetAsync(false, store, streams, ct),
-                ["settings", "retrieval", "fusion", "show"] => commands.RetrievalFusionShowAsync(store, streams, ct),
-                ["settings", "retrieval", "rrfk", "set"] => commands.RetrievalRrfKSetAsync(parsed.ParsedCliArgs, store, streams, ct),
-                ["settings", "retrieval", "rrfk", "show"] => commands.RetrievalRrfKShowAsync(store, streams, ct),
-                ["settings", "retrieval", "fts-weight", "set"] => commands.RetrievalFtsWeightSetAsync(parsed.ParsedCliArgs, store, streams, ct),
-                ["settings", "retrieval", "fts-weight", "show"] => commands.RetrievalFtsWeightShowAsync(store, streams, ct),
-                ["settings", "retrieval", "vector-weight", "set"] => commands.RetrievalVectorWeightSetAsync(parsed.ParsedCliArgs, store, streams, ct),
-                ["settings", "retrieval", "vector-weight", "show"] => commands.RetrievalVectorWeightShowAsync(store, streams, ct),
-                ["settings", "retrieval", "source-lambda", "set"] => commands.RetrievalSourceLambdaSetAsync(parsed.ParsedCliArgs, store, streams, ct),
-                ["settings", "retrieval", "source-lambda", "show"] => commands.RetrievalSourceLambdaShowAsync(store, streams, ct),
-                ["settings", "retrieval", "consolidation", "set"] => commands.RetrievalConsolidationSetAsync(parsed.ParsedCliArgs, store, streams, ct),
-                ["settings", "retrieval", "consolidation", "show"] => commands.RetrievalConsolidationShowAsync(store, streams, ct),
-                ["settings", "retrieval", "doc-formula", "set"] => commands.RetrievalDocFormulaSetAsync(parsed.ParsedCliArgs, store, streams, ct),
-                ["settings", "retrieval", "doc-formula", "show"] => commands.RetrievalDocFormulaShowAsync(store, streams, ct),
-                ["settings", "retrieval", "window", "set"] => commands.RetrievalWindowSetAsync(parsed.ParsedCliArgs, store, streams, ct),
-                ["settings", "retrieval", "window", "show"] => commands.RetrievalWindowShowAsync(store, streams, ct),
-                ["settings", "retrieval", "show-all"] => commands.RetrievalShowAllAsync(store, streams, ct),
-                ["settings", "sweep", "enable"] => commands.SweepEnabledSetAsync(true, store, streams, ct),
-                ["settings", "sweep", "disable"] => commands.SweepEnabledSetAsync(false, store, streams, ct),
-                ["settings", "sweep", "interval-hours"] => commands.SweepIntervalHoursSetAsync(parsed.ParsedCliArgs, store, streams, ct),
-                ["settings", "sweep", "threshold", "set"] => commands.SweepThresholdSetAsync(parsed.ParsedCliArgs, store, streams, ct),
-                ["settings", "sweep", "show"] => commands.SweepShowAsync(store, streams, ct),
-                ["settings", "noise", "enable"] => commands.NoiseEnabledSetAsync(true, store, streams, ct),
-                ["settings", "noise", "disable"] => commands.NoiseEnabledSetAsync(false, store, streams, ct),
-                ["settings", "noise", "show"] => commands.NoiseShowAsync(store, streams, ct),
-                ["settings", "queryguard", "enable"] => commands.QueryGuardEnabledSetAsync(true, store, streams, ct),
-                ["settings", "queryguard", "disable"] => commands.QueryGuardEnabledSetAsync(false, store, streams, ct),
-                ["settings", "queryguard", "shadow", "enable"] => commands.QueryGuardShadowSetAsync(true, store, streams, ct),
-                ["settings", "queryguard", "shadow", "disable"] => commands.QueryGuardShadowSetAsync(false, store, streams, ct),
-                ["settings", "queryguard", "show"] => commands.QueryGuardShowAsync(store, streams, ct),
+                ["settings", "search", "alpha"] => commands.RetrievalAlphaSetAsync(parsed.ParsedCliArgs, store, streams, ct),
+                ["settings", "search", "fusion", "enable"] => commands.RetrievalFusionSetAsync(true, store, streams, ct),
+                ["settings", "search", "fusion", "disable"] => commands.RetrievalFusionSetAsync(false, store, streams, ct),
+                ["settings", "search", "fusion", "list"] => commands.RetrievalFusionShowAsync(store, streams, ct),
+                ["settings", "search", "rrfk"] => commands.RetrievalRrfKSetAsync(parsed.ParsedCliArgs, store, streams, ct),
+                ["settings", "search", "fts-weight"] => commands.RetrievalFtsWeightSetAsync(parsed.ParsedCliArgs, store, streams, ct),
+                ["settings", "search", "vector-weight"] => commands.RetrievalVectorWeightSetAsync(parsed.ParsedCliArgs, store, streams, ct),
+                ["settings", "search", "source-lambda"] => commands.RetrievalSourceLambdaSetAsync(parsed.ParsedCliArgs, store, streams, ct),
+                ["settings", "search", "consolidation"] => commands.RetrievalConsolidationSetAsync(parsed.ParsedCliArgs, store, streams, ct),
+                ["settings", "search", "doc-formula"] => commands.RetrievalDocFormulaSetAsync(parsed.ParsedCliArgs, store, streams, ct),
+                ["settings", "search", "window"] => commands.RetrievalWindowSetAsync(parsed.ParsedCliArgs, store, streams, ct),
+                ["settings", "search", "list"] => commands.RetrievalShowAllAsync(store, streams, ct),
+                ["settings", "maintenance", "sweep", "enable"] => commands.SweepEnabledSetAsync(true, store, streams, ct),
+                ["settings", "maintenance", "sweep", "disable"] => commands.SweepEnabledSetAsync(false, store, streams, ct),
+                ["settings", "maintenance", "sweep", "interval-hours"] => commands.SweepIntervalHoursSetAsync(parsed.ParsedCliArgs, store, streams, ct),
+                ["settings", "maintenance", "sweep", "threshold"] => commands.SweepThresholdSetAsync(parsed.ParsedCliArgs, store, streams, ct),
+                ["settings", "maintenance", "sweep", "list"] => commands.SweepShowAsync(store, streams, ct),
+                ["settings", "maintenance", "noise", "enable"] => commands.NoiseEnabledSetAsync(true, store, streams, ct),
+                ["settings", "maintenance", "noise", "disable"] => commands.NoiseEnabledSetAsync(false, store, streams, ct),
+                ["settings", "maintenance", "noise", "list"] => commands.NoiseShowAsync(store, streams, ct),
+                ["settings", "search", "guard", "enable"] => commands.QueryGuardEnabledSetAsync(true, store, streams, ct),
+                ["settings", "search", "guard", "disable"] => commands.QueryGuardEnabledSetAsync(false, store, streams, ct),
+                ["settings", "search", "guard", "shadow", "enable"] => commands.QueryGuardShadowSetAsync(true, store, streams, ct),
+                ["settings", "search", "guard", "shadow", "disable"] => commands.QueryGuardShadowSetAsync(false, store, streams, ct),
+                ["settings", "search", "guard", "list"] => commands.QueryGuardShowAsync(store, streams, ct),
                 _ => throw new InvalidOperationException($"unhandled: {string.Join(' ', parsed.CommandPath)}")
             };
         });
@@ -73,7 +65,7 @@ public class SettingsCommandsTests
     [Fact]
     public async Task AccessDefaultShow_NoRow_PrintsRw()
     {
-        var (exit, stdout, _) = await Run(["settings", "access", "default", "show"], new FakeConfigStore());
+        var (exit, stdout, _) = await Run(["settings", "security", "access", "default", "list"], new FakeConfigStore());
 
         exit.ShouldBe(0);
         stdout.Trim().ShouldBe("rw");
@@ -92,7 +84,7 @@ public class SettingsCommandsTests
             }
         };
 
-        var (exit, stdout, _) = await Run(["settings", "access", "list"], store);
+        var (exit, stdout, _) = await Run(["settings", "security", "access", "list"], store);
 
         exit.ShouldBe(0);
         stdout.Trim().ShouldBe(
@@ -104,7 +96,7 @@ public class SettingsCommandsTests
     [Fact]
     public async Task RetrievalAlphaSet_NonNumeric_ReturnsError()
     {
-        var (exit, _, err) = await Run(["settings", "retrieval", "alpha", "set", "bogus"], new FakeConfigStore());
+        var (exit, _, err) = await Run(["settings", "search", "alpha", "bogus"], new FakeConfigStore());
 
         // WP11: validation failures return a named code, so a script can tell a typo from a
         // broken bank key (which is ErrorCode.Key.Unresolved = 1).
@@ -112,13 +104,17 @@ public class SettingsCommandsTests
         err.ShouldContain("invalid alpha");
     }
 
+    /// <summary>
+    ///     ADR-0167: a parameter has no read verb of its own, so the node's `list` is the read path,
+    ///     and it prints the default in the same invariant culture the setter stores.
+    /// </summary>
     [Fact]
-    public async Task RetrievalAlphaShow_NoRow_PrintsDefaultInvariantCulture()
+    public async Task SearchList_NoRow_PrintsTheAlphaDefault()
     {
-        var (exit, stdout, _) = await Run(["settings", "retrieval", "alpha", "show"], new FakeConfigStore());
+        var (exit, stdout, _) = await Run(["settings", "search", "list"], new FakeConfigStore());
 
         exit.ShouldBe(0);
-        stdout.Trim().ShouldBe(0.5.ToString(CultureInfo.InvariantCulture));
+        stdout.ShouldContain($"structureAlpha: {0.5.ToString(CultureInfo.InvariantCulture)}");
     }
 
     [Theory]
@@ -132,7 +128,7 @@ public class SettingsCommandsTests
     public async Task RetrievalOptionSet_StoresTheSettingAndPrintsIt(string option, string value, string key, string expectedLine)
     {
         var store = new FakeConfigStore();
-        var (exit, stdout, _) = await Run(["settings", "retrieval", option, "set", value], store);
+        var (exit, stdout, _) = await Run(["settings", "search", option, value], store);
 
         exit.ShouldBe(0);
         stdout.Trim().ShouldBe(expectedLine);
@@ -150,7 +146,7 @@ public class SettingsCommandsTests
     public async Task RetrievalOptionSet_InvalidValue_ReturnsError(string option, string value, string expectedError)
     {
         var store = new FakeConfigStore();
-        var (exit, _, err) = await Run(["settings", "retrieval", option, "set", value], store);
+        var (exit, _, err) = await Run(["settings", "search", option, value], store);
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldContain(expectedError);
@@ -161,7 +157,7 @@ public class SettingsCommandsTests
     public async Task RetrievalShowAll_PrintsEveryOptionWithItsSource()
     {
         var store = new FakeConfigStore { Settings = { ["retrieval.rrfK"] = "30" } };
-        var (exit, stdout, _) = await Run(["settings", "retrieval", "show-all"], store);
+        var (exit, stdout, _) = await Run(["settings", "search", "list"], store);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("rrfK: 30  (setting)");
@@ -172,7 +168,7 @@ public class SettingsCommandsTests
     [Fact]
     public async Task ModelShow_NoProvider_PrintsFts5Only()
     {
-        var (exit, stdout, _) = await Run(["settings", "model", "show"], new FakeConfigStore());
+        var (exit, stdout, _) = await Run(["settings", "model", "list"], new FakeConfigStore());
 
         exit.ShouldBe(0);
         stdout.ShouldContain("provider: (none");
@@ -282,7 +278,7 @@ public class SettingsCommandsTests
         var store = new FakeConfigStore();
 
         var (setExit, setOut, _) = await Run(["settings", "model", "threads", "3"], store);
-        var (showExit, showOut, _) = await Run(["settings", "model", "show"], store);
+        var (showExit, showOut, _) = await Run(["settings", "model", "list"], store);
 
         setExit.ShouldBe(0);
         setOut.Trim().ShouldBe("embedding threads set to 3 (setting); takes effect on the next server restart");
@@ -302,7 +298,7 @@ public class SettingsCommandsTests
         var store = new FakeConfigStore();
 
         var (setExit, setOut, _) = await Run(["settings", "model", "threads", "0"], store);
-        var (_, showOut, _) = await Run(["settings", "model", "show"], store);
+        var (_, showOut, _) = await Run(["settings", "model", "list"], store);
 
         setExit.ShouldBe(0);
         setOut.Trim().ShouldBe("embedding threads set to ORT default (setting); takes effect on the next server restart");
@@ -329,7 +325,7 @@ public class SettingsCommandsTests
     [Fact]
     public async Task ModelShow_NoThreadsRow_PrintsUnsetDefault()
     {
-        var (exit, stdout, _) = await Run(["settings", "model", "show"], new FakeConfigStore());
+        var (exit, stdout, _) = await Run(["settings", "model", "list"], new FakeConfigStore());
 
         exit.ShouldBe(0);
         var expected = Math.Max(1, Environment.ProcessorCount / 2);
@@ -339,7 +335,7 @@ public class SettingsCommandsTests
     [Fact]
     public async Task SweepShow_NoRow_PrintsTheDefaultPolicy()
     {
-        var (exit, stdout, _) = await Run(["settings", "sweep", "show"], new FakeConfigStore());
+        var (exit, stdout, _) = await Run(["settings", "maintenance", "sweep", "list"], new FakeConfigStore());
 
         exit.ShouldBe(0);
         stdout.Trim().ShouldBe("enabled: True  interval: 24 h  threshold: 0.3");
@@ -350,8 +346,8 @@ public class SettingsCommandsTests
     {
         var store = new FakeConfigStore();
 
-        var (setExit, _, _) = await Run(["settings", "sweep", "threshold", "set", "0.55"], store);
-        var (showExit, showOut, _) = await Run(["settings", "sweep", "show"], store);
+        var (setExit, _, _) = await Run(["settings", "maintenance", "sweep", "threshold", "0.55"], store);
+        var (showExit, showOut, _) = await Run(["settings", "maintenance", "sweep", "list"], store);
 
         setExit.ShouldBe(0);
         showExit.ShouldBe(0);
@@ -368,15 +364,15 @@ public class SettingsCommandsTests
     {
         var store = new FakeConfigStore();
 
-        var (disableExit, _, _) = await Run(["settings", "sweep", "disable"], store);
-        var (_, disabledOut, _) = await Run(["settings", "sweep", "show"], store);
+        var (disableExit, _, _) = await Run(["settings", "maintenance", "sweep", "disable"], store);
+        var (_, disabledOut, _) = await Run(["settings", "maintenance", "sweep", "list"], store);
 
         disableExit.ShouldBe(0);
         disabledOut.ShouldContain("enabled: False");
         SweepConfigKeys.ParseEnabled(store.Settings[SweepConfigKeys.EnabledGlobal]).ShouldBeFalse();
 
-        var (enableExit, _, _) = await Run(["settings", "sweep", "enable"], store);
-        var (_, enabledOut, _) = await Run(["settings", "sweep", "show"], store);
+        var (enableExit, _, _) = await Run(["settings", "maintenance", "sweep", "enable"], store);
+        var (_, enabledOut, _) = await Run(["settings", "maintenance", "sweep", "list"], store);
 
         enableExit.ShouldBe(0);
         enabledOut.ShouldContain("enabled: True");
@@ -388,8 +384,8 @@ public class SettingsCommandsTests
     {
         var store = new FakeConfigStore();
 
-        var (setExit, _, _) = await Run(["settings", "sweep", "interval-hours", "8760"], store);
-        var (_, showOut, _) = await Run(["settings", "sweep", "show"], store);
+        var (setExit, _, _) = await Run(["settings", "maintenance", "sweep", "interval-hours", "8760"], store);
+        var (_, showOut, _) = await Run(["settings", "maintenance", "sweep", "list"], store);
 
         setExit.ShouldBe(0);
         showOut.ShouldContain("interval: 8760 h");
@@ -399,7 +395,7 @@ public class SettingsCommandsTests
     [Fact]
     public async Task NoiseShow_NoRow_PrintsEnabledByDefault()
     {
-        var (exit, stdout, _) = await Run(["settings", "noise", "show"], new FakeConfigStore());
+        var (exit, stdout, _) = await Run(["settings", "maintenance", "noise", "list"], new FakeConfigStore());
 
         exit.ShouldBe(0);
         stdout.Trim().ShouldBe("enabled: True");
@@ -411,15 +407,15 @@ public class SettingsCommandsTests
     {
         var store = new FakeConfigStore();
 
-        var (disableExit, _, _) = await Run(["settings", "noise", "disable"], store);
-        var (_, disabledOut, _) = await Run(["settings", "noise", "show"], store);
+        var (disableExit, _, _) = await Run(["settings", "maintenance", "noise", "disable"], store);
+        var (_, disabledOut, _) = await Run(["settings", "maintenance", "noise", "list"], store);
 
         disableExit.ShouldBe(0);
         disabledOut.ShouldContain("enabled: False");
         NoiseConfigKeys.ParseEnabled(store.Settings[NoiseConfigKeys.EnabledGlobal]).ShouldBeFalse();
 
-        var (enableExit, _, _) = await Run(["settings", "noise", "enable"], store);
-        var (_, enabledOut, _) = await Run(["settings", "noise", "show"], store);
+        var (enableExit, _, _) = await Run(["settings", "maintenance", "noise", "enable"], store);
+        var (_, enabledOut, _) = await Run(["settings", "maintenance", "noise", "list"], store);
 
         enableExit.ShouldBe(0);
         enabledOut.ShouldContain("enabled: True");
@@ -434,7 +430,7 @@ public class SettingsCommandsTests
     [Fact]
     public async Task RetrievalFusionShow_NoRow_PrintsOffAndSaysThatIsTheDefault()
     {
-        var (exit, stdout, _) = await Run(["settings", "retrieval", "fusion", "show"], new FakeConfigStore());
+        var (exit, stdout, _) = await Run(["settings", "search", "fusion", "list"], new FakeConfigStore());
 
         exit.ShouldBe(0);
         stdout.ShouldContain("enabled: False");
@@ -453,16 +449,16 @@ public class SettingsCommandsTests
     {
         var store = new FakeConfigStore();
 
-        var (enableExit, _, _) = await Run(["settings", "retrieval", "fusion", "enable"], store);
-        var (_, enabledOut, _) = await Run(["settings", "retrieval", "fusion", "show"], store);
+        var (enableExit, _, _) = await Run(["settings", "search", "fusion", "enable"], store);
+        var (_, enabledOut, _) = await Run(["settings", "search", "fusion", "list"], store);
 
         enableExit.ShouldBe(0);
         enabledOut.ShouldContain("enabled: True");
         FusionConfigKeys.ParseNoRegressionEnabled(store.Settings[FusionConfigKeys.NoRegressionEnabledGlobal])
             .ShouldBeTrue();
 
-        var (disableExit, _, _) = await Run(["settings", "retrieval", "fusion", "disable"], store);
-        var (_, disabledOut, _) = await Run(["settings", "retrieval", "fusion", "show"], store);
+        var (disableExit, _, _) = await Run(["settings", "search", "fusion", "disable"], store);
+        var (_, disabledOut, _) = await Run(["settings", "search", "fusion", "list"], store);
 
         disableExit.ShouldBe(0);
         disabledOut.ShouldContain("enabled: False");
@@ -476,7 +472,7 @@ public class SettingsCommandsTests
     {
         var store = new FakeConfigStore();
 
-        await Run(["settings", "retrieval", "fusion", "show"], store);
+        await Run(["settings", "search", "fusion", "list"], store);
 
         store.Settings.ShouldNotContainKey(FusionConfigKeys.NoRegressionEnabledGlobal);
     }
@@ -493,7 +489,7 @@ public class SettingsCommandsTests
             }
         };
 
-        var (exit, stdout, _) = await Run(["settings", "queryguard", "show"], store);
+        var (exit, stdout, _) = await Run(["settings", "search", "guard", "list"], store);
 
         exit.ShouldBe(0);
         stdout.Trim().ShouldBe("enabled: True  shadow: False");
@@ -507,15 +503,15 @@ public class SettingsCommandsTests
     {
         var store = new FakeConfigStore();
 
-        var (disableExit, _, _) = await Run(["settings", "queryguard", "disable"], store);
-        var (_, disabledOut, _) = await Run(["settings", "queryguard", "show"], store);
+        var (disableExit, _, _) = await Run(["settings", "search", "guard", "disable"], store);
+        var (_, disabledOut, _) = await Run(["settings", "search", "guard", "list"], store);
 
         disableExit.ShouldBe(0);
         disabledOut.ShouldContain("enabled: False");
         QueryGuardConfigKeys.ParseEnabled(store.Settings[QueryGuardConfigKeys.EnabledGlobal]).ShouldBeFalse();
 
-        var (enableExit, _, _) = await Run(["settings", "queryguard", "enable"], store);
-        var (_, enabledOut, _) = await Run(["settings", "queryguard", "show"], store);
+        var (enableExit, _, _) = await Run(["settings", "search", "guard", "enable"], store);
+        var (_, enabledOut, _) = await Run(["settings", "search", "guard", "list"], store);
 
         enableExit.ShouldBe(0);
         enabledOut.ShouldContain("enabled: True");
@@ -527,15 +523,15 @@ public class SettingsCommandsTests
     {
         var store = new FakeConfigStore();
 
-        var (enableExit, _, _) = await Run(["settings", "queryguard", "shadow", "enable"], store);
-        var (_, enabledOut, _) = await Run(["settings", "queryguard", "show"], store);
+        var (enableExit, _, _) = await Run(["settings", "search", "guard", "shadow", "enable"], store);
+        var (_, enabledOut, _) = await Run(["settings", "search", "guard", "list"], store);
 
         enableExit.ShouldBe(0);
         enabledOut.ShouldContain("shadow: True");
         QueryGuardConfigKeys.ParseShadow(store.Settings[QueryGuardConfigKeys.ShadowGlobal]).ShouldBeTrue();
 
-        var (disableExit, _, _) = await Run(["settings", "queryguard", "shadow", "disable"], store);
-        var (_, disabledOut, _) = await Run(["settings", "queryguard", "show"], store);
+        var (disableExit, _, _) = await Run(["settings", "search", "guard", "shadow", "disable"], store);
+        var (_, disabledOut, _) = await Run(["settings", "search", "guard", "list"], store);
 
         disableExit.ShouldBe(0);
         disabledOut.ShouldContain("shadow: False");

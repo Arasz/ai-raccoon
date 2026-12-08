@@ -26,7 +26,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
     {
         var store = new FakeConfigStore();
 
-        var (exit, _, _) = await Run(["settings", "retrieval", "alpha", "set", "0.3"], store);
+        var (exit, _, _) = await Run(["settings", "search", "alpha", "0.3"], store);
 
         exit.ShouldBe(0);
         store.Settings["retrieval.structureAlpha"].ShouldBe("0.3");
@@ -39,7 +39,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
         {
             var store = new FakeConfigStore();
 
-            var (exit, _, err) = await Run(["settings", "retrieval", "alpha", "set", value], store);
+            var (exit, _, err) = await Run(["settings", "search", "alpha", value], store);
 
             exit.ShouldBe(ErrorCode.Usage.InvalidValue);
             err.ShouldContain("0..1");
@@ -50,23 +50,24 @@ public class ConfigCommandsRetrievalSweepSyncTests
     [Fact]
     public async Task RetrievalAlphaSet_InvalidNumber_ReturnsError()
     {
-        var (exit, _, err) = await Run(["settings", "retrieval", "alpha", "set", "abc"], new FakeConfigStore());
+        var (exit, _, err) = await Run(["settings", "search", "alpha", "abc"], new FakeConfigStore());
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldNotBeEmpty();
     }
 
+    /// <summary>ADR-0167: the node's `list` is the read path for every parameter, alpha included.</summary>
     [Fact]
-    public async Task RetrievalAlphaShow_NoRow_PrintsDefault()
+    public async Task SearchList_NoRow_PrintsTheAlphaDefault()
     {
-        var (exit, stdout, _) = await Run(["settings", "retrieval", "alpha", "show"], new FakeConfigStore());
+        var (exit, stdout, _) = await Run(["settings", "search", "list"], new FakeConfigStore());
 
         exit.ShouldBe(0);
-        stdout.Trim().ShouldBe("0.5");
+        stdout.ShouldContain("structureAlpha: 0.5  (default)");
     }
 
     [Fact]
-    public async Task RetrievalAlphaShow_WithRow_PrintsRowValue()
+    public async Task SearchList_WithRow_PrintsTheStoredAlpha()
     {
         var store = new FakeConfigStore
         {
@@ -76,9 +77,9 @@ public class ConfigCommandsRetrievalSweepSyncTests
             }
         };
 
-        var (_, stdout, _) = await Run(["settings", "retrieval", "alpha", "show"], store);
+        var (_, stdout, _) = await Run(["settings", "search", "list"], store);
 
-        stdout.Trim().ShouldBe("0.8");
+        stdout.ShouldContain("structureAlpha: 0.8  (setting)");
     }
 
     // ── sweep kill switch ──
@@ -88,13 +89,13 @@ public class ConfigCommandsRetrievalSweepSyncTests
     {
         var store = new FakeConfigStore();
 
-        var (exit, stdout, _) = await Run(["settings", "sweep", "disable"], store);
+        var (exit, stdout, _) = await Run(["settings", "maintenance", "sweep", "disable"], store);
 
         exit.ShouldBe(0);
         store.Settings["sweep.enabled.global"].ShouldBe("false");
         stdout.ShouldContain("disabled");
 
-        var (_, shown, _) = await Run(["settings", "sweep", "show"], store);
+        var (_, shown, _) = await Run(["settings", "maintenance", "sweep", "list"], store);
         shown.ShouldContain("enabled: False");
     }
 
@@ -103,13 +104,13 @@ public class ConfigCommandsRetrievalSweepSyncTests
     {
         var store = new FakeConfigStore { Settings = { ["sweep.enabled.global"] = "false" } };
 
-        var (exit, stdout, _) = await Run(["settings", "sweep", "enable"], store);
+        var (exit, stdout, _) = await Run(["settings", "maintenance", "sweep", "enable"], store);
 
         exit.ShouldBe(0);
         store.Settings["sweep.enabled.global"].ShouldBe("true");
         stdout.ShouldContain("enabled");
 
-        var (_, shown, _) = await Run(["settings", "sweep", "show"], store);
+        var (_, shown, _) = await Run(["settings", "maintenance", "sweep", "list"], store);
         shown.ShouldContain("enabled: True");
     }
 
@@ -119,7 +120,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
     {
         var store = new FakeConfigStore();
 
-        await Run(["settings", "sweep", "disable"], store);
+        await Run(["settings", "maintenance", "sweep", "disable"], store);
 
         SweepConfigKeys.ParseEnabled(store.Settings["sweep.enabled.global"]).ShouldBeFalse();
     }
@@ -134,7 +135,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
     {
         var store = new FakeConfigStore { Settings = { ["sweep.enabled.global"] = raw } };
 
-        var (exit, stdout, _) = await Run(["settings", "sweep", "show"], store);
+        var (exit, stdout, _) = await Run(["settings", "maintenance", "sweep", "list"], store);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("enabled: False");
@@ -147,7 +148,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
     {
         var store = new FakeConfigStore();
 
-        var (exit, stdout, _) = await Run(["settings", "sweep", "interval-hours", "6"], store);
+        var (exit, stdout, _) = await Run(["settings", "maintenance", "sweep", "interval-hours", "6"], store);
 
         exit.ShouldBe(0);
         store.Settings["sweep.interval-hours.global"].ShouldBe("6");
@@ -161,7 +162,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
         {
             var store = new FakeConfigStore();
 
-            var (exit, _, err) = await Run(["settings", "sweep", "interval-hours", value], store);
+            var (exit, _, err) = await Run(["settings", "maintenance", "sweep", "interval-hours", value], store);
 
             exit.ShouldBe(ErrorCode.Usage.InvalidValue);
             err.ShouldContain("1..8760");
@@ -172,7 +173,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
     [Fact]
     public async Task SweepIntervalHours_InvalidNumber_ReturnsError()
     {
-        var (exit, _, err) = await Run(["settings", "sweep", "interval-hours", "soon"], new FakeConfigStore());
+        var (exit, _, err) = await Run(["settings", "maintenance", "sweep", "interval-hours", "soon"], new FakeConfigStore());
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldContain("invalid interval");
@@ -185,7 +186,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
     {
         var store = new FakeConfigStore();
 
-        var (exit, _, _) = await Run(["settings", "sweep", "threshold", "set", "0.2"], store);
+        var (exit, _, _) = await Run(["settings", "maintenance", "sweep", "threshold", "0.2"], store);
 
         exit.ShouldBe(0);
         store.Settings["sweep.threshold"].ShouldBe("0.2");
@@ -194,7 +195,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
     [Fact]
     public async Task SweepThresholdSet_OutOfRange_ReturnsError()
     {
-        var (exit, _, err) = await Run(["settings", "sweep", "threshold", "set", "1.5"], new FakeConfigStore());
+        var (exit, _, err) = await Run(["settings", "maintenance", "sweep", "threshold", "1.5"], new FakeConfigStore());
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldContain("0..1");
@@ -203,7 +204,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
     [Fact]
     public async Task SweepThresholdSet_InvalidNumber_ReturnsError()
     {
-        var (exit, _, err) = await Run(["settings", "sweep", "threshold", "set", "bogus"], new FakeConfigStore());
+        var (exit, _, err) = await Run(["settings", "maintenance", "sweep", "threshold", "bogus"], new FakeConfigStore());
 
         exit.ShouldBe(ErrorCode.Usage.InvalidValue);
         err.ShouldContain("invalid threshold");
@@ -214,7 +215,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
     [Fact]
     public async Task SweepShow_NoRows_PrintsTheDefaultPolicy()
     {
-        var (exit, stdout, _) = await Run(["settings", "sweep", "show"], new FakeConfigStore());
+        var (exit, stdout, _) = await Run(["settings", "maintenance", "sweep", "list"], new FakeConfigStore());
 
         exit.ShouldBe(0);
         stdout.Trim().ShouldBe("enabled: True  interval: 24 h  threshold: 0.3");
@@ -233,7 +234,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
             }
         };
 
-        var (_, stdout, _) = await Run(["settings", "sweep", "show"], store);
+        var (_, stdout, _) = await Run(["settings", "maintenance", "sweep", "list"], store);
 
         stdout.Trim().ShouldBe("enabled: False  interval: 72 h  threshold: 0.1");
     }
@@ -429,7 +430,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
     [Fact]
     public async Task SyncShow_NotConfigured_PrintsMessage()
     {
-        var (exit, stdout, _) = await Run(["settings", "sync", "show"], new FakeConfigStore());
+        var (exit, stdout, _) = await Run(["settings", "sync", "list"], new FakeConfigStore());
 
         exit.ShouldBe(0);
         stdout.ShouldContain("not configured");
@@ -449,7 +450,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
             }
         };
 
-        var (exit, stdout, _) = await Run(["settings", "sync", "show"], store);
+        var (exit, stdout, _) = await Run(["settings", "sync", "list"], store);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("provider: azure");
@@ -473,7 +474,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
             }
         };
 
-        var (exit, stdout, _) = await Run(["settings", "sync", "show"], store);
+        var (exit, stdout, _) = await Run(["settings", "sync", "list"], store);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("provider: s3");
@@ -493,7 +494,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
             }
         };
 
-        var (exit, stdout, _) = await Run(["settings", "sync", "show"], store);
+        var (exit, stdout, _) = await Run(["settings", "sync", "list"], store);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("provider: azure");
@@ -517,7 +518,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
             }
         };
 
-        var (exit, stdout, _) = await Run(["settings", "sync", "show"], store);
+        var (exit, stdout, _) = await Run(["settings", "sync", "list"], store);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("provider: s3");
@@ -544,7 +545,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
             }
         };
 
-        var (exit, stdout, _) = await Run(["settings", "sync", "show"], store);
+        var (exit, stdout, _) = await Run(["settings", "sync", "list"], store);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("provider: minio");
@@ -709,7 +710,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
             }
         };
 
-        var (exit, stdout, _) = await Run(["settings", "sync", "show"], store);
+        var (exit, stdout, _) = await Run(["settings", "sync", "list"], store);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("provider: azure");
@@ -730,7 +731,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
             }
         };
 
-        var (_, stdout, _) = await Run(["settings", "sync", "show"], store);
+        var (_, stdout, _) = await Run(["settings", "sync", "list"], store);
 
         stdout.ShouldContain("account: unset");
         stdout.ShouldContain("connectionString: set");
@@ -749,7 +750,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
             }
         };
 
-        var (exit, stdout, _) = await Run(["settings", "sync", "show"], store);
+        var (exit, stdout, _) = await Run(["settings", "sync", "list"], store);
 
         exit.ShouldBe(0);
         stdout.ShouldContain("chain: true");
@@ -771,7 +772,7 @@ public class ConfigCommandsRetrievalSweepSyncTests
             }
         };
 
-        var (_, stdout, _) = await Run(["settings", "sync", "show"], store);
+        var (_, stdout, _) = await Run(["settings", "sync", "list"], store);
 
         stdout.ShouldContain("chain: false");
         stdout.ShouldContain("accessKey: set");

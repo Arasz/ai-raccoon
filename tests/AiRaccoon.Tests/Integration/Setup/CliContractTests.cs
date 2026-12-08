@@ -1,13 +1,13 @@
-using AiRaccoon.Core.Setup;
 using System.Buffers.Text;
 using System.Globalization;
 using System.Security.Cryptography;
+using AiRaccoon.Core.Setup;
 using AiRaccoon.Hosting.Common;
 using AiRaccoon.Infrastructure.Sqlite.Encryption.Providers;
 using AiRaccoon.Tests.TestHelpers;
 using Shouldly;
-using Xunit;
 using xRetry.v3;
+using Xunit;
 
 namespace AiRaccoon.Tests.Integration.Setup;
 
@@ -28,15 +28,6 @@ public sealed class CliContractTests : IAsyncLifetime
 {
     private static readonly TimeSpan HardCap = TimeSpan.FromSeconds(60);
 
-    private readonly string _dataRoot = TestData.CreateTempRoot("ai-raccoon-cli-contract");
-    private LoopbackPort _portLease = null!;
-    private int _port;
-
-    /// <summary>One recorded scenario. Exit is the literal number a script sees (ADR-0107), not a constant, so a
-    /// renumbering shows up here. Empty expected output means the stream must be empty. Stderr
-    /// may contain the literal <c>{PORT}</c>, substituted with the instance's own port before comparing.</summary>
-    private sealed record Scenario(string[] Argv, int Exit, string Stdout, string Stderr);
-
     /// <summary>The N1 shared-backend disclosure (EventId 687) every settings-routed acquire emits —
     /// on the cold start and on reuse alike: the backend outlives this command under its own idle
     /// timeout. Present in every scenario that reaches the server, absent from the ones rejected
@@ -49,34 +40,34 @@ public sealed class CliContractTests : IAsyncLifetime
         // The cold scenario: no server exists yet for this data root, so this one command pays the
         // auto-start (ADR-0075 §5.1) and is the only one that logs the 633 starting line — every
         // scenario after this reuses the same live server and carries only the 687 disclosure.
-        new(["settings", "sweep", "threshold", "set", "0.5"], 0, "sweep threshold set to 0.5",
+        new(["settings", "maintenance", "sweep", "threshold", "0.5"], 0, "sweep threshold set to 0.5",
             $"info: AiRaccoon.Hosting.Proxy.BackendLauncher[633]\n      ai-raccoon: starting the backend on port {{PORT}}\n{BackendOutlivesCommand}"),
-        new(["settings", "sweep", "threshold", "set", "5"], 10, "",
+        new(["settings", "maintenance", "sweep", "threshold", "5"], 10, "",
             "ai-raccoon: invalid threshold '5' (expected a number in 0..1)"),
-        new(["settings", "sweep", "show"], 0, "enabled: True  interval: 24 h  threshold: 0.5", BackendOutlivesCommand),
-        new(["settings", "access", "default", "set", "ro"], 0, "access default set to ro", BackendOutlivesCommand),
-        new(["settings", "access", "default", "set", "bogus"], 10, "",
+        new(["settings", "maintenance", "sweep", "list"], 0, "enabled: True  interval: 24 h  threshold: 0.5", BackendOutlivesCommand),
+        new(["settings", "security", "access", "default", "set", "ro"], 0, "access default set to ro", BackendOutlivesCommand),
+        new(["settings", "security", "access", "default", "set", "bogus"], 10, "",
             "ai-raccoon: invalid access mode 'bogus' (expected ro, rw or full)"),
-        new(["settings", "access", "list"], 0, "default: ro", BackendOutlivesCommand),
-        new(["settings", "queryguard", "enable"], 0, "query guard enabled", BackendOutlivesCommand),
-        new(["settings", "performance", "buffer-capacity", "99999999"], 10, "",
+        new(["settings", "security", "access", "list"], 0, "default: ro", BackendOutlivesCommand),
+        new(["settings", "search", "guard", "enable"], 0, "query guard enabled", BackendOutlivesCommand),
+        new(["settings", "metrics", "buffer-capacity", "99999999"], 10, "",
             "ai-raccoon: buffer capacity must be at most 1000000 measurements"),
-        new(["settings", "extract", "mode", "bogus"], 10, "",
+        new(["settings", "maintenance", "memory", "mode", "bogus"], 10, "",
             "ai-raccoon: mode must be 'propose' or 'promote'"),
-        new(["settings", "extract", "list"], 0, "enabled: False  mode: propose  interval: 30 min  queue-capacity: 1000  auto-promote-threshold: off", BackendOutlivesCommand),
-        new(["settings", "ingest", "scope", "list", "*"], 0, "", BackendOutlivesCommand),
+        new(["settings", "maintenance", "memory", "list"], 0, "enabled: False  mode: propose  interval: 30 min  queue-capacity: 1000  auto-promote-threshold: off", BackendOutlivesCommand),
+        new(["settings", "security", "scope", "list", "*"], 0, "", BackendOutlivesCommand),
         new(["watch", "registered"], 0, "no registered watches", BackendOutlivesCommand),
         new(["extract", "prune"], 0, "promotion queue: no orphaned candidates found", BackendOutlivesCommand),
         new(["bogusverb"], 11, "", "Unrecognized command or argument 'bogusverb'."),
         // A recognised-but-incomplete command shows help for the command it got as far as
         // (docs/adr/0060 keeps this distinct from the bogusverb row above: that one never
         // resolves a command path, so it gets no help — only its error).
-        new(["settings", "sweep", "bogus"], 11, "",
+        new(["settings", "maintenance", "sweep", "bogus"], 11, "",
             "Required command was not provided.\nUnrecognized command or argument 'bogus'.\n\n" +
             "Description:\n" +
             "  Background reaper configuration: the kill switch, the cadence and the rating threshold it deletes below. The reaper is ON by default — 'sweep disable' is how you disarm it. Per-entry TTLs are data, set by the update_memory tool, not configured here.\n\n" +
             "Usage:\n" +
-            $"  {ToolName.Command} settings sweep [command] [options]\n\n" +
+            $"  {ToolName.Command} settings maintenance sweep [command] [options]\n\n" +
             "Options:\n" +
             "  -?, -h, --help  Show help and usage information\n\n" +
             "Commands:\n" +
@@ -99,6 +90,10 @@ public sealed class CliContractTests : IAsyncLifetime
             "  --dims <n>       Output dimension the endpoint returns (sqlite-vec cannot infer it)\n" +
             "  -?, -h, --help   Show help and usage information")
     ];
+
+    private readonly string _dataRoot = TestData.CreateTempRoot("ai-raccoon-cli-contract");
+    private int _port;
+    private LoopbackPort _portLease = null!;
 
     public async ValueTask InitializeAsync()
     {
@@ -151,7 +146,7 @@ public sealed class CliContractTests : IAsyncLifetime
 
         try
         {
-            var run = await RunAsync(dataRoot, foreign.Port, ["settings", "sweep", "show"]);
+            var run = await RunAsync(dataRoot, foreign.Port, ["settings", "maintenance", "sweep", "list"]);
 
             run.ExitCode.ShouldBe(ErrorCode.Server.Unproven, $"an unproven holder must refuse; stderr: {run.Stderr}");
             run.Stdout.ShouldBeEmpty();
@@ -185,7 +180,7 @@ public sealed class CliContractTests : IAsyncLifetime
         try
         {
             // Auto-starts the server for this data root/port and mints its token.
-            var seed = await RunAsync(dataRoot, port, ["settings", "sweep", "show"]);
+            var seed = await RunAsync(dataRoot, port, ["settings", "maintenance", "sweep", "list"]);
             seed.ExitCode.ShouldBe(0, $"seed failed; stderr: {seed.Stderr}");
 
             var tokenFile = new McpTokenFile(dataRoot);
@@ -194,7 +189,7 @@ public sealed class CliContractTests : IAsyncLifetime
             await File.WriteAllTextAsync(tokenFile.Path, Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32)),
                 TestContext.Current.CancellationToken);
 
-            var run = await RunAsync(dataRoot, port, ["settings", "sweep", "show"]);
+            var run = await RunAsync(dataRoot, port, ["settings", "maintenance", "sweep", "list"]);
 
             run.ExitCode.ShouldBe(ErrorCode.Server.RequestTokenRefused);
             run.Stdout.ShouldBeEmpty();
@@ -219,4 +214,9 @@ public sealed class CliContractTests : IAsyncLifetime
             HardCap, TestContext.Current.CancellationToken);
 
     private static string Normalize(string stream) => stream.ReplaceLineEndings("\n").Trim('\n');
+
+    /// <summary>One recorded scenario. Exit is the literal number a script sees (ADR-0107), not a constant, so a
+    /// renumbering shows up here. Empty expected output means the stream must be empty. Stderr
+    /// may contain the literal <c>{PORT}</c>, substituted with the instance's own port before comparing.</summary>
+    private sealed record Scenario(string[] Argv, int Exit, string Stdout, string Stderr);
 }
