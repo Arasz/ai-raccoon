@@ -7,6 +7,7 @@
 [![M8ven Score](https://m8ven.ai/badge/mcp/arasz/racmem)](https://m8ven.ai/mcp/arasz/racmem)
 [![Glama](https://glama.ai/mcp/servers/Arasz/racmem/badges/score.svg)](https://glama.ai/mcp/servers/Arasz/racmem)
 [![io.github.Arasz/racmem — listed on Serverdex](https://serverdex.io/brand/badge.svg)](https://serverdex.io/server/io-github-arasz-racmem?utm_source=badge)
+[![Racmem MCP on mcprush](https://mcprush.com/badge/racmem-mcp/score.svg)](https://mcprush.com/to/racmem-mcp?ref=badge)
 
 An MCP server that gives AI agents persistent, project-scoped memory and a searchable index of the project's own code. It runs locally on .NET 11 and SQLite, with hybrid keyword and semantic search, workspace sandboxes, a shared
 cross-project tier, and optional cloud sync.
