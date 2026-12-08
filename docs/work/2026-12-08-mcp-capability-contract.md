@@ -56,12 +56,35 @@ derivation, so a change to the set moves both sides and the test stays green. Th
 `tests/AiRaccoon.Tests/TestCategories.cs:9-13`: a `Speed=Nightly` test "can go red on main
 without any gate seeing it". Every E2E-class test today is Nightly, including
 `McpServerToolSurfaceE2ETests`. The three required lanes are `Speed=Fast`, `Category=bdd` and
-`Speed=Slow`, and `build-slow` ("Slow tests (integration + E2E)", `.github/workflows/build.yml:319-324`)
-runs on every code-changing PR. A capability-contract test therefore belongs in the `Slow`
-lane, or it reintroduces the same gap it exists to close.
+`Speed=Slow`, and both Fast and Slow run on every code-changing PR (`build-fast`
+`.github/workflows/build.yml:155-169`, `build-slow` `:319-324`). The test therefore belongs in
+`Fast` or `Slow`, never `Nightly`.
+
+Settled after the plan review (architect, d-26): `Fast` is the cheaper lane and matches the two
+in-folder precedents that use the same fixture (`UnknownToolCallTests`, `ToolRefusalsTests`).
+`Category=bdd` is the only lane that selects on Category, so `Integration` is descriptive.
 
 ## Hypothesis to falsify in implementation
 
 The test must be able to fail. Planned mutation: remove `.WithPrompts<MemoryPrompts>()` from
 `ConfigureMcpServer` and watch the assertion go red, then restore it. If that does not redden
 the test, the test is not a gate.
+
+## Measured results (2026-12-08, after implementation)
+
+Test: `tests/AiRaccoon.Tests/Integration/Mcp/AdvertisedCapabilitiesTests.cs`, `Category=Integration`
++ `Speed=Fast`. It starts `RealMcpServerFixture` (production host over loopback HTTP) and reads
+the raw `initialize` reply: SSE `data:` parsed as JSON, never the typed client object. Production
+sets `options.Stateless = true` (`src/AiRaccoon/Setup/McpServerSetup.cs:167`), and SDK 2.4.1
+strips `listChanged` on a stateless transport, so an in-memory transport would have measured a
+profile production never runs.
+
+Both mutations reddened the test and both reverts went green:
+
+- adding `ServerCapabilities { Resources = new ResourcesCapability() }` produced
+  `["logging","prompts","resources","tools"]` and failed the key-set clause;
+- deleting `.WithPrompts<MemoryPrompts>()` produced `{"logging":{},"tools":{}}` and failed the
+  presence clause.
+
+`dotnet build`: 8 projects, 0 errors, 0 warnings. The class passes under `Speed=Fast` and is
+selected by neither `Speed=Slow` nor `Speed=Nightly`.
