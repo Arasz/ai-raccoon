@@ -70,9 +70,9 @@ added.
 
 ## Consequences
 
-- Ten constructors lose a parameter, three `GetRequiredService<IEntryKindClassifier>()` calls and
-  one `AddRequiredSingleton` registration disappear, and 96 test construction sites across 51
-  files lose one argument (82 unqualified, 14 spelled
+- Eleven constructors across ten types lose a parameter, three `GetRequiredService<IEntryKindClassifier>()`
+  calls and one `AddRequiredSingleton` registration disappear, and 96 test construction sites across
+  51 files lose one argument (82 unqualified, 14 spelled
   `AiRaccoon.Core.Memory.EntryKindClassifier`), plus the 2 in the benchmark fixture.
   `EveryToolClass_InjectsOnlyInterfaces` still holds, because `EntryTools` now injects one fewer
   port rather than a concrete type.
