@@ -406,6 +406,29 @@ public sealed class QuietLoggingTests : IAsyncLifetime
         stderr.ShouldContain("System.Net.Http");
     }
 
+    /// <summary>A bare launch is the proxy, and its console keeps the same Warning floor as the
+    /// serve host: an unnamed run prints no HttpClient relay line, where the old default printed one
+    /// Information line per relayed request (four per POST: two handler stages, start and end).</summary>
+    [RetryFact]
+    public async Task DefaultProxy_DoesNotLogHttpClientAtInformation()
+    {
+        var options = LoudOptions(InstallScope.User);
+        await TestData.SeedBankAsync(options, TestContext.Current.CancellationToken);
+        await new McpTokenFile(options.DataRoot).EnsureAsync(TestContext.Current.CancellationToken);
+        using var lease = LoopbackPort.Reserve();
+        var port = lease.Port;
+        lease.ReleaseForBind();
+        await using var fake = await StartProvenFakeAsync(options, port);
+
+        var (_, stderr) = await ConsoleCapture.RunAsync(async () =>
+        {
+            await new AppRunner(CliSettingsBackend.AcquireAsync, AppHost).Run(
+                ["--data-root", options.DataRoot, "--port", port.ToString()]);
+        });
+
+        stderr.ShouldNotContain("System.Net.Http");
+    }
+
     /// <summary>The proxy logs through its DI graph, so that graph carries the MCP chatter floor:
     /// the relay's MCP client and stdio server INFO lines stay out, their warnings and the app's own lines do not.</summary>
     [RetryFact]

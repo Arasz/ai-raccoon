@@ -1,4 +1,5 @@
 using AiRaccoon.Infrastructure.Options;
+using Microsoft.Extensions.Logging.Console;
 
 namespace AiRaccoon.Setup.Logging;
 
@@ -10,10 +11,14 @@ internal static class HostLogging
 {
     internal static void Configure(ILoggingBuilder loggingBuilder, InfrastructureOptions options)
     {
-        // Warning unless the operator names a level: the console is a console, and the host's own
-        // Information default put one HttpClient line per backend request in front of the operator.
-        // A named level still applies, so a louder run stays available on request (ADR-0156, 2026-12-08).
-        loggingBuilder.SetMinimumLevel(options.LogLevel ?? LogLevelSetting.Default);
+        // A level the operator named applies to every destination, so a loud run can be quietened
+        // without switching destination.
+        if (options.LogLevel is { } level)
+        {
+            loggingBuilder.SetMinimumLevel(level);
+        }
+
+        ApplyConsoleFloor(loggingBuilder, options);
 
         // Sole surviving host is the web host: the floors always apply.
         loggingBuilder.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
@@ -32,4 +37,12 @@ internal static class HostLogging
 
         loggingBuilder.AddConsole(static o => o.LogToStandardErrorThreshold = LogLevel.Trace);
     }
+
+    /// <summary>
+    ///     The console's floor: the level a source named, else <see cref="LogLevelSetting.Default" />
+    ///     (Warning). Scoped to the console provider on purpose — the bank sink, the EventSource
+    ///     provider and a test's own provider keep the levels they configure.
+    /// </summary>
+    internal static void ApplyConsoleFloor(ILoggingBuilder loggingBuilder, InfrastructureOptions options) =>
+        loggingBuilder.AddFilter<ConsoleLoggerProvider>(null, options.LogLevel ?? LogLevelSetting.Default);
 }

@@ -31,8 +31,8 @@ public sealed record InfrastructureOptions
 
     /// <summary>
     ///     The level <c>--log-level</c> or <c>AIRACCOON_LOG_LEVEL</c> named, or null when neither did.
-    ///     Null leaves the quiet file on its Warning floor and a non-quiet run on the host's console
-    ///     default. Resolved once at the CLI boundary by <c>LogLevelSetting.Resolve</c>.
+    ///     Null leaves both destinations on their Warning floor; a named level lowers them. Resolved
+    ///     once at the CLI boundary by <c>LogLevelSetting.Resolve</c>.
     /// </summary>
     public LogLevel? LogLevel { get; init; }
 }

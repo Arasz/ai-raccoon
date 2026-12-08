@@ -182,6 +182,10 @@ public sealed class AppRunner
             builder.SetMinimumLevel(level);
         }
 
+        // The same console floor the serve host applies: Warning unless a source named a level.
+        // A bare launch is the proxy, and its HttpClient relay lines were the reported noise.
+        HostLogging.ApplyConsoleFloor(builder, options);
+
         if (options.Quiet)
         {
             QuietLogging.Configure(builder, options);
