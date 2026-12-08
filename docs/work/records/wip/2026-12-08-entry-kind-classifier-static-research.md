@@ -40,3 +40,22 @@ Behaviour is unchanged, so the gate is the existing suite over the touched surfa
 `LayeringRulesTests` (no concrete injection), the maintenance/ingestion composition smoke
 tests, plus a whole-solution build. Proof the gate can fail: invert `Classify`'s
 `path == sourceFile` comparison and watch `Classify_KeysOnTheRowsShape` go red.
+
+## Plan review outcome (architect, delegation d-31)
+
+Verdict: APPROVE-WITH-CHANGES. Folded in:
+
+| # | Finding | Verified here | Resolution |
+|---|---|---|---|
+| P1 | The decision step was "already done on main" at `b31756c1` | **False** — `git merge-base --is-ancestor b31756c1 db17a26c` exits 1; `b31756c1` is this worktree's own ADR commit. The reviewer read the worktree tree. | No change; rejected |
+| P2 | Construction-site counts understated | **True** — 98 sites across 52 files (84 unqualified, 14 qualified), not 84/30 | Adopted |
+| P3 | "four `GetRequiredService` calls" contradicted its own line numbers | **True** — three resolutions (`AppRegistrations.cs:189`, `:195`, `:375`) plus one registration (`:77`) | Adopted; ADR 0168 corrected |
+| P4 | The nullability rationale lives only in the interface doc and would be deleted | **True** — `IEntryKindClassifier.cs:7-21` holds it; `EntryKindClassifier.cs:3-7` does not | Adopted: merge that paragraph into the class doc |
+| P5 | No gate proves test assertions are untouched | **True** | Adopted: `assertions-unchanged` gate |
+| P6 | Add a diff proof that the six bodies are unchanged | **True** — stronger than the `Classify`-only mutation | Adopted: `bodies-unchanged` gate |
+| P7 | Add `McpServerSetupHostTests` to the touched suites | **True** — it builds the real host behind `EntryTools` | Adopted |
+| P8 | Ruling on naming: keep all six on `EntryKindClassifier`, do not fold the vocabulary members into `EntryKindWireNames` | Accepted | No change |
+
+`plan_replace` refuses once a step has left pending (`plan-in-progress`, 409), so the
+instruction-level amendments above live here and in the implementation brief; the plan's DAG and
+its acceptance criteria were already superset-compatible with them.
