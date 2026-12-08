@@ -211,3 +211,17 @@ volume defect removed, not a reversal.
   services log while stopping. A pump-cap refusal is recorded in `logs.dropped` on the next pass.
 - (f) Admission sheds through the same roll-up-then-delete operation as the reaper.
 
+## Amendment — 2026-12-08: the console's floor is Warning too
+
+The 2026-12-05 amendment set the quiet-mode file's floor to `Warning` and left the console on the
+web host's own default, `Information`. That default put one `System.Net.Http.HttpClient` line per
+backend request in front of the operator, so a served request printed its transport details to the
+terminal. The console's floor is now the same resolution as the file's — `--log-level`, then
+`AIRACCOON_LOG_LEVEL`, then `Warning` — and `HostLogging` applies it unconditionally rather than
+only when a source named a level. `--log-level information` still gives the old console behaviour
+back.
+
+The bank sink is unaffected and is not changed by this amendment: its provider rule
+(`AddFilter<BankLogLoggerProvider>(null, Warning)`) is more specific than the global minimum, so it
+outranks the floor in both directions, and `BankLogLogger.IsEnabled` clamps to `Warning` on its own.
+`logs.minimum-level.global` remains the sink's only level.
