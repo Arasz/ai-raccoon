@@ -3,29 +3,10 @@ name = "ai-raccoon-scripts"
 version = "0.1.0"
 # Raised from >=3.9; see docs/plans/2026-08-14-project-scope-improvement-plan.md WP18 for the dependency rationale.
 requires-python = ">=3.12"
-dependencies = [
-    "httpx",
-    "numpy",
-    "onnx",
-    "pytest",
-    "optuna>=4.9.0",
-    "matplotlib",
-    # Harness pins (review: 5 floating heavy deps). Exact pins recorded from the
-    # resolving env 2026-09-09 (chromadb 1.5.9, llama-index 0.14.24, hf-embed 0.8.0,
-    # torch 2.13.0, sqlite-vec 0.1.9): a tuning harness must resolve identically
-    # everywhere or its numbers are not comparable across machines.
-    "chromadb==1.5.9",
-    "llama-index==0.14.24",
-    "llama-index-embeddings-huggingface==0.8.0",
-    "torch==2.13.0",
-    "sqlite-vec==0.1.9",
-    # Chunk-window eval runs the bundled granite graph directly; onnxruntime matches the
-    # product's pinned ORT (1.30.0) so its CPU arithmetic is the product's.
-    "onnxruntime==1.30.0",
-    "tokenizers==0.23.2",
-    # ANE-layout re-export loads the granite HF weights through ModernBertModel.
-    "transformers==5.17.0",
-]
+# No dependency declarations: the scripts are developer tooling, not part of the shipped
+# server, and a manifest reader cannot tell the two apart. The packages the scripts need
+# are listed in scripts/PYTHON_DEPENDENCIES.md, which
+# scripts/tests/test_dependencies_declared.py checks against their real imports.
 
 [tool.pytest.ini_options]
 testpaths = ["scripts/tests"]
