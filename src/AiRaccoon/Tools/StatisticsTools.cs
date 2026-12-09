@@ -21,8 +21,9 @@ public sealed class StatisticsTools(
     [McpServerTool(Name = ToolNames.GetStatistics, ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.All)]
     [Description(
-        "Why: inspect the bank's contents, latency or search quality. How: section picks one projection and accepts only " +
-        "its own parameters. Effect: the chosen section under the member of the same name; engine adds a time series.")]
+        "Why: answer a count, latency or search-usefulness question about a project. How: section=store counts entries, " +
+        "pending embeddings and contexts; engine gives per-tool latency buckets over windowMinutes/bucketMinutes; quality " +
+        "gives search grades over from. Effect: only the requested member — store, engine or quality.")]
     public async Task<ApiEnvelope<StatisticsResult>> GetStatistics(
         [Description(ToolText.ProjectId)] string? projectId = null,
         [Description("Which section to read: store (default), engine or quality.")]
