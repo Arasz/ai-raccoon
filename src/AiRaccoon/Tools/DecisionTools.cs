@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using AiRaccoon.Core.Access;
 using AiRaccoon.Core.Decisions;
 using AiRaccoon.Decisions;
+using JetBrains.Annotations;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -12,6 +13,7 @@ using ModelContextProtocol.Server;
 namespace AiRaccoon.Tools;
 
 /// <summary>Thin MCP tools over IDecisionService, one per decision HTTP route, sharing its requests and refusals.</summary>
+[UsedImplicitly(ImplicitUseTargetFlags.WithMembers)]
 public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 {
     private const string ProjectIdText = "Required project id; decision tools never infer it from the working directory.";
@@ -95,7 +97,10 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.RecordDecision, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Why: capture a decision under a registered task. How: register the task first; a recorded decision is amended, never edited. Effect: a new decision at version 1.")]
+    [Description(
+        "Why: capture a decision under a registered task. How: register the task first; it starts proposed or accepted — " +
+        "rejected, deprecated and superseded come from transition_decision or supersede_decision — and is amended, never " +
+        "edited. Effect: a new decision at version 1.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionVersion>>> Record(
         [Description(ProjectIdText)] string projectId,
         [Description(TaskIdText)] string taskId,
@@ -160,7 +165,10 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.TransitionDecision, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Why: accept, reject or deprecate a decision. How: only a legal transition succeeds; replace a decision with supersede_decision instead. Effect: the new status, recorded with its reason.")]
+    [Description(
+        "Why: accept, reject or deprecate a decision. How: accepted and rejected follow proposed, deprecated follows " +
+        "accepted; superseded is refused — supersede_decision records it with its edge — and proposed is never a target. " +
+        "Effect: the new status, recorded with its reason.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionVersion>>> Transition(
         [Description(ProjectIdText)] string projectId,
         [Description("The decision to transition.")]
@@ -185,7 +193,8 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.SupersedeDecision, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Why: replace an accepted decision with a newer one. How: both must be accepted and both versions must match. Effect: the old decision becomes superseded and a permanent edge links them.")]
+    [Description(
+        "Why: replace an accepted decision with a newer one. How: both must be accepted and both versions must match. Effect: the old decision becomes superseded and a permanent edge links them.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionSupersession>>> Supersede(
         [Description(ProjectIdText)] string projectId,
         [Description(TaskIdText)] string taskId,
@@ -211,7 +220,11 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
 
     [McpServerTool(Name = ToolNames.LinkDecisions, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [McpToolScope(ToolScope.Project)]
-    [Description("Why: record a typed relation between two decisions. How: kind is depends_on, supports or contradicts, and expectedProjectRevision must match. Effect: an edge both decisions resolve through.")]
+    [Description(
+        "Why: record a typed relation between two decisions. How: kind is depends_on, supports or contradicts; supersedes " +
+        "is not linkable here — supersede_decision creates it together with the status change — and " +
+        "expectedProjectRevision must be the revision you last read. Effect: one edge both decisions resolve through; an " +
+        "identical live edge replays.")]
     public async Task<ApiEnvelope<DecisionResult<DecisionEdge>>> Link(
         [Description(ProjectIdText)] string projectId,
         [Description(TaskIdText)] string taskId,
@@ -221,7 +234,7 @@ public sealed class DecisionTools(IDecisionService service, IToolGate gate)
         string sourceId,
         [Description("The decision the edge points to.")]
         string targetId,
-        [Description("depends_on, supports or contradicts.")]
+        [Description("depends_on, supports or contradicts; supersedes is refused here.")]
         DecisionEdgeKind kind,
         [Description("Why the decisions are linked.")]
         string reason,

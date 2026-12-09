@@ -108,6 +108,20 @@ public sealed class McpToolDescriptionContractTests : IAsyncLifetime
         return string.IsNullOrWhiteSpace(text[(effectAt + effect.Length)..]) ? "the 'Effect' clause is empty" : null;
     }
 
+    /// <summary>
+    ///     Every value an enum offers is a call an agent can make, so the prose must account for it:
+    ///     as a value the tool accepts, or as one a sibling tool owns.
+    /// </summary>
+    [Fact]
+    public void EverySchemaEnumValue_IsAccountedForInItsDescription() =>
+        Tools()
+            .SelectMany(tool => DeclaredParameters(tool)
+                .SelectMany(parameter => EnumValues(parameter).Select(value =>
+                    (parameter.Name, Value: value, Text: $"{Description(tool)} {ParameterDescription(parameter)}")))
+                .Where(declared => !Worded(declared.Text).Contains(Worded(declared.Value), StringComparison.Ordinal))
+                .Select(declared => $"{tool.ProtocolTool.Name}.{declared.Name}: enum value '{declared.Value}' is not named in the description"))
+            .ShouldBeEmpty();
+
     [Fact]
     public void EveryToolDescription_FitsItsBudget() =>
         Tools()
@@ -138,6 +152,18 @@ public sealed class McpToolDescriptionContractTests : IAsyncLifetime
     }
 
     private static string Description(McpServerTool tool) => tool.ProtocolTool.Description ?? string.Empty;
+
+    private static string ParameterDescription(System.Text.Json.JsonProperty parameter) =>
+        parameter.Value.TryGetProperty("description", out var description) ? description.GetString() ?? string.Empty : string.Empty;
+
+    /// <summary>The values an enum property offers; empty for a property that is not an enum.</summary>
+    private static IEnumerable<string> EnumValues(System.Text.Json.JsonProperty parameter) =>
+        parameter.Value.TryGetProperty("enum", out var values) && values.ValueKind == System.Text.Json.JsonValueKind.Array
+            ? values.EnumerateArray().Where(value => value.ValueKind == System.Text.Json.JsonValueKind.String).Select(value => value.GetString()!)
+            : [];
+
+    /// <summary>Lower-case letters only, so `depends_on` and `dependsOn` compare equal.</summary>
+    private static string Worded(string text) => string.Concat(text.Where(char.IsLetter)).ToLowerInvariant();
 
     private static int BudgetFor(McpServerTool tool) =>
         ToolDescriptionBaseBudget + ToolDescriptionBudgetPerParameter * DeclaredParameters(tool).Count();
