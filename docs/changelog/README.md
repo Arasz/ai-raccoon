@@ -11,6 +11,7 @@ What's new list.
 
 Newest first; add each release's line in the same PR that adds its file.
 
+- [6.0.3 — the package says it was formerly `ai-raccoon`](6.0.3-racmem-names-the-ids-it-replaced.md)
 - [6.0.2 — tool descriptions name every value the schema offers](6.0.2-tool-descriptions-name-their-values.md)
 - [6.0.1 — a disclosure is not a log record](6.0.1-disclosure-is-not-a-log-record.md)
 - [6.0.0 — a smaller `settings` surface](6.0.0-a-smaller-cli-surface.md)
