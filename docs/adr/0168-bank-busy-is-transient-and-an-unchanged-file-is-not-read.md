@@ -1,0 +1,81 @@
+# ADR-0168: Bank-busy is transient, and an unchanged file is not read
+
+Date: 2026-12-09
+
+Status: Accepted for 6.0.3.
+
+Amends: [0156](0156-error-logs-are-a-bounded-sink-with-a-trace-id.md) §(d) (a failed flush drops its rows);
+[0121](0121-restart-catch-up-compares-each-file-with-its-own-fingerprint.md) (each file is compared with its own
+fingerprint).
+
+## Context
+
+One live server logged two drops in one burst. `WatchPipeline` reported `SQLITE_BUSY (5)` on the deletes of two files
+that no longer existed, and `LogFlusher` dropped nine log rows because the snapshot `INSERT` lost the same write lock.
+Both writes take milliseconds when they hold the lock, so another writer held it for the whole 5 s busy budget. The
+same process was also at 600–800 % CPU with 3.4 TB of reads.
+
+Three things made the contention permanent instead of momentary:
+
+1. **The log sink retried nothing.** `GetOrCreateSnapshotAsync` and each chunk of `SaveBatchAsync` fail on the first
+   busy error, and `LogFlusher` drops the drained batch. Its siblings already retry: `MetricsFlusher` and
+   `LogRetentionService` both retry `SQLITE_BUSY`.
+2. **The digest treated a lock as a fault.** `WatchPipeline.RunJobAsync` skipped set-aside for a `DbException` but
+   still called `retryPolicy.RecordFailure`, and five such failures stop the watch. A busy digest also never stamps
+   `last_change_ts`, so the watch looks unsynced and full-scans again later.
+3. **Every digest read the whole file before asking whether the file had changed.** `DigestExistingFileAsync` reads
+   the content, hashes it, and only then compares with the stored fingerprint. A spurious event therefore cost a full
+   read and a full hash, a full scan cost the whole tree, and every process watching that tree paid it independently,
+   because the cross-process claim runs after the read.
+
+ADR-0156 §(d) forbids *re-queueing* rows into the pump, not retrying them inside the pass that drained them. ADR-0121
+already accepts a per-file fingerprint (`updated_at`, size) as the catch-up rule; the digest was stricter than the
+decision it implements.
+
+## Decision
+
+1. **The log sink retries the busy unit in the pass.** The retry unit is the snapshot insert and one chunk's own
+   transaction: two attempts (one retry), 200 ms apart on the injected `TimeProvider`, bounded by the pass token, and
+   a chunk that committed is never re-run. The real bound is the pass deadline, not the attempt count: one attempt
+   already waits the 5 s busy timeout, so the pass token cuts the second wait. Rows are reported as dropped only when
+   the attempts are exhausted, and a dropped row is still never re-queued (ADR-0156 §(d) stands).
+2. **A busy digest is transient, not a fault.** `RunJobAsync` retries the digest in place — three attempts, 250 ms
+   apart — and when the retries are exhausted it logs the existing digest failure and calls neither
+   `TrySetAsideAsync` nor `RecordFailure`. The watch's state and the five-failure stop are untouched by a lock. The
+   file keeps its old fingerprint, so the next changed-files scan finds it still due. The cost is stated: each failed
+   attempt may already have waited the 5 s busy timeout, so an exhausted digest can occupy its scheduler slot for
+   about 10.5 s, which the per-project pool of four absorbs.
+3. **The digest skips the content read only when the stamp proves the file unchanged**: the file's mtime and size are
+   exactly the ones recorded with the fingerprint. That needs the file's own mtime stored beside the fingerprint
+   (`watch_files.mtime`, added the same way the `size` column was), because `updated_at` is when the digest ran — a
+   different clock, in whole seconds, and later than the file. Equality is the rule, not "older than the stamp": an
+   *inequality* rule would also skip a file whose mtime moved backwards (restored from a backup, checked out by git)
+   while its content changed, which is the failure the content hash exists to prevent. A same-second rewrite fails the
+   equality and falls through to the content read. The skip refreshes the fingerprint exactly as the hash-skip path
+   does, from the same single query that produced the stamp.
+4. **The claim precedes the read, and is given back before the replace takes its own.** The digest takes the
+   per-path watch-digest claim before it opens the file, then releases it as soon as the content is hashed and before
+   it calls the replace — on every exit, including the skip paths and cancellation. A process that loses the claim
+   reads nothing and reports no skip. `ReplaceCoreAsync`'s in-transaction claim stays the authoritative check and must
+   stay free to take: holding the outer claim through the replace would make the replace lose its own claim and
+   silently ingest nothing. The outer claim decides who pays for the read; it never decides whether a write is safe.
+
+## Consequences
+
+- A transient lock costs a short delay instead of a lost log row, a lost edit, or a stopped watch.
+- In a healthy steady state, an unchanged file costs one stamp lookup and no file open, so the read volume of a full
+  scan is bounded by the files that actually changed. Several processes on one tree no longer each pay for the same
+  read.
+- A file whose mtime moved backwards (restored from a backup, checked out by git) is read normally, because the guard
+  requires a *newer-looking* stamp than the file's mtime; the skip never trusts a clock that went backwards to prove
+  a change did not happen.
+- An unchanged file now costs one fingerprint query and no file open. A changed file still takes two claims — one
+  before the read, one inside the transaction — and the outer one is released first, so the inner claim is never
+  blocked by the caller that just read the file.
+- The retry budgets are bounded by the deadline they sit inside, not by their delay count: one extra attempt for a log
+  chunk (the pass token cuts a second full busy wait), three attempts for a digest (about 10.5 s worst case in a
+  four-slot pool).
+- A skipped-because-lost claim records no `SkipReason`, so `watch status` shows no fault for the file. It is transient
+  contention, not a property of the file.
+- Not addressed here: the 2-hour VACUUM and the `wal_checkpoint(TRUNCATE)` that create the exclusive windows in the
+  first place. Those need their own decision.
