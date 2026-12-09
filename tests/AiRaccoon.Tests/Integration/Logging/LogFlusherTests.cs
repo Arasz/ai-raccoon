@@ -190,6 +190,28 @@ public sealed class LogFlusherTests
     }
 
     /// <summary>
+    ///     ADR-0168 decision 1: the retry lives inside the pass, so the loss is the unwritten remainder
+    ///     of a 500-row batch — not the batch the pass drained.
+    /// </summary>
+    [RetryFact]
+    public async Task StoreFailureOnTheOnlyChunkOfAFullBatch_CountsOnlyTheRowsTheRetryCouldNotWrite()
+    {
+        var buffer = BufferWith(500);
+        var store = new ScriptedLogStore { CommitsBeforeFailure = 200 };
+        var recorder = new RecordingMeasurementRecorder();
+        var stderr = new StringWriter();
+        var flusher = CreateFlusher(buffer, store, recorder: recorder, standardError: stderr);
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+
+        recorder.Recorded.ShouldHaveSingleItem();
+        recorder.Recorded[0].Name.ShouldBe(LogConfigKeys.DroppedMetricName);
+        recorder.Recorded[0].Value.ShouldBe(300,
+            "200 of the 500 rows committed, so exactly the 300 the exhausted retry could not write are a loss");
+        stderr.ToString().ShouldContain("300");
+    }
+
+    /// <summary>
     ///     Counts queued entries that remain when the final flush cannot reach the store.
     /// </summary>
     [RetryFact]

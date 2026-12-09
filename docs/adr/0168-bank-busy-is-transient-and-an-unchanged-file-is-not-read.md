@@ -6,7 +6,8 @@ Status: Accepted for 6.0.3.
 
 Amends: [0156](0156-error-logs-are-a-bounded-sink-with-a-trace-id.md) §(d) (a failed flush drops its rows);
 [0121](0121-restart-catch-up-compares-each-file-with-its-own-fingerprint.md) (each file is compared with its own
-fingerprint).
+fingerprint); [0161](0161-one-failing-file-is-set-aside-instead-of-stopping-the-watch.md) §2 (database and timeout
+errors stop the watch).
 
 ## Context
 
@@ -39,12 +40,13 @@ decision it implements.
    a chunk that committed is never re-run. The real bound is the pass deadline, not the attempt count: one attempt
    already waits the 5 s busy timeout, so the pass token cuts the second wait. Rows are reported as dropped only when
    the attempts are exhausted, and a dropped row is still never re-queued (ADR-0156 §(d) stands).
-2. **A busy digest is transient, not a fault.** `RunJobAsync` retries the digest in place — three attempts, 250 ms
-   apart — and when the retries are exhausted it logs the existing digest failure and calls neither
-   `TrySetAsideAsync` nor `RecordFailure`. The watch's state and the five-failure stop are untouched by a lock. The
-   file keeps its old fingerprint, so the next changed-files scan finds it still due. The cost is stated: each failed
-   attempt may already have waited the 5 s busy timeout, so an exhausted digest can occupy its scheduler slot for
-   about 10.5 s, which the per-project pool of four absorbs.
+2. **A busy digest is transient, not a fault.** `RunJobAsync` retries the digest in place — three attempts, with no
+   extra sleep between them, because the attempt that lost the lock already spent the bank's 5 s busy timeout and
+   that is the spacing — and when the attempts are exhausted it logs the existing digest failure and calls neither
+   `TrySetAsideAsync` nor `RecordFailure`. The watch's state and the five-failure stop are untouched by a lock; every
+   other database error and every timeout still reach them, as ADR-0161 §2 says. The file keeps its old fingerprint,
+   so the next changed-files scan finds it still due. The cost is stated: an exhausted digest occupies its scheduler
+   slot for about 10 s, which the per-project pool of four absorbs.
 3. **The digest skips the content read only when the stamp proves the file unchanged**: the file's mtime and size are
    exactly the ones recorded with the fingerprint. That needs the file's own mtime stored beside the fingerprint
    (`watch_files.mtime`, added the same way the `size` column was), because `updated_at` is when the digest ran — a
@@ -73,8 +75,10 @@ decision it implements.
   before the read, one inside the transaction — and the outer one is released first, so the inner claim is never
   blocked by the caller that just read the file.
 - The retry budgets are bounded by the deadline they sit inside, not by their delay count: one extra attempt for a log
-  chunk (the pass token cuts a second full busy wait), three attempts for a digest (about 10.5 s worst case in a
+  chunk (the pass token cuts a second full busy wait), three attempts for a digest (about 10 s worst case in a
   four-slot pool).
+- A digest retry does not move the injected clock, so a pipeline tick never depends on another actor advancing time;
+  the wait it would have added is already inside the failed attempt.
 - A skipped-because-lost claim records no `SkipReason`, so `watch status` shows no fault for the file. It is transient
   contention, not a property of the file.
 - Not addressed here: the 2-hour VACUUM and the `wal_checkpoint(TRUNCATE)` that create the exclusive windows in the

@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Watch;
+using AiRaccoon.Infrastructure.Sqlite;
 using Microsoft.Extensions.Logging;
 
 namespace AiRaccoon.Infrastructure.Watch;
@@ -63,12 +64,17 @@ public sealed partial class WatchPipeline(
     ILogger<WatchPipeline> logger) : IWatchPipeline
 {
     private readonly Channel<WatchEvent> _events = Channel.CreateUnbounded<WatchEvent>();
+    private readonly BusyRetry busyRetry = new(DigestAttempts, TimeSpan.Zero, timeProvider);
     private readonly WatchFileFailures _fileFailures = new();
     private readonly Lock _gate = new();
     private readonly Dictionary<WatchKey, WatchEvent> _pending = [];
     private readonly Dictionary<WatchKey, WatchRuntimeState> _runtime = [];
     private readonly Dictionary<WatchKey, SortedDictionary<string, SkipReason>> _skipped = [];
     private readonly Dictionary<string, List<string>> _watchPathsByProject = [with(StringComparer.Ordinal)];
+
+    /// <summary>Three attempts per busy digest; the cost is the bank's own busy timeout, spent twice more.</summary>
+    private const int DigestAttempts = 3;
+
     public static TimeSpan TickInterval { get; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
@@ -302,8 +308,8 @@ public sealed partial class WatchPipeline(
         var attempt = DigestAttempt.Begin(evt.Path, timeProvider);
         try
         {
-            var outcome = await executor.DigestAsync(evt.ProjectId, job.WatchPath, evt.Path, evt.Kind, evt.OldPath,
-                cancellationToken);
+            var outcome = await busyRetry.RunAsync(() => executor.DigestAsync(evt.ProjectId, job.WatchPath, evt.Path,
+                evt.Kind, evt.OldPath, cancellationToken), cancellationToken);
             if (evt.OldPath is null && outcome.WasDirectory)
             {
                 MarkSynced(evt.ProjectId, job.WatchPath);
@@ -326,6 +332,15 @@ public sealed partial class WatchPipeline(
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (Exception ex) when (ex.IsBankBusy())
+        {
+            // A lock is transient, not a fault: neither the file nor the watch's five-failure stop is
+            // touched, and the old fingerprint leaves the file due for the next changed-files scan.
+            // Each lost attempt already waited the bank's 5 s busy timeout before it threw, so the
+            // retry is immediate: an exhausted digest costs about 10 s of a scheduler slot, not a
+            // further sleep on top (ADR-0168 decision 2).
+            Log.DigestFailed(logger, evt.Path, ex);
         }
         catch (Exception ex)
         {
