@@ -56,7 +56,7 @@ repository.
 
 Prerequisites: the tool on `PATH` (`racmem`; the script also finds the pre-4.0.0 command), its bundled embedding model
 (see [Run the Python scripts](../how-to/run-the-python-scripts.md) for fetching model
-weights), and `httpx` (install it from the list in [Python dependencies for scripts](../../scripts/PYTHON_DEPENDENCIES.md)).
+weights), and `httpx` (install it with [`scripts/requirements.txt`](../../scripts/requirements.txt)).
 
 Smoke run, 20 questions:
 
