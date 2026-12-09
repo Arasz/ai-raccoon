@@ -19,7 +19,7 @@
         <PackageProjectUrl>https://github.com/Arasz/racmem</PackageProjectUrl>
         <RepositoryUrl>https://github.com/Arasz/racmem</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
-        <Description>An MCP server that gives AI agents persistent, project-scoped memory: a memory bank over sqlite-memory with hybrid vector+BM25 search, workspace sandboxes, a shared promotion tier, and optional S3/Azure sync.</Description>
+        <Description>Formerly ai-raccoon. An MCP server that gives AI agents persistent, project-scoped memory: a memory bank over sqlite-memory with hybrid vector+BM25 search, workspace sandboxes, a shared promotion tier, and optional S3/Azure sync.</Description>
     </PropertyGroup>
 
     <ItemGroup>

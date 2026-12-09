@@ -1,5 +1,9 @@
 # racmem
 
+Formerly `ai-raccoon`, or the preview package `arasz.ai-raccoon`. The package, the command and the
+repository were renamed to `racmem` in 4.0.0; nothing else changed. Both old package IDs are
+deprecated and point here.
+
 [![build](https://github.com/Arasz/racmem/actions/workflows/build.yml/badge.svg)](https://github.com/Arasz/racmem/actions/workflows/build.yml)
 [![publish](https://github.com/Arasz/racmem/actions/workflows/publish.yml/badge.svg)](https://github.com/Arasz/racmem/actions/workflows/publish.yml)
 [![NuGet](https://img.shields.io/nuget/v/racmem.svg)](https://www.nuget.org/packages/racmem)
