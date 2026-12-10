@@ -100,16 +100,6 @@ public interface IMemoryStore : IModelMigrationStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    ///     Claims the right to read and chunk one path, so concurrent digests of the same file read it
-    ///     once. False means a live holder owns it and this caller must not read. A claim older than
-    ///     the stale window is taken over, so a crashed holder never blocks the path.
-    /// </summary>
-    Task<bool> TryClaimDigestAsync(string projectId, string path, CancellationToken cancellationToken = default);
-
-    /// <summary>Gives the claim back; safe on a path this caller no longer owns.</summary>
-    Task ReleaseDigestClaimAsync(string projectId, string path, CancellationToken cancellationToken = default);
-
-    /// <summary>
     ///     Unconditional replace-by-path: the same atomic delete/re-ingest/fingerprint-write as
     ///     <see cref="ReplaceIfFileChangedAsync" />, but runs regardless of the stored fingerprint —
     ///     for a repair that must re-chunk a file whose content has not changed.

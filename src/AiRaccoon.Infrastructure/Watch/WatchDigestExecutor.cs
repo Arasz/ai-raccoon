@@ -20,6 +20,7 @@ namespace AiRaccoon.Infrastructure.Watch;
 /// </summary>
 public sealed class WatchDigestExecutor(
     IMemoryStore store,
+    IDigestClaimStore digestClaims,
     IWatchStore watchStore,
     TimeProvider timeProvider,
     IIgnoreRulesProvider ignoreRulesProvider,
@@ -186,7 +187,7 @@ public sealed class WatchDigestExecutor(
         // processes never pay for the same read, and ReplaceCoreAsync's in-transaction claim stays
         // free to be taken (holding this one through it would make the replace ingest nothing). It is
         // deliberately below the unchanged-file return, so that path never needs the write lock.
-        if (!await store.TryClaimDigestAsync(projectId, normalized, cancellationToken))
+        if (!await digestClaims.TryClaimDigestAsync(projectId, normalized, cancellationToken))
         {
             // Transient contention is not a property of the file: it records no SkipReason and it must
             // not be settled as a success either, or a file that keeps failing loses its streak.
@@ -220,7 +221,7 @@ public sealed class WatchDigestExecutor(
         {
             // Never with the digest's own token: a cancelled release would park the claim for a full
             // stale window and leave the path unscannable in the meantime.
-            await store.ReleaseDigestClaimAsync(projectId, normalized, CancellationToken.None);
+            await digestClaims.ReleaseDigestClaimAsync(projectId, normalized, CancellationToken.None);
         }
 
         // Delete + re-ingest + fingerprint are one transaction in the store: the pre-checks above are

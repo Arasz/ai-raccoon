@@ -147,3 +147,16 @@ The `code-reviewer` pass returned **REJECT** on the first implementation. The fi
 | F10 MINOR | Three XML doc blocks were orphaned by inserting members above them | Each moved back to the method it describes; the doubled `WriteFile` summary merged |
 | F11 MINOR | Ticks only separate two rewrites on a filesystem with sub-second stamps; a rename preserves length and write time | `ProvenByAStamp`: a write time on a whole-second boundary is read, never trusted. Test added |
 | F12 MINOR | The BDD tick change removed the harness's only route to the rule's real hazard | A unit test pins the accepted blind spot: equal length, equal write time, different content → no read, no replace |
+
+### CI found what the local gates could not: the memory port grew past its cap
+
+`build-fast` failed on `SqliteMemoryStoreSizeRatchetTests`: adding the two claim methods to `IMemoryStore` took it
+from 27 members to 29, and that ratchet says **split it, don't raise the cap**. The claim is a watch-digest concern,
+not a general memory one, so it now lives on its own `IDigestClaimStore` port in `AiRaccoon.Core.Ingestion`
+(`TryClaimDigestAsync` + `ReleaseDigestClaimAsync`). `SqliteMemoryStore` still implements them; `IMemoryStore` is back
+at 27 and the ratchet is untouched. `WatchDigestExecutor` takes the narrow port beside the memory port, and DI
+registers it off the store singleton.
+
+This is the second time this task's own tests could not see a gate: the ratchet is a *fast* unit test, but it reads the
+reflected member count of the shipped interface, so only a build of the real type sees it. It ran under the touched
+filters — but the filters were chosen before the interface had the members.
