@@ -2,7 +2,7 @@
 
 Date: 2026-12-09
 
-Status: Accepted for 6.0.3.
+Status: Accepted for 6.0.4.
 
 Amends: [0156](0156-error-logs-are-a-bounded-sink-with-a-trace-id.md) §(d) (a failed flush drops its rows);
 [0121](0121-restart-catch-up-compares-each-file-with-its-own-fingerprint.md) (each file is compared with its own

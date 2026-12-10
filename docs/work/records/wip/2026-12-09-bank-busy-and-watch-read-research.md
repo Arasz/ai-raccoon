@@ -116,7 +116,7 @@ review landed), so this section is the amendment of record.
 | F3 | The "no read" ACs cannot go red — the executor calls `File.ReadAllTextAsync` directly, so nothing can observe the absence of a read | The read goes through a new `IFileContentReader` port; the test counts calls on it |
 | F4 | The log-sink integration test cannot raise BUSY cleanly (the connection waits 5 s) | The retry is extracted as `BusyRetry` and unit-tested with `FakeTimeProvider` and a throwing delegate; one `[Slow]` integration test holds the lock past the timeout to prove the wiring |
 | F5 | The stated budget was wrong: each attempt already waits the 5 s busy timeout | Restated in ADR-0168: the pass deadline is the bound, the log sink gets one retry (attempts = 2), a digest gets three attempts and about 10.5 s worst case in a four-slot pool |
-| F6 | Two release ACs could not fail (`cat VERSION`, `grep ... \|\| true`) | `test "$(cat VERSION)" = "6.0.3"`, and the EventId count asserted equal to 0 |
+| F6 | Two release ACs could not fail (`cat VERSION`, `grep ... \|\| true`) | `test "$(cat VERSION)" = "6.0.4"`, and the EventId count asserted equal to 0 |
 | F7 | Two shipped texts contradict the change: 985's message and its `logging-event-ids.md` row say "no retry" | `log-busy-retry` now owns `LogFlusher.cs` and the reference page, with an AC that the "no retry" claim is gone |
 | F8 | Nothing tests the drop-accounting seam once retries exist | A fake store returning `LogSaveResult(200, failure)` asserts the dropped count is exactly `batch.Count - 200` |
 | F9 | Filtered AC checks pass on zero executed tests; `~Claim` is an unanchored substring | Every filtered AC carries `--minimum-expected-tests` |
