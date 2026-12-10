@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using AiRaccoon.Core.EventPump;
+using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Isolation;
 using AiRaccoon.Core.Memory;
 using AiRaccoon.Core.Memory.Filtering;
@@ -35,7 +36,7 @@ public sealed partial class SqliteMemoryStore(
     IMeasurementRecorder measurements,
     ISharedProjectScope scope,
     IEntryKindClassifier entryTypeClassifier)
-    : IMemoryStore
+    : IMemoryStore, IDigestClaimStore
 {
     private readonly INoiseEntryStore _noiseEntryStore = NoOpNoiseEntryStore.Instance;
     private readonly INoiseShadowObserver _noiseShadowObserver = NoOpNoiseShadowObserver.Instance;

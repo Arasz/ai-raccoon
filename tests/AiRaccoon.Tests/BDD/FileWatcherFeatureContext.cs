@@ -139,13 +139,22 @@ public sealed class FileWatcherFeatureContext : MemoryFeatureContext
         CancellationToken cancellationToken = default) =>
         (await Store.SearchAsync(new SearchQuery(projectId, query), cancellationToken)).Results;
 
-    /// <summary>Writes a file (dirs created) and stamps its mtime at the current fake time.</summary>
+    /// <summary>
+    ///     Writes a file (dirs created) and stamps its mtime a tick after the frozen clock, so each
+    ///     write gets its own stamp. A real filesystem never
+    ///     stamps two writes at the same instant, and the digest's unchanged-file rule compares mtimes
+    ///     (ADR-0168 decision 3): freezing them all equal would manufacture two different files with
+    ///     identical metadata, which no metadata rule can tell apart.
+    /// </summary>
     public void WriteFile(string path, string content)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, content);
-        File.SetLastWriteTimeUtc(path, TimeProvider.GetUtcNow().UtcDateTime);
+        File.SetLastWriteTimeUtc(path,
+            TimeProvider.GetUtcNow().UtcDateTime.AddTicks(Interlocked.Increment(ref _writeTicks)));
     }
+
+    private int _writeTicks;
 
     public Task SetWatchEnabledAsync(string projectId, bool enabled, CancellationToken cancellationToken = default) =>
         Store.SetSettingAsync(WatchConfigKeys.EnabledProject(projectId), enabled ? "true" : "false", cancellationToken);
@@ -199,7 +208,7 @@ public sealed class FileWatcherFeatureContext : MemoryFeatureContext
         var scanGuard = new WatchScanGuard();
         WatchCatchUp? catchUp = null;
         Pipeline = new WatchPipeline(new WatchScheduler(),
-            new WatchDigestExecutor(Store, WatchStore, TimeProvider,
+            new WatchDigestExecutor(Store, Store, WatchStore, TimeProvider,
                 TestIgnoreRules.Create(), new Lazy<IWatchScanInitiator>(() => catchUp!), EmbedDrainPump,
                 new SqliteProjectIdsMigrationGate(Factory), TestData.RealFileTypeMatcher(), new CodeFileTypeMatcher(), TestData.SharedScope),
             new WatchRetryPolicy(), scanGuard, Store, TimeProvider,

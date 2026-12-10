@@ -1,3 +1,4 @@
+using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Memory;
 
 namespace AiRaccoon.Tests.TestHelpers;
@@ -16,7 +17,7 @@ namespace AiRaccoon.Tests.TestHelpers;
 ///     unscoped one for every implementor, not just this fake (ADR-0054). Simplifying is a fake's
 ///     privilege; it was never the port's.
 /// </remarks>
-public class FakeMemoryStore : IMemoryStore, ISettingsStore
+public class FakeMemoryStore : IMemoryStore, ISettingsStore, IDigestClaimStore
 {
     public virtual Task<MemoryEntry> WriteAsync(MemoryWriteRequest request,
         CancellationToken cancellationToken = default) =>
@@ -121,6 +122,15 @@ public class FakeMemoryStore : IMemoryStore, ISettingsStore
     public virtual Task<ReplaceResult> ReplaceIfFileChangedAsync(string projectId, string path, string fileHash,
         CancellationToken cancellationToken = default) =>
         throw NotOverridden(nameof(ReplaceIfFileChangedAsync));
+
+    /// <summary>Granted by default: a digest test that does not exercise contention must be able to read.</summary>
+    public virtual Task<bool> TryClaimDigestAsync(string projectId, string path,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(true);
+
+    public virtual Task<bool> ReleaseDigestClaimAsync(string projectId, string path,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(true);
 
     public virtual Task ReplaceAsync(string projectId, string path, string fileHash,
         CancellationToken cancellationToken = default) =>

@@ -44,6 +44,22 @@ public interface IWatchStore
     Task UpsertFileHashAsync(string projectId, string path, string fileHash, long updatedAt,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    ///     Refreshes the timestamp of a fingerprint the caller has just proved unchanged, but only while
+    ///     the row still holds that same hash, size and write time. False means another process stored a
+    ///     new state, so the caller must not settle the file.
+    /// </summary>
+    Task<bool> TouchFileStampAsync(string projectId, string path, string fileHash, long size, long mtime,
+        long updatedAt, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Records the size and write time of a file whose content the caller has just read and matched,
+    ///     but only while the row still holds that same hash. False means another process replaced the
+    ///     file meanwhile, so the caller must leave the path due rather than settle its own copy.
+    /// </summary>
+    Task<bool> StampFileIfHashAsync(string projectId, string path, string fileHash, long size, long mtime,
+        long updatedAt, CancellationToken cancellationToken = default);
+
     /// <summary>Lists every fingerprinted file path for the project (catch-up reconciliation).</summary>
     Task<IReadOnlyList<string>> ListFilesAsync(string projectId, CancellationToken cancellationToken = default);
 
@@ -51,9 +67,34 @@ public interface IWatchStore
     Task<IReadOnlyDictionary<string, WatchFileStamp>> ListFileStampsAsync(string projectId,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Records the file length the digest saw beside an existing fingerprint; a path without one is left alone.</summary>
-    Task SetFileSizeAsync(string projectId, string path, long size, CancellationToken cancellationToken = default);
+    /// <summary>
+    ///     Records the file length and mtime the digest saw, beside an existing fingerprint; a path
+    ///     without one is left alone. <paramref name="mtime" /> is null when there was no file to
+    ///     measure (a set-aside stamp).
+    /// </summary>
+    Task SetFileStampAsync(string projectId, string path, long? size, long? mtime,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Drops the recorded size and mtime for every fingerprint under the watch, so the next digest
+    ///     reads each file instead of trusting its metadata. A full re-scan calls this: it exists
+    ///     because a fingerprint may be wrong, and the metadata pre-check would otherwise keep a wrong
+    ///     one forever.
+    /// </summary>
+    Task InvalidateFileStampsAsync(string projectId, string watchPath,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     The path's whole fingerprint — hash, write time, size, mtime — in one read, or null when
+    ///     none is stored. The metadata pre-check needs the hash too, and a second round trip would
+    ///     cost exactly what the pre-check exists to save.
+    /// </summary>
+    Task<WatchFileFingerprint?> GetFileFingerprintAsync(string projectId, string path,
+        CancellationToken cancellationToken = default);
 }
+
+/// <summary>A fingerprint as the digest wrote it: content hash, bank write time, file length, file mtime.</summary>
+public sealed record WatchFileFingerprint(string Hash, long UpdatedAt, long? Size, long? Mtime);
 
 /// <summary>A fingerprint's unix-second write time and the file length the digest saw (null before sizes were recorded).</summary>
 public sealed record WatchFileStamp(long UpdatedAt, long? Size, bool Skipped = false);
@@ -186,6 +227,24 @@ public sealed class WatchStore(ISqliteConnectionFactory factory, ISharedProjectS
                 cancellationToken: cancellationToken));
     }
 
+    public async Task<bool> TouchFileStampAsync(string projectId, string path, string fileHash, long size,
+        long mtime, long updatedAt, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await factory.OpenBankAsync(cancellationToken);
+        var touched = await connection.ExecuteAsync(new CommandDefinition(MemorySql.TouchWatchFileStamp,
+            new { projectId, path, fileHash, size, mtime, updatedAt }, cancellationToken: cancellationToken));
+        return touched > 0;
+    }
+
+    public async Task<bool> StampFileIfHashAsync(string projectId, string path, string fileHash, long size,
+        long mtime, long updatedAt, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await factory.OpenBankAsync(cancellationToken);
+        var stamped = await connection.ExecuteAsync(new CommandDefinition(MemorySql.StampWatchFileIfHash,
+            new { projectId, path, fileHash, size, mtime, updatedAt }, cancellationToken: cancellationToken));
+        return stamped > 0;
+    }
+
     public async Task UpsertFileHashAsync(string projectId, string path, string fileHash, long updatedAt,
         CancellationToken cancellationToken = default)
     {
@@ -215,12 +274,34 @@ public sealed class WatchStore(ISqliteConnectionFactory factory, ISharedProjectS
         return rows.ToDictionary(r => r.Path, r => new WatchFileStamp(r.UpdatedAt, r.Size, r.Skipped), IngestPath.PathComparer);
     }
 
-    public async Task SetFileSizeAsync(string projectId, string path, long size,
+    public async Task SetFileStampAsync(string projectId, string path, long? size, long? mtime,
         CancellationToken cancellationToken = default)
     {
         await using var connection = await factory.OpenBankAsync(cancellationToken);
         await connection.ExecuteAsync(
-            new CommandDefinition(MemorySql.UpdateWatchFileSize, new { projectId, path, size },
+            new CommandDefinition(MemorySql.UpdateWatchFileStamp, new { projectId, path, size, mtime },
+                cancellationToken: cancellationToken));
+    }
+
+    public async Task InvalidateFileStampsAsync(string projectId, string watchPath,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await factory.OpenBankAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(MemorySql.ClearWatchFileStamps, new
+        {
+            projectId,
+            watchPath,
+            subtreeLow = PathSubtree.Low(watchPath),
+            subtreeHigh = PathSubtree.High(watchPath)
+        }, cancellationToken: cancellationToken));
+    }
+
+    public async Task<WatchFileFingerprint?> GetFileFingerprintAsync(string projectId, string path,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await factory.OpenBankAsync(cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<WatchFileFingerprint>(
+            new CommandDefinition(MemorySql.SelectWatchFileFingerprint, new { projectId, path },
                 cancellationToken: cancellationToken));
     }
 

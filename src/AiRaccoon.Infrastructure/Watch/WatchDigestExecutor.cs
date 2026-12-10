@@ -20,6 +20,7 @@ namespace AiRaccoon.Infrastructure.Watch;
 /// </summary>
 public sealed class WatchDigestExecutor(
     IMemoryStore store,
+    IDigestClaimStore digestClaims,
     IWatchStore watchStore,
     TimeProvider timeProvider,
     IIgnoreRulesProvider ignoreRulesProvider,
@@ -28,10 +29,14 @@ public sealed class WatchDigestExecutor(
     IProjectIdsMigrationGate migrationGate,
     IFileTypeMatcher fileTypeMatcher,
     ICodeFileTypeMatcher codeFileTypeMatcher,
-    ISharedProjectScope scope) : IWatchDigestExecutor
+    ISharedProjectScope scope,
+    IFileContentReader? contentReader = null) : IWatchDigestExecutor
 {
     private const string SetAsideHash = MemorySql.SkippedFileHashPrefix + "failed";
     private static readonly FileSniffer Sniffer = new();
+
+    // The seam a test counts to prove an unchanged file was never opened (ADR-0168 decision 3).
+    private readonly IFileContentReader contentReader = contentReader ?? new FileContentReader();
 
     public async Task<WatchDigestOutcome> DigestAsync(string projectId, string watchPath, string filePath, WatchEventKind kind,
         string? oldPath, CancellationToken cancellationToken = default)
@@ -114,8 +119,8 @@ public sealed class WatchDigestExecutor(
 
         try
         {
-            return new WatchDigestOutcome(
-                await DigestExistingFileAsync(projectId, normalizedWatch, normalized, isIgnoreFile, cancellationToken));
+            return await DigestExistingFileAsync(projectId, normalizedWatch, normalized, isIgnoreFile,
+                cancellationToken);
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException && !File.Exists(normalized))
         {
@@ -144,7 +149,8 @@ public sealed class WatchDigestExecutor(
         await watchStore.UpsertFileHashAsync(projectId, normalized, SetAsideHash, attempt.StartedAt, cancellationToken);
         if (attempt.Size is { } size)
         {
-            await watchStore.SetFileSizeAsync(projectId, normalized, size, cancellationToken);
+            // No mtime: a set-aside stamp records no file state the pre-check may trust.
+            await watchStore.SetFileStampAsync(projectId, normalized, size, null, cancellationToken);
         }
 
         return true;
@@ -154,49 +160,125 @@ public sealed class WatchDigestExecutor(
         await migrationGate.IsMigratedAsync(cancellationToken) ? ProjectIdAliasMap.Default.Fold(projectId) : projectId;
 
     /// <summary>Hash-skip or replace for a file that existed when the digest looked; throws FileNotFoundException if it vanishes mid-way.</summary>
-    private async Task<SkipReason?> DigestExistingFileAsync(string projectId, string normalizedWatch, string normalized,
-        bool isIgnoreFile, CancellationToken cancellationToken)
+    private async Task<WatchDigestOutcome> DigestExistingFileAsync(string projectId, string normalizedWatch,
+        string normalized, bool isIgnoreFile, CancellationToken cancellationToken)
     {
         if (!isIgnoreFile && !IsRouted(normalized))
         {
-            return await SkipUnroutedAsync(projectId, normalizedWatch, normalized, cancellationToken);
+            return new WatchDigestOutcome(
+                await SkipUnroutedAsync(projectId, normalizedWatch, normalized, cancellationToken));
         }
 
         // Read before the content: a write racing the digest then leaves a size that no longer matches.
         var size = new FileInfo(normalized).Length;
-        var content = await File.ReadAllTextAsync(normalized, cancellationToken);
-        var hash = ComputeHash(normalized, content);
-        var previous = await watchStore.GetFileHashAsync(projectId, normalized, cancellationToken);
-        if (string.Equals(previous, hash, StringComparison.Ordinal))
+        var mtime = MtimeOf(normalized);
+
+        var stamp = await watchStore.GetFileFingerprintAsync(projectId, normalized, cancellationToken);
+        if (stamp is { } unchanged && unchanged.Size == size && unchanged.Mtime == mtime && ProvenByAStamp(mtime)
+            && !unchanged.Hash.StartsWith(MemorySql.SkippedFileHashPrefix, StringComparison.Ordinal))
         {
-            // Hash-skip: metadata-only touch — refresh timestamps, never touch memory or hooks.
-            await TouchAsync(projectId, normalizedWatch, normalized, hash, cancellationToken);
-            await watchStore.SetFileSizeAsync(projectId, normalized, size, cancellationToken);
-            return null;
+            // A skip-marked row carries the same stamp shape, but it means "this file was set aside",
+            // not "this file is unchanged": the restart catch-up deliberately retries those, so they
+            // must never take the shortcut.
+            // ADR-0168 decision 3: the fingerprint recorded this exact write time and size, so the file
+            // is unchanged and is never opened. Equality only — a restored file's older write time must
+            // fall through to the read, or a real change would be hidden by a clock that moved back.
+            // Conditional on purpose: if another process stored a new hash or a new stamp while this
+            // digest was reading metadata, the path is not settled — the copy this digest judged is not
+            // the copy the bank holds. Recording the timestamp anyway would also let this digest write a
+            // hash it never read, so the touch leaves the hash alone.
+            if (!await watchStore.TouchFileStampAsync(projectId, normalized, unchanged.Hash, size, mtime, Now(),
+                    cancellationToken))
+            {
+                return new WatchDigestOutcome(null, ClaimLost: true);
+            }
+
+            await watchStore.UpdateLastChangeAsync(projectId, normalizedWatch, Now(), cancellationToken);
+            return default;
         }
 
-        if (isIgnoreFile)
+        // The claim is taken before the read and given back before the replace takes its own: two
+        // processes never pay for the same read, and ReplaceCoreAsync's in-transaction claim stays
+        // free to be taken (holding this one through it would make the replace ingest nothing). It is
+        // deliberately below the unchanged-file return, so that path never needs the write lock.
+        if (!await digestClaims.TryClaimDigestAsync(projectId, normalized, cancellationToken))
         {
-            // ADR-0154: a control file, not content — it keeps its real hash and never reaches the
-            // replace, so only a changed file queues the rescan.
-            await TouchAsync(projectId, normalizedWatch, normalized, hash, cancellationToken);
-            await watchStore.SetFileSizeAsync(projectId, normalized, size, cancellationToken);
-            scanInitiator.Value.EnqueueInitialScan(projectId, normalizedWatch);
-            return null;
+            // Transient contention is not a property of the file: it records no SkipReason and it must
+            // not be settled as a success either, or a file that keeps failing loses its streak.
+            return new WatchDigestOutcome(null, ClaimLost: true);
         }
 
-        // Delete + re-ingest + fingerprint are one transaction in the store: the pre-check above is
-        // only a cheap filter, and a concurrent process either loses the race and skips or, on a
+        var hash = string.Empty;
+        WatchDigestOutcome? settled = null;
+        var released = true;
+        try
+        {
+            var content = await contentReader.ReadAsync(normalized, cancellationToken);
+            hash = ComputeHash(normalized, content);
+            if (stamp is { } same && string.Equals(same.Hash, hash, StringComparison.Ordinal))
+            {
+                // Hash-skip: the content matched, so only the file state is refreshed, never memory or
+                // hooks. Conditional on the row still holding that same hash: a process that replaced
+                // the file while this one was reading has a copy that is newer, and stamping over it
+                // would leave the bank's hash and this file's state describing different content.
+                if (!await watchStore.StampFileIfHashAsync(projectId, normalized, same.Hash, size, mtime, Now(),
+                        cancellationToken))
+                {
+                    return new WatchDigestOutcome(null, ClaimLost: true);
+                }
+
+                await watchStore.UpdateLastChangeAsync(projectId, normalizedWatch, Now(), cancellationToken);
+                settled = default(WatchDigestOutcome);
+            }
+            else if (isIgnoreFile)
+            {
+                // ADR-0154: a control file, not content — it keeps its real hash and never reaches the
+                // replace, so only a changed file queues the rescan.
+                await TouchAsync(projectId, normalizedWatch, normalized, hash, cancellationToken);
+                await watchStore.SetFileStampAsync(projectId, normalized, size, mtime, cancellationToken);
+                scanInitiator.Value.EnqueueInitialScan(projectId, normalizedWatch);
+                settled = default(WatchDigestOutcome);
+            }
+        }
+        finally
+        {
+            // Never with the digest's own token: a cancelled release would park the claim for a full
+            // stale window and leave the path unscannable in the meantime.
+            released = await digestClaims.ReleaseDigestClaimAsync(projectId, normalized, CancellationToken.None);
+        }
+
+        if (!released)
+        {
+            // A claim that outlived its holder is never a success, settled or not: the replace below would
+            // lose to this same claim and decline, and holding it stops every other digest of this path
+            // until the stale window ends. Leave the path due, so the next digest retries the release.
+            return new WatchDigestOutcome(null, ClaimLost: true);
+        }
+
+        if (settled is { } done)
+        {
+            return done;
+        }
+
+        // Delete + re-ingest + fingerprint are one transaction in the store: the pre-checks above are
+        // only cheap filters, and a concurrent process either loses the race and skips or, on a
         // crash mid-digest, rolls back — the file is never left chunkless behind a matching hash.
         var replaceResult = await store.ReplaceIfFileChangedAsync(projectId, normalized, hash, cancellationToken);
-        await watchStore.SetFileSizeAsync(projectId, normalized, size, cancellationToken);
+        if (replaceResult.Replaced)
+        {
+            // Only a replace that actually wrote may record the file state. A replace that declined
+            // (another process owns the in-transaction claim) leaves the OLD hash stored, and stamping
+            // the new write time beside it would make every later digest skip a real change forever.
+            await watchStore.SetFileStampAsync(projectId, normalized, size, mtime, cancellationToken);
+        }
+
         // Signals whichever corpus the replace actually wrote to; rows stay embed_state='pending'
         // (the durable outbox, ADR-0076) until EmbedDrainService's single reader drains them.
         embedDrainPump.SignalWritten(replaceResult.Corpus);
 
         await watchStore.UpdateLastChangeAsync(projectId, normalizedWatch, Now(), cancellationToken);
 
-        return replaceResult.Skipped;
+        return new WatchDigestOutcome(replaceResult.Skipped);
     }
 
     private bool IsRouted(string path) => fileTypeMatcher.TryGetHandler(path, out _) || codeFileTypeMatcher.IsCodeFile(path);
@@ -234,6 +316,20 @@ public sealed class WatchDigestExecutor(
         return ignoreRules.HasRules &&
                ignoreRules.IsIgnored(Path.GetRelativePath(normalizedWatch, normalized), false);
     }
+
+    /// <summary>
+    ///     The file's own write time in ticks — the value the fingerprint records. Ticks, not whole
+    ///     seconds: a rewrite inside the second a digest ran must still differ, or the equality rule
+    ///     would skip a real change (ADR-0168 decision 3).
+    /// </summary>
+    private static long MtimeOf(string normalized) => new FileInfo(normalized).LastWriteTimeUtc.Ticks;
+
+    /// <summary>
+    ///     Whether a write time can prove "unchanged" at all. A filesystem with whole-second (or
+    ///     two-second) timestamps cannot separate two rewrites, and a rename onto an existing path
+    ///     preserves both the length and the write time, so a coarse stamp always reads instead.
+    /// </summary>
+    private static bool ProvenByAStamp(long mtimeTicks) => mtimeTicks % TimeSpan.TicksPerSecond != 0;
 
     /// <summary>Computes SHA-256 over the normalized path and full file content.</summary>
     public static string ComputeHash(string normalizedPath, string content) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedPath + content)));

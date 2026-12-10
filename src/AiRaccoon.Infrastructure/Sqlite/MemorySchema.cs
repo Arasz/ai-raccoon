@@ -475,6 +475,8 @@ internal static class MemorySchema
                                           );
                                           -- size (ADR-0121, file length at the last digest, NULL before it was
                                           -- recorded) is added by EnsureWatchFilesSizeColumnAsync, not declared here.
+                                          -- mtime (ADR-0168, the file's own write time at the last digest) is added by
+                                          -- EnsureWatchFilesMtimeColumnAsync, the same shape.
 
                                           -- WP12 Fix A: the chunker runs outside the write lock, so two replaces
                                           -- racing the same stale-to-new transition (SqliteMemoryStore.ReplaceCoreAsync)
@@ -869,6 +871,7 @@ internal static class MemorySchema
             await EnsureSearchQualityResultFeaturesColumnAsync(connection, cancellationToken);
             await EnsureRepairRequestsMapJsonColumnAsync(connection, cancellationToken);
             await EnsureWatchFilesSizeColumnAsync(connection, cancellationToken);
+            await EnsureWatchFilesMtimeColumnAsync(connection, cancellationToken);
 
             // P2-B (docs/adr/0109): identifiers column first, then the code_fts rebuild that reads
             // it — EnsureCodeFtsIdentifiersAsync's backfill assumes the column already exists.
@@ -2116,6 +2119,28 @@ internal static class MemorySchema
             await connection.ExecuteAsync(new CommandDefinition(
                 $"ALTER TABLE {table} ADD COLUMN embed_attempts INTEGER NOT NULL DEFAULT 0",
                 cancellationToken: cancellationToken));
+        }
+        catch (SqliteException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase))
+        {
+        }
+    }
+
+    /// <summary>ADR-0168: the file's own write time at the last digest, so "unchanged" is provable without a read.</summary>
+    private static async Task EnsureWatchFilesMtimeColumnAsync(SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        var hasColumn = (await connection.QueryAsync<string>(new CommandDefinition(
+                "SELECT name FROM pragma_table_info('watch_files')", cancellationToken: cancellationToken)))
+            .Contains("mtime", StringComparer.Ordinal);
+        if (hasColumn)
+        {
+            return;
+        }
+
+        try
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                "ALTER TABLE watch_files ADD COLUMN mtime INTEGER NULL", cancellationToken: cancellationToken));
         }
         catch (SqliteException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase))
         {

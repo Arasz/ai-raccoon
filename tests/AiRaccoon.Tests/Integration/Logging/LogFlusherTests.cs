@@ -190,6 +190,31 @@ public sealed class LogFlusherTests
     }
 
     /// <summary>
+    ///     The accounting seam ADR-0168 decision 1 depends on: a store that reports a failure after its
+    ///     own retries makes the flusher drop exactly the unwritten remainder, never the drained batch.
+    ///     The retry itself lives in <c>SqliteLogStore</c>, so it is proven by <c>BusyRetryTests</c> and
+    ///     <c>SqliteLogStoreBusyRetryTests</c>; this test guards the count, which no change here may
+    ///     widen.
+    /// </summary>
+    [RetryFact]
+    public async Task StoreFailureOnTheOnlyChunkOfAFullBatch_CountsOnlyTheRowsTheRetryCouldNotWrite()
+    {
+        var buffer = BufferWith(500);
+        var store = new ScriptedLogStore { CommitsBeforeFailure = 200 };
+        var recorder = new RecordingMeasurementRecorder();
+        var stderr = new StringWriter();
+        var flusher = CreateFlusher(buffer, store, recorder: recorder, standardError: stderr);
+
+        await flusher.FlushOnceAsync(TestContext.Current.CancellationToken);
+
+        recorder.Recorded.ShouldHaveSingleItem();
+        recorder.Recorded[0].Name.ShouldBe(LogConfigKeys.DroppedMetricName);
+        recorder.Recorded[0].Value.ShouldBe(300,
+            "200 of the 500 rows committed, so exactly the 300 the exhausted retry could not write are a loss");
+        stderr.ToString().ShouldContain("300");
+    }
+
+    /// <summary>
     ///     Counts queued entries that remain when the final flush cannot reach the store.
     /// </summary>
     [RetryFact]

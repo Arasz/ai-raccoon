@@ -212,6 +212,28 @@ internal static class MemorySql
 
     public const string DeleteWatchFile = "DELETE FROM watch_files WHERE project_id = @projectId AND path = @path";
 
+    /// <summary>
+    ///     Refreshes one unchanged file's timestamp only if the row still records the state the digest
+    ///     checked. Zero rows means the state moved while the digest was reading metadata, so the caller
+    ///     must not treat the file as settled. The hash is never written here: only a process that read
+    ///     the content may store a hash.
+    /// </summary>
+    public const string TouchWatchFileStamp = """
+                                            UPDATE watch_files SET updated_at = @updatedAt
+                                            WHERE project_id = @projectId AND path = @path
+                                              AND file_hash = @fileHash AND size = @size AND mtime = @mtime
+                                            """;
+
+    /// <summary>
+    ///     Records one file's size and write time, but only while the row still holds the hash the caller
+    ///     compared its content against. Zero rows means another process replaced the file meanwhile, so
+    ///     the content just read is not the content the bank now holds.
+    /// </summary>
+    public const string StampWatchFileIfHash = """
+                                              UPDATE watch_files SET size = @size, mtime = @mtime, updated_at = @updatedAt
+                                              WHERE project_id = @projectId AND path = @path AND file_hash = @fileHash
+                                              """;
+
     public const string UpsertWatchFile = """
                                           INSERT INTO watch_files (project_id, path, file_hash, updated_at)
                                           VALUES (@projectId, @path, @fileHash, @updatedAt)
@@ -236,8 +258,30 @@ internal static class MemorySql
     public const string SelectWatchFileStampsByProject =
         $"SELECT path, updated_at, size, file_hash LIKE '{SkippedFileHashPrefix}%' AS skipped FROM watch_files WHERE project_id = @projectId";
 
-    public const string UpdateWatchFileSize =
-        "UPDATE watch_files SET size = @size WHERE project_id = @projectId AND path = @path";
+    public const string UpdateWatchFileStamp =
+        "UPDATE watch_files SET size = @size, mtime = @mtime WHERE project_id = @projectId AND path = @path";
+
+    /// <summary>
+    ///     ADR-0168 decision 3: a forced full re-scan distrusts the stored file state, so every
+    ///     fingerprint under the watch loses its size and mtime and the digest reads the file again.
+    /// </summary>
+    /// <summary>
+    ///     A watch may be one file, not a directory: the row for <paramref name="watchPath" /> itself is
+    ///     part of the subtree, so both the exact path and its descendants are cleared.
+    /// </summary>
+    public const string ClearWatchFileStamps =
+        """
+        UPDATE watch_files SET size = NULL, mtime = NULL
+        WHERE project_id = @projectId
+          AND (path = @watchPath OR (path >= @subtreeLow AND path < @subtreeHigh))
+        """;
+
+    /// <summary>One path's fingerprint, hash included: the digest's metadata pre-check needs all four fields from one read.</summary>
+    public const string SelectWatchFileFingerprint = """
+                                                   SELECT file_hash AS Hash, updated_at AS UpdatedAt, size AS Size, mtime AS Mtime
+                                                   FROM watch_files
+                                                   WHERE project_id = @projectId AND path = @path
+                                                   """;
 
     /// <summary>
     ///     WP12 Fix A: claims the right to chunk (project_id, path) — 1 row affected means this

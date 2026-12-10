@@ -388,8 +388,10 @@ internal static partial class AppRegistrations
 
         private void RegisterWatchServices()
         {
+            services.AddRequiredSingleton<IFileContentReader, FileContentReader>();
             services.AddRequiredSingleton<IWatchRetryPolicy, WatchRetryPolicy>();
             services.AddRequiredSingleton<IWatchOverlapResolver, WatchOverlapResolver>();
+            services.AddSingleton<IDigestClaimStore>(static sp => sp.GetRequiredService<SqliteMemoryStore>());
             services.AddRequiredSingleton<IWatchDigestExecutor, WatchDigestExecutor>();
             services.AddRequiredSingleton<IWatchScheduler, WatchScheduler>();
             services.AddRequiredSingleton<IWatchScanGuard, WatchScanGuard>();

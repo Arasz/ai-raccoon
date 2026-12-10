@@ -2,6 +2,7 @@ using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Projects;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Ingestion;
+using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Watch;
 using Shouldly;
 using AiRaccoon.Tests.Unit.Projects;
@@ -737,6 +738,334 @@ public sealed class WatchDigestExecutorTests
 
         stack.Memory.Ingested.ShouldHaveSingleItem();
         (await stack.Store.GetFileHashAsync(Project, file, TestContext.Current.CancellationToken)).ShouldNotBeNull();
+    }
+
+    /// <summary>ADR-0168 decision 3: the fingerprint's own mtime and size prove "unchanged" without opening the file.</summary>
+    [Fact]
+    public async Task Digest_UnchangedFile_IsNeverOpened()
+    {
+        using var dir = TempDir.New("digest-mtime-skip");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        StampSubSecond(file);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+        reader.ReadCount.ShouldBe(1);
+
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        reader.ReadCount.ShouldBe(1, "the second digest proves the file unchanged from the fingerprint alone");
+        (await stack.Store.ListFileStampsAsync(Project, ct))[file].Size.ShouldBe(5);
+        stack.Memory.ReplaceCalls.ShouldBe(1, "nothing changed, so nothing was replaced");
+    }
+
+    /// <summary>
+    ///     The equality rule's whole point: a file restored from a backup or checked out by git carries
+    ///     an mtime on either side of the recorded one, and must still be read — an inequality rule
+    ///     would skip the older case while its content changed.
+    /// </summary>
+    [Theory]
+    [InlineData(-TimeSpan.TicksPerSecond)]
+    [InlineData(TimeSpan.TicksPerSecond)]
+    public async Task Digest_FileWhoseRecordedMtimeDiffers_IsRead(long offset)
+    {
+        using var dir = TempDir.New("digest-mtime-differs");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+        var recorded = stack.Store.FileMtimes.Single().Value;
+        stack.Store.RecordMtime(Project, file, recorded + offset);
+
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        reader.ReadCount.ShouldBe(2, "only an exact mtime match may skip the read");
+    }
+
+    /// <summary>Equal mtime but a different length is still a changed file, and is read.</summary>
+    [Fact]
+    public async Task Digest_FileWhoseRecordedSizeDiffers_IsRead()
+    {
+        using var dir = TempDir.New("digest-size-differs");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+        stack.Store.RecordSize(Project, file, 4);
+
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        reader.ReadCount.ShouldBe(2, "an unequal size defeats the skip even when the mtime matches");
+    }
+
+    /// <summary>ADR-0168 decision 4: a lost claim reads nothing, and transient contention is not a SkipReason.</summary>
+    [Fact]
+    public async Task Digest_WhileAnotherHolderOwnsTheClaim_ReadsNothingAndRecordsNoSkip()
+    {
+        using var dir = TempDir.New("digest-claim-lost");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        stack.Memory.DigestClaimGranted = false;
+
+        var outcome = await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+
+        outcome.Skipped.ShouldBeNull("a lost claim is not a property of the file");
+        reader.ReadCount.ShouldBe(0, "the loser must not pay for the read");
+        stack.Memory.Ingested.ShouldBeEmpty();
+        stack.Memory.ReleaseCalls.ShouldBe(0, "a claim that was never taken is never released");
+    }
+
+    /// <summary>
+    ///     A set-aside file keeps a <c>skip:</c> fingerprint with a size and a write time of its own, and
+    ///     the restart catch-up deliberately retries those. Matching metadata must not silence that retry.
+    /// </summary>
+    [Fact]
+    public async Task Digest_WhenTheStoredFingerprintIsASetAsideSkip_StillReads()
+    {
+        using var dir = TempDir.New("digest-skip-marked");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        stack.Store.SetFingerprint(Project, file, MemorySql.SkippedFileHashPrefix + "failed", 100);
+        stack.Store.RecordSize(Project, file, new FileInfo(file).Length);
+        stack.Store.RecordMtime(Project, file, File.GetLastWriteTimeUtc(file).Ticks);
+
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        reader.ReadCount.ShouldBe(1, "a set-aside row is a retry, not proof that the file is unchanged");
+    }
+
+    /// <summary>
+    ///     A settled outcome is still a success, so it may only be reported once the claim is actually back.
+    ///     A claim left behind stops every other digest of this path until its stale window ends.
+    /// </summary>
+    [Fact]
+    public async Task Digest_PostReadSkipWhoseClaimReleaseFails_IsNotReportedAsSettled()
+    {
+        using var dir = TempDir.New("digest-settled-release-failed");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        StampSubSecond(file);
+        var stack = new WatchTestStack();
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+        await stack.Store.SetFileStampAsync(Project, file, null, null, ct);
+        stack.Memory.DigestClaimReleaseFails = true;
+
+        var outcome = await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        outcome.ClaimLost.ShouldBeTrue("the path is not settled while its claim is still held");
+        outcome.Skipped.ShouldBeNull();
+    }
+
+    /// <summary>
+    ///     The same rule on the post-read skip: the content matched, but the row must still record that hash
+    ///     before this digest may settle the file. Otherwise the bank keeps a hash for content it no longer
+    ///     holds, beside the write time of the copy this digest read.
+    /// </summary>
+    [Fact]
+    public async Task Digest_PostReadSkipWhoseRowWasReplacedMeanwhile_IsNotSettled()
+    {
+        using var dir = TempDir.New("digest-stamp-if-hash-lost");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        StampSubSecond(file);
+        var stack = new WatchTestStack();
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+
+        // An older bank, or a row whose write time was cleared: the hash is known but the stamp is not,
+        // so the digest has to read the content and lands on the post-read skip.
+        await stack.Store.SetFileStampAsync(Project, file, null, null, ct);
+        stack.Store.StampSucceeds = false;
+
+        var outcome = await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        outcome.ClaimLost.ShouldBeTrue("another process holds newer content, so this copy decides nothing");
+        outcome.Skipped.ShouldBeNull();
+        stack.Store.StampCalls.ShouldBe(1, "the skip was attempted once, against the hash it compared");
+        stack.Memory.ReplaceCalls.ShouldBe(1, "and the replace never ran a second time");
+    }
+
+    /// <summary>
+    ///     The unchanged path must not settle a file whose stored state moved while the digest was reading
+    ///     metadata: the copy it judged is not the copy the bank holds, so the path stays due.
+    /// </summary>
+    [Fact]
+    public async Task Digest_UnchangedFileWhoseStampMovedMidCheck_IsNotSettled()
+    {
+        using var dir = TempDir.New("digest-touch-lost");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        StampSubSecond(file);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+        stack.Store.TouchSucceeds = false;
+
+        var outcome = await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        outcome.ClaimLost.ShouldBeTrue("the digest did not get to decide this path");
+        outcome.Skipped.ShouldBeNull();
+        reader.ReadCount.ShouldBe(1, "and it still read nothing, because the metadata matched when it looked");
+        stack.Memory.ReplaceCalls.ShouldBe(1);
+    }
+
+    /// <summary>
+    ///     A claim that cannot be handed back would make the replace below lose to this very claim, so the
+    ///     digest must not report an ordinary success with nothing ingested.
+    /// </summary>
+    [Fact]
+    public async Task Digest_WhoseClaimReleaseFails_DoesNotProceedToTheReplace()
+    {
+        using var dir = TempDir.New("digest-release-failed");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var stack = new WatchTestStack();
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        stack.Memory.DigestClaimReleaseFails = true;
+
+        var outcome = await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+
+        outcome.ClaimLost.ShouldBeTrue("the path is unresolved, not settled");
+        stack.Memory.ReplaceCalls.ShouldBe(0, "the replace would have lost to the claim this digest could not release");
+        stack.Memory.Ingested.ShouldBeEmpty();
+    }
+
+    /// <summary>The claim is taken before the read and given back before the replace takes its own.</summary>
+    [Fact]
+    public async Task Digest_ChangedFile_TakesTheClaimBeforeReadingAndGivesItBackBeforeTheReplace()
+    {
+        using var dir = TempDir.New("digest-claim-order");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        reader.ClaimProbe = () => stack.Memory.ClaimCalls;
+
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+
+        stack.Memory.ClaimCalls.ShouldBe(1);
+        reader.ClaimCallsAtFirstRead.ShouldBe(1, "the claim exists by the time the file is opened");
+        stack.Memory.ReleaseCalls.ShouldBe(1);
+        stack.Memory.ReleaseCallsAtReplace.ShouldBe(1,
+            "holding the claim through the replace would make the store's own claim fail");
+        stack.Memory.Ingested.ShouldHaveSingleItem();
+    }
+
+    /// <summary>
+    ///     A replace that declined (another process won the in-transaction claim) wrote no fingerprint,
+    ///     so the digest must not record the new file state beside the old hash — that would make every
+    ///     later digest skip a real change for good.
+    /// </summary>
+    [Fact]
+    public async Task Digest_ReplaceThatDeclines_DoesNotStampTheNewFileState()
+    {
+        using var dir = TempDir.New("digest-declined-replace");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "v1", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+
+        await File.WriteAllTextAsync(file, "v2 is longer", ct);
+        stack.Memory.DeclineReplace = true;
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+        stack.Memory.DeclineReplace = false;
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        reader.ReadCount.ShouldBe(3, "a declined replace leaves the path still stale, so it is read again");
+        stack.Memory.Ingested.Count.ShouldBe(2);
+        stack.Memory.Ingested[^1].Content.ShouldBe("v2 is longer");
+    }
+
+    /// <summary>
+    ///     A coarse filesystem stamps whole seconds (FAT, some SMB/NFS mounts) and a rename preserves
+    ///     both length and write time, so a stamp that lands on a second boundary proves nothing.
+    /// </summary>
+    [Fact]
+    public async Task Digest_WhenTheRecordedWriteTimeIsCoarse_IsReadAnyway()
+    {
+        using var dir = TempDir.New("digest-coarse-stamp");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+        var wholeSecond = new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(file, wholeSecond);
+        stack.Store.RecordMtime(Project, file, wholeSecond.Ticks);
+
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        reader.ReadCount.ShouldBe(2, "a whole-second write time cannot separate two rewrites");
+    }
+
+    /// <summary>
+    ///     The accepted hazard, pinned: when a writer changes the content but restores the length and
+    ///     the write time to the recorded values, no metadata rule can tell, and the digest does not
+    ///     read. This is the price of the skip; a future rule that widens it must fail here.
+    /// </summary>
+    [Fact]
+    public async Task Digest_WhenTheRecordedStateMatchesExactly_AContentChangeIsNotSeen()
+    {
+        using var dir = TempDir.New("digest-blind-spot");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "aaaaaaaa", TestContext.Current.CancellationToken);
+        StampSubSecond(file);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+        var recordedTicks = stack.Store.FileMtimes.Single().Value;
+
+        await File.WriteAllTextAsync(file, "bbbbbbbb", ct);
+        File.SetLastWriteTimeUtc(file, new DateTime(recordedTicks, DateTimeKind.Utc));
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        reader.ReadCount.ShouldBe(1, "equal length and equal write time is the documented blind spot");
+        stack.Memory.ReplaceCalls.ShouldBe(1);
+    }
+
+    /// <summary>
+    ///     Stamps a file with a sub-second write time. The fast path refuses a whole-second stamp by
+    ///     design, so a test that relies on the filesystem's own timestamp would fail on the day it
+    ///     landed on a boundary.
+    /// </summary>
+    private static void StampSubSecond(string file)
+    {
+        var at = new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Utc).AddTicks(1_234_567);
+        File.SetLastWriteTimeUtc(file, at);
+        File.GetLastWriteTimeUtc(file).Ticks.ShouldBe(at.Ticks, "the filesystem must keep a sub-second write time");
     }
 
     private static string Nested(TempDir dir, string relative, string content)

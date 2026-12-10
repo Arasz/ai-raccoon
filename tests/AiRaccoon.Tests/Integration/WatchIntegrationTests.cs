@@ -846,7 +846,7 @@ public sealed class WatchIntegrationTests
             EmbedDrainPump = TestData.NewEmbedDrainPump();
             WatchCatchUp? catchUp = null;
             Pipeline = new WatchPipeline(new WatchScheduler(),
-                new WatchDigestExecutor(Memory, WatchStore, Time,
+                new WatchDigestExecutor(Memory, Memory, WatchStore, Time,
                     TestIgnoreRules.Create(), new Lazy<IWatchScanInitiator>(() => catchUp!), EmbedDrainPump,
                     new SqliteProjectIdsMigrationGate(_factory), TestData.RealFileTypeMatcher(), new CodeFileTypeMatcher(), TestData.SharedScope),
                 new WatchRetryPolicy(),

@@ -21,7 +21,7 @@ internal sealed class WatchTestStack
 {
     public static readonly DateTimeOffset FixedNow = new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
 
-    public WatchTestStack(IProjectIdsMigrationGate? migrationGate = null)
+    public WatchTestStack(IProjectIdsMigrationGate? migrationGate = null, IFileContentReader? contentReader = null)
     {
         // The real store keeps the fingerprint inside the replace transaction; the fakes are wired
         // together here so the same re-check/write happens against the fake watch store.
@@ -29,8 +29,9 @@ internal sealed class WatchTestStack
         Memory.WriteFingerprint = (projectId, path, hash) =>
             Store.SetFingerprint(projectId, path, hash, Time.GetUtcNow().ToUnixTimeSeconds());
         var scanInitiatorLazy = new Lazy<IWatchScanInitiator>(() => ScanInitiator);
-        Executor = new WatchDigestExecutor(Memory, Store, Time, IgnoreRules, scanInitiatorLazy, EmbedDrainPump,
-            migrationGate ?? new NeverMigratedGate(), TestData.RealFileTypeMatcher(), new CodeFileTypeMatcher(), TestData.SharedScope);
+        Executor = new WatchDigestExecutor(Memory, Memory, Store, Time, IgnoreRules, scanInitiatorLazy, EmbedDrainPump,
+            migrationGate ?? new NeverMigratedGate(), TestData.RealFileTypeMatcher(), new CodeFileTypeMatcher(), TestData.SharedScope,
+            contentReader);
         Pipeline = new WatchPipeline(
             new WatchScheduler(), Executor, RetryPolicy, ScanGuard,
             Memory, Time, NullLogger<WatchPipeline>.Instance);
@@ -134,6 +135,9 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
 
     /// <summary>File sizes the digest recorded, by the same key as <see cref="FileHashes" />.</summary>
     public Dictionary<string, long> FileSizes { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>The file's own mtime as the digest recorded it (ADR-0168 decision 3).</summary>
+    public Dictionary<string, long> FileMtimes { get; } = [with(StringComparer.Ordinal)];
 
     public Task AddWatchAsync(string projectId, string path, long createdAt, long lastChangeTs,
         CancellationToken cancellationToken = default)
@@ -257,15 +261,121 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
                 IngestPath.PathComparer));
     }
 
-    public Task SetFileSizeAsync(string projectId, string path, long size, CancellationToken cancellationToken = default)
+    public Task SetFileStampAsync(string projectId, string path, long? size, long? mtime,
+        CancellationToken cancellationToken = default)
     {
-        if (FileHashes.ContainsKey(Key(projectId, path)))
+        if (!FileHashes.ContainsKey(Key(projectId, path)))
         {
-            FileSizes[Key(projectId, path)] = size;
+            return Task.CompletedTask;
+        }
+
+        // The real statement assigns both columns, so null clears them rather than keeping the last
+        // value: a fake that kept it would let a test see a skip production would not take.
+        if (size is { } length)
+        {
+            FileSizes[Key(projectId, path)] = length;
+        }
+        else
+        {
+            FileSizes.Remove(Key(projectId, path));
+        }
+
+        if (mtime is { } stamp)
+        {
+            FileMtimes[Key(projectId, path)] = stamp;
+        }
+        else
+        {
+            FileMtimes.Remove(Key(projectId, path));
         }
 
         return Task.CompletedTask;
     }
+
+    public Task<WatchFileFingerprint?> GetFileFingerprintAsync(string projectId, string path,
+        CancellationToken cancellationToken = default)
+    {
+        // Both reads mean "the digest is asking the bank", so a test hook that races the digest
+        // (deleting the file mid-flight) fires for either one.
+        OnGetFileHash?.Invoke(path);
+        var key = Key(projectId, path);
+        if (!FileHashes.TryGetValue(key, out var file))
+        {
+            return Task.FromResult<WatchFileFingerprint?>(null);
+        }
+
+        return Task.FromResult<WatchFileFingerprint?>(new WatchFileFingerprint(file.Hash, file.UpdatedAt,
+            FileSizes.TryGetValue(key, out var size) ? size : null,
+            FileMtimes.TryGetValue(key, out var mtime) ? mtime : null));
+    }
+
+    /// <summary>Drops the recorded size and mtime under the watch, as a full re-scan does.</summary>
+    public Task InvalidateFileStampsAsync(string projectId, string watchPath,
+        CancellationToken cancellationToken = default)
+    {
+        var prefix = $"{projectId}\0";
+        foreach (var key in FileSizes.Keys.Where(k => UnderWatch(k, prefix, watchPath)).ToList())
+        {
+            FileSizes.Remove(key);
+        }
+
+        foreach (var key in FileMtimes.Keys.Where(k => UnderWatch(k, prefix, watchPath)).ToList())
+        {
+            FileMtimes.Remove(key);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    ///     One watch, not the whole project: production clears the watch's own row and its descendants,
+    ///     so invalidating one watch leaves a sibling watch's stamps alone.
+    /// </summary>
+    private static bool UnderWatch(string key, string prefix, string watchPath) =>
+        key.StartsWith(prefix, StringComparison.Ordinal) &&
+        IngestPath.IsWithinScope(key[prefix.Length..], watchPath);
+
+    /// <summary>Number of conditional touches the unchanged path made, for the ADR-0168 decision 3 tests.</summary>
+    public int TouchCalls { get; private set; }
+
+    /// <summary>False makes the next conditional touch find the row moved, as a concurrent writer would.</summary>
+    public bool TouchSucceeds { get; set; } = true;
+
+    public Task<bool> TouchFileStampAsync(string projectId, string path, string fileHash, long size, long mtime,
+        long updatedAt, CancellationToken cancellationToken = default)
+    {
+        TouchCalls++;
+        return Task.FromResult(TouchSucceeds);
+    }
+
+    /// <summary>Number of hash-guarded stamps the post-read skip made.</summary>
+    public int StampCalls { get; private set; }
+
+    /// <summary>False makes the next hash-guarded stamp find the row replaced, as a concurrent writer would.</summary>
+    public bool StampSucceeds { get; set; } = true;
+
+    public Task<bool> StampFileIfHashAsync(string projectId, string path, string fileHash, long size, long mtime,
+        long updatedAt, CancellationToken cancellationToken = default)
+    {
+        StampCalls++;
+        var key = Key(projectId, path);
+        if (!StampSucceeds || !FileHashes.TryGetValue(key, out var file) ||
+            !string.Equals(file.Hash, fileHash, StringComparison.Ordinal))
+        {
+            // The real statement matches on the hash, so a row that moved writes nothing at all.
+            return Task.FromResult(false);
+        }
+
+        FileSizes[key] = size;
+        FileMtimes[key] = mtime;
+        return Task.FromResult(true);
+    }
+
+    /// <summary>Records the mtime a previous digest stored, for the metadata pre-check's tests.</summary>
+    public void RecordMtime(string projectId, string path, long mtime) => FileMtimes[Key(projectId, path)] = mtime;
+
+    /// <summary>Records the size a previous digest stored, for the metadata pre-check's tests.</summary>
+    public void RecordSize(string projectId, string path, long size) => FileSizes[Key(projectId, path)] = size;
 
     /// <summary>Synchronous fingerprint read/write — the fake memory store's replace transaction uses these.</summary>
     public string? PeekFingerprint(string projectId, string path) => FileHashes.TryGetValue(Key(projectId, path), out var file) ? file.Hash : null;
@@ -373,6 +483,45 @@ internal sealed class FakeWatchScanLease : IWatchScanLease
 }
 
 /// <summary>IMemoryStore fake: settings + the watch-used slice; the rest is unsupported.</summary>
+/// <summary>Counts every file open, so "an unchanged file is never read" is an assertion, not a guess.</summary>
+internal sealed class CountingFileContentReader : IFileContentReader
+{
+    private readonly object _sync = new();
+
+    public List<string> Reads { get; } = [];
+
+    /// <summary>Read just before the file is opened: records how many claims existed at that moment.</summary>
+    public Func<int>? ClaimProbe { get; set; }
+
+    public int ClaimCallsAtFirstRead { get; private set; } = -1;
+
+    public Task<string> ReadAsync(string path, CancellationToken cancellationToken = default)
+    {
+        lock (_sync)
+        {
+            if (Reads.Count == 0 && ClaimProbe is not null)
+            {
+                ClaimCallsAtFirstRead = ClaimProbe();
+            }
+
+            Reads.Add(path);
+        }
+
+        return File.ReadAllTextAsync(path, cancellationToken);
+    }
+
+    public int ReadCount
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return Reads.Count;
+            }
+        }
+    }
+}
+
 internal sealed class FakeWatchMemoryStore : FakeMemoryStore
 {
     private readonly object _sync = new();
@@ -394,6 +543,37 @@ internal sealed class FakeWatchMemoryStore : FakeMemoryStore
 
     /// <summary>When set, IngestFileAsync throws it (digest failure injection).</summary>
     public Exception? IngestError { get; set; }
+
+    /// <summary>False makes the next pre-read claim lose, as a second process would see it (ADR-0168 decision 4).</summary>
+    public bool DigestClaimGranted { get; set; } = true;
+
+    /// <summary>True makes the replace decline without writing, as a lost in-transaction claim does.</summary>
+    public bool DeclineReplace { get; set; }
+
+    public int ClaimCalls { get; private set; }
+
+    public int ReleaseCalls { get; private set; }
+
+    /// <summary>Release count observed when the replace ran — 1 means the pre-read claim was given back first.</summary>
+    public int ReleaseCallsAtReplace { get; private set; } = -1;
+
+    public override Task<bool> TryClaimDigestAsync(string projectId, string path,
+        CancellationToken cancellationToken = default)
+    {
+        ClaimCalls++;
+        return Task.FromResult(DigestClaimGranted);
+    }
+
+    /// <summary>False makes the release fail, as a bank that stays busy through the digest's own write would.</summary>
+    public bool DigestClaimReleaseFails { get; set; }
+
+    public override Task<bool> ReleaseDigestClaimAsync(string projectId, string path,
+        CancellationToken cancellationToken = default)
+    {
+        ReleaseCalls++;
+        return Task.FromResult(!DigestClaimReleaseFails);
+    }
+
 
     /// <summary>Runs while an ingest is about to fail with <see cref="IngestError" />.</summary>
     public Action<string>? OnFailingIngest { get; set; }
@@ -453,7 +633,9 @@ internal sealed class FakeWatchMemoryStore : FakeMemoryStore
         CancellationToken cancellationToken = default)
     {
         Interlocked.Increment(ref _replaceCalls);
-        if (string.Equals(ReadFingerprint?.Invoke(projectId, path), fileHash, StringComparison.Ordinal))
+        ReleaseCallsAtReplace = ReleaseCalls;
+        if (DeclineReplace ||
+            string.Equals(ReadFingerprint?.Invoke(projectId, path), fileHash, StringComparison.Ordinal))
         {
             return new ReplaceResult(false, CorpusKind.Neither);
         }

@@ -358,7 +358,7 @@ public sealed partial class LogFlusher(
     private static partial class Log
     {
         [LoggerMessage(EventId = 985, Level = LogLevel.Warning,
-            Message = "Bank log flush failed for a batch of {Rows}; the rows are dropped, not retried")]
+            Message = "Bank log flush failed for a batch of {Rows}; the rows are dropped, and the exception says why")]
         public static partial void FlushFailed(ILogger logger, Exception exception, int rows);
 
         [LoggerMessage(EventId = 986, Level = LogLevel.Warning,

@@ -24,6 +24,13 @@ public sealed class SqliteLogStore(
     /// <summary>Rows per multi-row INSERT; 12 bound parameters per row keeps a statement far below SQLITE_MAX_VARIABLE_NUMBER.</summary>
     internal const int RowsPerChunk = 500;
 
+    /// <summary>Two attempts (one retry) per busy write; the flush pass's deadline is the real bound.</summary>
+    private const int AttemptsPerWrite = 2;
+
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(200);
+
+    private readonly BusyRetry busyRetry = new(AttemptsPerWrite, RetryDelay, timeProvider);
+
     private const int ParametersPerRow = 12;
 
     private const string SelectSettingsSql = "SELECT key, value FROM settings ORDER BY key";
@@ -64,12 +71,13 @@ public sealed class SqliteLogStore(
         var hash = ContentHash.OfValue(body);
 
         await using var connection = await factory.OpenBankAsync(cancellationToken);
-        await connection.ExecuteAsync(new CommandDefinition(InsertSnapshotSql, new
-        {
-            hash,
-            capturedAt = timeProvider.GetUtcNow().ToUnixTimeSeconds(),
-            body
-        }, cancellationToken: cancellationToken));
+        await busyRetry.RunAsync(async () =>
+            await connection.ExecuteAsync(new CommandDefinition(InsertSnapshotSql, new
+            {
+                hash,
+                capturedAt = timeProvider.GetUtcNow().ToUnixTimeSeconds(),
+                body
+            }, cancellationToken: cancellationToken)), cancellationToken);
 
         // Resolve by hash because an ignored insert leaves last_insert_rowid() stale.
         return await connection.ExecuteScalarAsync<long>(
@@ -99,18 +107,24 @@ public sealed class SqliteLogStore(
         {
             var chunk = entries.Skip(offset).Take(RowsPerChunk).ToList();
             var (sql, parameters) = BuildChunkStatement(chunk, secretValues);
+            var firstChunk = offset == 0;
             try
             {
-                await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-                if (offset == 0)
+                // The retry unit is this chunk's own transaction: a chunk that committed is never
+                // re-run, so a lost lock costs one chunk's delay, not a duplicated write.
+                committed += await busyRetry.RunAsync(async () =>
                 {
-                    await ShedOverflowAsync(connection, transaction, entries.Count, maxRows, cancellationToken);
-                }
+                    await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+                    if (firstChunk)
+                    {
+                        await ShedOverflowAsync(connection, transaction, entries.Count, maxRows, cancellationToken);
+                    }
 
-                await connection.ExecuteAsync(new CommandDefinition(sql, parameters, transaction,
-                    cancellationToken: cancellationToken));
-                await transaction.CommitAsync(cancellationToken);
-                committed += chunk.Count;
+                    await connection.ExecuteAsync(new CommandDefinition(sql, parameters, transaction,
+                        cancellationToken: cancellationToken));
+                    await transaction.CommitAsync(cancellationToken);
+                    return chunk.Count;
+                }, cancellationToken);
             }
             catch (Exception ex)
             {

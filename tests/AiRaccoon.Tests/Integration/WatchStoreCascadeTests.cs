@@ -76,7 +76,7 @@ public sealed class WatchStoreCascadeTests
         var b = stack.Dir("repo", "b.md");
         await stack.Store.UpsertFileHashAsync(Project, a, "h", 100, ct);
         await stack.Store.UpsertFileHashAsync(Project, b, "h", 200, ct);
-        await stack.Store.SetFileSizeAsync(Project, b, 42, ct);
+        await stack.Store.SetFileStampAsync(Project, b, 42, null, ct);
         await stack.Store.UpsertFileHashAsync(OtherProject, stack.Dir("repo", "c.md"), "h", 300, ct);
 
         var stamps = await stack.Store.ListFileStampsAsync(Project, ct);
@@ -88,12 +88,12 @@ public sealed class WatchStoreCascadeTests
 
     /// <summary>A size is only ever set on an existing fingerprint; a path never fingerprinted stays absent.</summary>
     [RetryFact]
-    public async Task SetFileSizeAsync_OnAPathWithoutAFingerprint_WritesNothing()
+    public async Task SetFileStampAsync_OnAPathWithoutAFingerprint_WritesNothing()
     {
         using var stack = new Stack();
         var ct = TestContext.Current.CancellationToken;
 
-        await stack.Store.SetFileSizeAsync(Project, stack.Dir("repo", "a.md"), 42, ct);
+        await stack.Store.SetFileStampAsync(Project, stack.Dir("repo", "a.md"), 42, null, ct);
 
         (await stack.Store.ListFileStampsAsync(Project, ct)).ShouldBeEmpty();
     }
@@ -106,7 +106,7 @@ public sealed class WatchStoreCascadeTests
         var ct = TestContext.Current.CancellationToken;
         var a = stack.Dir("repo", "a.md");
         await stack.Store.UpsertFileHashAsync(Project, a, "h1", 100, ct);
-        await stack.Store.SetFileSizeAsync(Project, a, 42, ct);
+        await stack.Store.SetFileStampAsync(Project, a, 42, null, ct);
 
         await stack.Store.UpsertFileHashAsync(Project, a, "h2", 200, ct);
 

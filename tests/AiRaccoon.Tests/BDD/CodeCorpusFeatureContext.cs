@@ -243,7 +243,7 @@ public sealed class CodeCorpusFeatureContext : IDisposable
         var scanGuard = new WatchScanGuard();
         WatchCatchUp? catchUp = null;
         Pipeline = new WatchPipeline(new WatchScheduler(),
-            new WatchDigestExecutor(Store, WatchStore, TimeProvider,
+            new WatchDigestExecutor(Store, Store, WatchStore, TimeProvider,
                 TestIgnoreRules.Create(), new Lazy<IWatchScanInitiator>(() => catchUp!), EmbedDrainPump,
                 new SqliteProjectIdsMigrationGate(Factory), TestData.RealFileTypeMatcher(), new CodeFileTypeMatcher(), TestData.SharedScope),
             new WatchRetryPolicy(), scanGuard, Store, TimeProvider,
