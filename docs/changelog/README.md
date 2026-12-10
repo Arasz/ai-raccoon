@@ -11,6 +11,7 @@ What's new list.
 
 Newest first; add each release's line in the same PR that adds its file.
 
+- [6.0.5 — the manual checklist covers a busy bank and an unread file](6.0.5-checklist-covers-a-busy-bank.md)
 - [6.0.4 — a busy bank is retried, and an unchanged file is not read](6.0.4-busy-retry-and-no-read.md)
 - [6.0.3 — the package says it was formerly `ai-raccoon`](6.0.3-racmem-names-the-ids-it-replaced.md)
 - [6.0.2 — tool descriptions name every value the schema offers](6.0.2-tool-descriptions-name-their-values.md)
