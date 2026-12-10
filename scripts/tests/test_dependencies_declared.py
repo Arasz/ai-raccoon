@@ -1,10 +1,11 @@
-"""Every third-party import under scripts/ must be declared in pyproject.toml.
+"""Every third-party import under scripts/ must be listed in scripts/requirements.txt.
 
 Both sides of the comparison are derived from source, never hand-listed: the
 "used" set comes from parsing every .py file under scripts/ with ast; the
-"declared" set comes from parsing pyproject.toml's [project.dependencies].
-Stdlib modules (sys.stdlib_module_names) and this project's own modules
-(any .py file under scripts/) are excluded from "third-party".
+"declared" set comes from scripts/requirements.txt, which is the one place the
+script environment's packages are written down (pyproject.toml declares none).
+Stdlib modules (sys.stdlib_module_names) and this project's own modules (any .py
+file under scripts/) are excluded from "third-party".
 
 See .ai-badger/invariants/derive-or-delete-the-list.md — a hand-maintained
 expected list here would drift the moment someone adds an import.
@@ -14,14 +15,13 @@ from __future__ import annotations
 
 import ast
 import sys
-import tomllib
 from pathlib import Path
 
 SCRIPTS_ROOT = Path(__file__).resolve().parent.parent
-PYPROJECT = SCRIPTS_ROOT.parent / "pyproject.toml"
+REQUIREMENTS = SCRIPTS_ROOT / "requirements.txt"
 
 # Import name -> PyPI distribution name, only for the handful of packages
-# where they differ (pyproject.toml declares distribution names).
+# where they differ (the dependency list writes distribution names).
 _IMPORT_TO_DISTRIBUTION = {
     "llama_index": "llama-index",
     "sqlite_vec": "sqlite-vec",
@@ -70,11 +70,18 @@ def _third_party_imports() -> dict[str, set[Path]]:
     return found
 
 
+def _requirement_lines() -> list[str]:
+    lines = []
+    for line in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            lines.append(stripped)
+    return lines
+
+
 def _declared_dependencies() -> set[str]:
-    data = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
-    raw = data.get("project", {}).get("dependencies", [])
     declared: set[str] = set()
-    for requirement in raw:
+    for requirement in _requirement_lines():
         name = requirement
         for sep in ("[", ">", "<", "=", "!", "~", ";", " "):
             name = name.split(sep, 1)[0]
@@ -82,7 +89,7 @@ def _declared_dependencies() -> set[str]:
     return declared
 
 
-def test_every_third_party_import_is_declared_in_pyproject() -> None:
+def test_every_third_party_import_is_listed_in_the_dependencies_doc() -> None:
     third_party = _third_party_imports()
     declared = _declared_dependencies()
 
@@ -92,7 +99,7 @@ def test_every_third_party_import_is_declared_in_pyproject() -> None:
         if _IMPORT_TO_DISTRIBUTION.get(module, module).lower() not in declared
     }
 
-    assert not missing, "third-party imports missing from [project.dependencies] in pyproject.toml: " + "; ".join(
+    assert not missing, f"third-party imports missing from {REQUIREMENTS.name}: " + "; ".join(
         f"{module} (used in {', '.join(str(f.relative_to(SCRIPTS_ROOT.parent)) for f in sorted(files))})"
         for module, files in sorted(missing.items())
     )
