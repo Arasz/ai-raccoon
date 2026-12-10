@@ -122,6 +122,23 @@
    "anchor": "docs/adr/0152-ignore-rules-reload-on-a-change-token-and-watch-changes-wake-the-reconcile.md"
   },
   {
+   "item": "watch-unchanged-file-is-not-opened",
+   "expected-result": "After a file has been digested, a digest that runs with its stored size and write time unchanged settles it without opening it. Premise: `SELECT size, mtime FROM watch_files` holds the file's real length and a sub-second write time (the `mtime` column is the 6.0.4 addition). Drive it by writing the SAME bytes back and restoring the recorded write time from its ticks with `os.utime`, then `chmod 000`: an event fired, so a digest runs, and it must settle the file without reading it — `updated_at` moves, no EventId 304 lands, the watch stays Healthy. Do not drive this from a restart: the catch-up queues only files with no fingerprint, an mtime at or after it, or a different size, so an unchanged file never reaches the digest and the check would pass vacuously. Negative control: repeat with one extra byte and the same write time — the digest must read, fail on the unreadable file, and record one 304 with the watch retrying (ADR-0168).",
+   "anchor": "docs/adr/0168-bank-busy-is-transient-and-an-unchanged-file-is-not-read.md",
+   "negative-control": "The one-byte-longer copy must produce the read failure the unchanged copy did not, or this check cannot see a read at all."
+  },
+  {
+   "item": "watch-busy-bank-retries-one-digest",
+   "expected-result": "A watch digest that meets a locked bank retries in place instead of spending a failure: hold `BEGIN IMMEDIATE` on the scratch bank for about six seconds — longer than the five-second busy timeout — edit a watched file just after the lock is taken, and find the new term searchable once the lock releases, with the EventId 304 count unchanged and the watch still Healthy. One lost attempt is retried inside the same digest, so the lock costs a delay, never the edit (ADR-0168).",
+   "anchor": "docs/adr/0168-bank-busy-is-transient-and-an-unchanged-file-is-not-read.md",
+   "negative-control": "A build with the retry removed records one 304 and never ingests the edit."
+  },
+  {
+   "item": "watch-rename-claim-loss-retries-destination-only",
+   "expected-result": "A rename that loses the digest claim after its source cleanup must retry the destination alone: the requeued event carries no old path, so the source delete is not replayed against a file the user recreated. Live-driving two processes into that claim race is not reproducible on demand, so the run cites the two tests that pin it — the source is deleted exactly once across repeated claim loss, and a lost claim comes back on a later tick and then settles (ADR-0168).",
+   "anchor": "docs/adr/0168-bank-busy-is-transient-and-an-unchanged-file-is-not-read.md"
+  },
+  {
    "item": "promotion-queue-state",
    "expected-result": "get_memories_sharing_ranking reports propose-tier candidates and queue state accurately"
   },
@@ -262,6 +279,12 @@
    "item": "log-sink-stores-an-error-with-version-snapshot-and-trace",
    "expected-result": "On a copy of the live bank, a Warning or Error emitted by the server reaches log_entries with a non-empty trace_id, the running app version, and a settings-snapshot id; `logs dump` prints that row with its trace and lists the metrics recorded under the same trace id, so the two are correlatable in both directions. The row of a refused tool call carries that call's project id, and `logs dump --project-id` prints it. A query with a different trace id must not appear under it. (ADR-0156)",
    "anchor": "docs/adr/0156-error-logs-are-a-bounded-sink-with-a-trace-id.md"
+  },
+  {
+   "item": "log-flush-retries-a-busy-bank",
+   "expected-result": "A log batch that meets a locked bank is retried in the same flush instead of dropped. The default flush interval is 30 s and a pass writes at most one batch, so time the drive against a pass: log one refusal about five seconds before the pass, take `BEGIN IMMEDIATE` about half a second before it and hold it for seven seconds — longer than the five-second busy timeout, shorter than the eight-second pass deadline — and sample `log_entries` in the middle of the hold. The row must be absent while locked, present once the lock releases, and no EventId 985 may appear even after the following pass has had time to record a drop. Premise for the retry: a build without it fails its single attempt inside the hold and loses the batch (ADR-0168).",
+   "anchor": "docs/adr/0168-bank-busy-is-transient-and-an-unchanged-file-is-not-read.md",
+   "negative-control": "The mid-hold sample must show the row missing, or the pass never met the lock and the check proves nothing."
   },
   {
    "item": "schema-v25-migrates-a-real-bank-copy",
