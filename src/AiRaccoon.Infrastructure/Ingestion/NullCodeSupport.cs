@@ -68,7 +68,15 @@ public sealed class NullWatchStore : IWatchStore
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyDictionary<string, WatchFileStamp>>(new Dictionary<string, WatchFileStamp>());
 
-    public Task SetFileSizeAsync(string projectId, string path, long size,
+    public Task SetFileStampAsync(string projectId, string path, long? size, long? mtime,
         CancellationToken cancellationToken = default) =>
         Task.CompletedTask;
+
+    public Task InvalidateFileStampsAsync(string projectId, string watchPath,
+        CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
+    public Task<WatchFileFingerprint?> GetFileFingerprintAsync(string projectId, string path,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<WatchFileFingerprint?>(null);
 }

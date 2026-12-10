@@ -47,14 +47,17 @@ decision it implements.
    other database error and every timeout still reach them, as ADR-0161 §2 says. The file keeps its old fingerprint,
    so the next changed-files scan finds it still due. The cost is stated: an exhausted digest occupies its scheduler
    slot for about 10 s, which the per-project pool of four absorbs.
-3. **The digest skips the content read only when the stamp proves the file unchanged**: the file's mtime and size are
-   exactly the ones recorded with the fingerprint. That needs the file's own mtime stored beside the fingerprint
-   (`watch_files.mtime`, added the same way the `size` column was), because `updated_at` is when the digest ran — a
-   different clock, in whole seconds, and later than the file. Equality is the rule, not "older than the stamp": an
-   *inequality* rule would also skip a file whose mtime moved backwards (restored from a backup, checked out by git)
-   while its content changed, which is the failure the content hash exists to prevent. A same-second rewrite fails the
-   equality and falls through to the content read. The skip refreshes the fingerprint exactly as the hash-skip path
-   does, from the same single query that produced the stamp.
+3. **The digest skips the content read only when the stamp proves the file unchanged**: the file's own write time and
+   size are exactly the ones recorded with the fingerprint. That needs the file's write time stored beside the
+   fingerprint (`watch_files.mtime`, added the same way the `size` column was), because `updated_at` is when the digest
+   ran — a different clock, in whole seconds, and later than the file. It is stored in **ticks**, not seconds: a
+   rewrite inside the second a digest ran must still fail the equality, or the skip would hide it. Equality is the
+   rule, not "older than the stamp": an *inequality* rule would also skip a file whose write time moved backwards
+   (restored from a backup, checked out by git) while its content changed, which is the failure the content hash exists
+   to prevent. The skip refreshes the fingerprint exactly as the hash-skip path does, from the same single query that
+   produced the stamp. A **full re-scan drops the recorded file state first**, for every file under the watch, so
+   the re-scan reads them: the scan exists because a fingerprint may be wrong, and a metadata shortcut would keep a
+   wrong one forever.
 4. **The claim precedes the read, and is given back before the replace takes its own.** The digest takes the
    per-path watch-digest claim before it opens the file, then releases it as soon as the content is hashed and before
    it calls the replace — on every exit, including the skip paths and cancellation. A process that loses the claim

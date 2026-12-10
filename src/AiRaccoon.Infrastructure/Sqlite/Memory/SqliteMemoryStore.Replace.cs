@@ -76,6 +76,36 @@ public sealed partial class SqliteMemoryStore
     ///     No watch fingerprint is written: a direct ingest of a file nobody watches must not claim
     ///     one.
     /// </summary>
+    /// <summary>ADR-0168 decision 4: taken before the digest opens the file, released before the replace.</summary>
+    public async Task<bool> TryClaimDigestAsync(string projectId, string path,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        await using var connection = await factory.OpenBankAsync(cancellationToken);
+        var claimed = await connection.ExecuteAsync(Def(MemorySql.TryClaimWatchDigest, new
+        {
+            projectId,
+            path,
+            claimedAt = timeProvider.GetUtcNow().ToUnixTimeSeconds(),
+            staleAfterSeconds = (long)ClaimStaleAfter.TotalSeconds
+        }, cancellationToken));
+        return claimed > 0;
+    }
+
+    /// <inheritdoc />
+    public async Task ReleaseDigestClaimAsync(string projectId, string path,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        await using var connection = await factory.OpenBankAsync(cancellationToken);
+        await connection.ExecuteAsync(
+            Def(MemorySql.ReleaseWatchDigestClaim, new { projectId, path }, cancellationToken));
+    }
+
     internal async Task<int> ReplaceForDirectIngestAsync(string projectId, string path, string? context, CancellationToken cancellationToken)
     {
         await using var connection = await factory.OpenBankAsync(cancellationToken);

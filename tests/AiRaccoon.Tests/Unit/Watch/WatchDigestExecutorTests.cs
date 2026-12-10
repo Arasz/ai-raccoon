@@ -739,6 +739,115 @@ public sealed class WatchDigestExecutorTests
         (await stack.Store.GetFileHashAsync(Project, file, TestContext.Current.CancellationToken)).ShouldNotBeNull();
     }
 
+    /// <summary>ADR-0168 decision 3: the fingerprint's own mtime and size prove "unchanged" without opening the file.</summary>
+    [Fact]
+    public async Task Digest_UnchangedFile_IsNeverOpened()
+    {
+        using var dir = TempDir.New("digest-mtime-skip");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+        reader.ReadCount.ShouldBe(1);
+
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        reader.ReadCount.ShouldBe(1, "the second digest proves the file unchanged from the fingerprint alone");
+        (await stack.Store.ListFileStampsAsync(Project, ct))[file].Size.ShouldBe(5);
+        stack.Memory.ReplaceCalls.ShouldBe(1, "nothing changed, so nothing was replaced");
+    }
+
+    /// <summary>
+    ///     The equality rule's whole point: a file restored from a backup or checked out by git carries
+    ///     an mtime on either side of the recorded one, and must still be read — an inequality rule
+    ///     would skip the older case while its content changed.
+    /// </summary>
+    [Theory]
+    [InlineData(-TimeSpan.TicksPerSecond)]
+    [InlineData(TimeSpan.TicksPerSecond)]
+    public async Task Digest_FileWhoseRecordedMtimeDiffers_IsRead(long offset)
+    {
+        using var dir = TempDir.New("digest-mtime-differs");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+        var recorded = stack.Store.FileMtimes.Single().Value;
+        stack.Store.RecordMtime(Project, file, recorded + offset);
+
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        reader.ReadCount.ShouldBe(2, "only an exact mtime match may skip the read");
+    }
+
+    /// <summary>Equal mtime but a different length is still a changed file, and is read.</summary>
+    [Fact]
+    public async Task Digest_FileWhoseRecordedSizeDiffers_IsRead()
+    {
+        using var dir = TempDir.New("digest-size-differs");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+        stack.Store.RecordSize(Project, file, 4);
+
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        reader.ReadCount.ShouldBe(2, "an unequal size defeats the skip even when the mtime matches");
+    }
+
+    /// <summary>ADR-0168 decision 4: a lost claim reads nothing, and transient contention is not a SkipReason.</summary>
+    [Fact]
+    public async Task Digest_WhileAnotherHolderOwnsTheClaim_ReadsNothingAndRecordsNoSkip()
+    {
+        using var dir = TempDir.New("digest-claim-lost");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        stack.Memory.DigestClaimGranted = false;
+
+        var outcome = await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+
+        outcome.Skipped.ShouldBeNull("a lost claim is not a property of the file");
+        reader.ReadCount.ShouldBe(0, "the loser must not pay for the read");
+        stack.Memory.Ingested.ShouldBeEmpty();
+        stack.Memory.ReleaseCalls.ShouldBe(0, "a claim that was never taken is never released");
+    }
+
+    /// <summary>The claim is taken before the read and given back before the replace takes its own.</summary>
+    [Fact]
+    public async Task Digest_ChangedFile_TakesTheClaimBeforeReadingAndGivesItBackBeforeTheReplace()
+    {
+        using var dir = TempDir.New("digest-claim-order");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+
+        stack.Memory.ClaimCalls.ShouldBe(1);
+        stack.Memory.ReleaseCalls.ShouldBe(1);
+        stack.Memory.ReleaseCallsAtReplace.ShouldBe(1,
+            "holding the claim through the replace would make the store's own claim fail");
+        stack.Memory.Ingested.ShouldHaveSingleItem();
+    }
+
     private static string Nested(TempDir dir, string relative, string content)
     {
         var path = Path.Combine(dir.Path, relative.Replace('/', Path.DirectorySeparatorChar));

@@ -122,6 +122,15 @@ public class FakeMemoryStore : IMemoryStore, ISettingsStore
         CancellationToken cancellationToken = default) =>
         throw NotOverridden(nameof(ReplaceIfFileChangedAsync));
 
+    /// <summary>Granted by default: a digest test that does not exercise contention must be able to read.</summary>
+    public virtual Task<bool> TryClaimDigestAsync(string projectId, string path,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(true);
+
+    public virtual Task ReleaseDigestClaimAsync(string projectId, string path,
+        CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
     public virtual Task ReplaceAsync(string projectId, string path, string fileHash,
         CancellationToken cancellationToken = default) =>
         throw NotOverridden(nameof(ReplaceAsync));

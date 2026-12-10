@@ -188,6 +188,9 @@ public sealed partial class WatchCatchUp(
         else
         {
             pipeline.ClearSkips(projectId, path);
+            // ADR-0168 decision 3: a full re-scan exists because a fingerprint may be wrong, so it
+            // drops the recorded file state and reads every file instead of trusting its metadata.
+            await watchStore.InvalidateFileStampsAsync(projectId, path, cancellationToken);
         }
 
         var retrySkipped = changedOnly && !HasRetriedSkips(projectId, path);

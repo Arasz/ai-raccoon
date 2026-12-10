@@ -236,8 +236,22 @@ internal static class MemorySql
     public const string SelectWatchFileStampsByProject =
         $"SELECT path, updated_at, size, file_hash LIKE '{SkippedFileHashPrefix}%' AS skipped FROM watch_files WHERE project_id = @projectId";
 
-    public const string UpdateWatchFileSize =
-        "UPDATE watch_files SET size = @size WHERE project_id = @projectId AND path = @path";
+    public const string UpdateWatchFileStamp =
+        "UPDATE watch_files SET size = @size, mtime = @mtime WHERE project_id = @projectId AND path = @path";
+
+    /// <summary>
+    ///     ADR-0168 decision 3: a forced full re-scan distrusts the stored file state, so every
+    ///     fingerprint under the watch loses its size and mtime and the digest reads the file again.
+    /// </summary>
+    public const string ClearWatchFileStamps =
+        "UPDATE watch_files SET size = NULL, mtime = NULL WHERE project_id = @projectId AND path >= @subtreeLow AND path < @subtreeHigh";
+
+    /// <summary>One path's fingerprint, hash included: the digest's metadata pre-check needs all four fields from one read.</summary>
+    public const string SelectWatchFileFingerprint = """
+                                                   SELECT file_hash AS Hash, updated_at AS UpdatedAt, size AS Size, mtime AS Mtime
+                                                   FROM watch_files
+                                                   WHERE project_id = @projectId AND path = @path
+                                                   """;
 
     /// <summary>
     ///     WP12 Fix A: claims the right to chunk (project_id, path) — 1 row affected means this
