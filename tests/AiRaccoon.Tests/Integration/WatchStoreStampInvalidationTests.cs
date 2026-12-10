@@ -59,6 +59,41 @@ public sealed class WatchStoreStampInvalidationTests
         (await stack.Store.GetFileFingerprintAsync(Project, "/data-other/notes.md", ct))!.Size.ShouldBe(5);
     }
 
+    /// <summary>
+    ///     ADR-0168 decision 3/4: the unchanged path refreshes only the timestamp, and only while the row
+    ///     still holds the state it checked. Only a process that read the content may store a hash.
+    /// </summary>
+    [RetryFact]
+    public async Task TouchFileStampAsync_MovesOnlyTheTimestamp_WhileTheRowHoldsTheCheckedState()
+    {
+        using var stack = new Stack();
+        var ct = TestContext.Current.CancellationToken;
+        await stack.InsertAsync("/data/report.md", ct);
+
+        var touched = await stack.Store.TouchFileStampAsync(Project, "/data/report.md", "h", 5, 1234, 200, ct);
+
+        touched.ShouldBeTrue();
+        var after = await stack.Store.GetFileFingerprintAsync(Project, "/data/report.md", ct);
+        after!.UpdatedAt.ShouldBe(200);
+        after.Hash.ShouldBe("h");
+        after.Size.ShouldBe(5);
+        after.Mtime.ShouldBe(1234);
+    }
+
+    [RetryFact]
+    public async Task TouchFileStampAsync_ReportsFalseAndWritesNothing_WhenTheRowMoved()
+    {
+        using var stack = new Stack();
+        var ct = TestContext.Current.CancellationToken;
+        await stack.InsertAsync("/data/report.md", ct);
+
+        var touched = await stack.Store.TouchFileStampAsync(Project, "/data/report.md", "h", 6, 1234, 200, ct);
+
+        touched.ShouldBeFalse("a size that no longer matches means another process stored a new state");
+        (await stack.Store.GetFileFingerprintAsync(Project, "/data/report.md", ct))!.UpdatedAt.ShouldBe(100,
+            "nothing was written, so the row still records when it was last claimed as unchanged");
+    }
+
     private sealed class Stack : IDisposable
     {
         private readonly string _dataRoot;

@@ -82,6 +82,12 @@ decision it implements.
   past the edit's write time and leave the newer content out of the mirror until the file changed once more.
 - A file set aside by an earlier failure keeps a `skip:` fingerprint with a size and a write time of its own. Those
   rows are read, never skipped: the restart catch-up retries them on purpose.
+- The unchanged path refreshes the timestamp **conditionally**: the update applies only while the row still holds the
+  hash, size and write time the digest checked, and it never writes a hash. If the row moved, the path stays due — a
+  digest that only read metadata must not settle a copy it never saw.
+- A claim that cannot be handed back ends the digest before the replace. Taking the replace anyway would lose to that
+  same claim and report an ordinary success with nothing ingested; the stale window hands the path to the next digest
+  instead.
 - The retry budgets are bounded by the deadline they sit inside, not by their delay count: one extra attempt for a log
   chunk (the pass token cuts a second full busy wait), three attempts for a digest (about 15 s worst case in a
   four-slot pool).

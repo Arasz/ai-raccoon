@@ -6,34 +6,34 @@
 
 A live Windows server (`C:\Source\Common`, one `racmem` process) logged, in one burst:
 
-- `EventId 304` — `Watch digest of …\docs\work\2026.4929-release-flow.json failed` and `…\tmpmlqgdf4z.tmp failed`,
+- `EventId 304`, `Watch digest of …\docs\work\2026.4929-release-flow.json failed` and `…\tmpmlqgdf4z.tmp failed`,
   both `Microsoft.Data.Sqlite.SqliteException … SQLite Error 5: 'database is locked'`, both thrown at
   `SqliteMemoryStore.DeleteSourcePathAsync` → `WriteTransaction.InWriteTransactionAsync` → `BEGIN IMMEDIATE`.
-- `EventId 985` — `Bank log flush failed for a batch of 9; the rows are dropped, not retried`, thrown at
+- `EventId 985`, `Bank log flush failed for a batch of 9; the rows are dropped, not retried`, thrown at
   `SqliteLogStore.GetOrCreateSnapshotAsync`, `25 lost since start`.
 - Separately: the same process at 600–800 % CPU (sum of per-core) with 3.4 TB of cumulative reads.
 
 ## Findings, each with its source
 
-**F1 — both failures are the same shape: one short write, a 5 s budget, no retry, drop.**
+**F1, both failures are the same shape: one short write, a 5 s budget, no retry, drop.**
 `DefaultTimeout = 5` (`src/AiRaccoon.Infrastructure/Sqlite/SqliteConnectionFactory.cs:526`) and
 `PRAGMA busy_timeout=5000` (`:577`). The failing writes are a subtree delete and one INSERT, so the lock was
-held elsewhere for the whole budget — not by the two writes themselves. `VERIFIED` (source + stack line numbers
+held elsewhere for the whole budget, not by the two writes themselves. `VERIFIED` (source + stack line numbers
 match `50bdfc86`: `SqliteMemoryStore.Deletes.cs:95`, `WatchDigestExecutor.cs:69`/`:244`).
 
-**F2 — the log sink retries nothing, while three of its siblings do.**
+**F2, the log sink retries nothing, while three of its siblings do.**
 `LogFlusher.FlushOnceAsync` calls `store.GetOrCreateSnapshotAsync` then `store.SaveBatchAsync` with no BUSY
 handling; any throw before the first chunk drops the whole drained batch
 (`src/AiRaccoon.Infrastructure/Logging/LogFlusher.cs:149-176`, `CountDropped`). `METRICS` retries BUSY
 (`src/AiRaccoon.Infrastructure/Metrics/MetricsFlusher.cs:211`, `MaxSaveAttempts = 3`, `SaveRetryDelay = 50 ms`),
 and `LogRetentionService` retries BUSY (`Logging/LogRetentionService.cs:98`). `VERIFIED` (source).
 
-**F3 — ADR-0156(d) forbids *re-queueing*, not *retrying in the pass*.**
+**F3, ADR-0156(d) forbids *re-queueing*, not *retrying in the pass*.**
 "The rows are dropped, not re-queued: a re-queue into a full pump is how a sink becomes a leak"
 (`docs/adr/0156-error-logs-are-a-bounded-sink-with-a-trace-id.md`, §(d)). A bounded retry holds the rows in the
-pass, never in the pump, so it is inside the ruling — but the amendment still has to say so. `VERIFIED` (source).
+pass, never in the pump, so it is inside the ruling, but the amendment still has to say so. `VERIFIED` (source).
 
-**F4 — the watch digest counts a transient lock against the file and the watch.**
+**F4, the watch digest counts a transient lock against the file and the watch.**
 `WatchPipeline.RunJobAsync`'s catch skips set-aside for `DbException` but still calls
 `retryPolicy.RecordFailure` (`src/AiRaccoon.Infrastructure/Watch/WatchPipeline.cs:330-348`);
 `WatchRetryPolicy.MaxFailures = 5` then stops the watch (`Watch/WatchRetryPolicy.cs:12,43`). A BUSY digest also
@@ -41,20 +41,20 @@ never reaches `UpdateLastChangeAsync` (`WatchDigestExecutor.cs:197,245`), so the
 `EXTENSION_LOOP` (traced, not measured): enough BUSY digests keep the watch unsynced, and an unsynced watch
 full-scans at the next registration (`WatchHostedService.cs:274`).
 
-**F5 — an unchanged file is read whole and hashed before the bank is asked.**
-`WatchDigestExecutor.DigestExistingFileAsync:166-169` — `new FileInfo(...).Length`, then
+**F5, an unchanged file is read whole and hashed before the bank is asked.**
+`WatchDigestExecutor.DigestExistingFileAsync:166-169`, `new FileInfo(...).Length`, then
 `File.ReadAllTextAsync` (whole file), then `SHA-256`, then `watchStore.GetFileHashAsync`. Every spurious OS
 event therefore costs a full read plus a full hash, and a full scan costs the whole tree.
 `watch_files` already stores `size` and `updated_at` (`WatchStore.cs:51-55`, `WatchFileStamp`).
 `VERIFIED` (source).
 
-**F6 — the metadata rule the fix reuses already exists, with a safe direction.**
+**F6, the metadata rule the fix reuses already exists, with a safe direction.**
 `WatchCatchUp.IsDue` treats a file as due when `LastWriteTimeUtc >= stamp.UpdatedAt` or the size differs
 (`Watch/WatchCatchUp.cs`, `IsDue`). So "not due" is `mtime < updated_at` **and** equal size. The strict `<` is
 load-bearing: `updated_at` is whole seconds (`ToUnixTimeSeconds`), so a same-second rewrite must fall through to
 the content read, or the digest would skip a real change forever. `VERIFIED` (source).
 
-**F7 — the cross-process claim happens after the read and the hash.**
+**F7, the cross-process claim happens after the read and the hash.**
 `SqliteMemoryStore.ReplaceCoreAsync` reads content first (in `FileIngestor.IngestFileAsync`,
 `SqliteMemoryStore.Replace.cs:226`) and only then opens the write transaction and claims the path
 (`TryClaimChunkerAsync`, `:317-321`). So N processes watching one tree each read and hash every changed file;
@@ -62,13 +62,13 @@ only one writes. F5's metadata pre-check removes the unchanged case; the changed
 ahead of the read. `VERIFIED` (source); the process multiplier is `NOT_MEASURED` on the reporter's machine
 (one process, per the owner).
 
-**F8 — the reporter's measurement could not run here.**
+**F8, the reporter's measurement could not run here.**
 `Get-Process`, Process Monitor and `dotnet-stack` read the Windows host; this session runs on macOS. Procedure
 recorded for the owner: (1) `Get-Process ai-raccoon | measure`; (2) ProcMon filtered on the process, 30 s,
-sorted by Path — `memory.db`/`-wal` at the top means SQLite and maintenance, source paths mean digests;
+sorted by Path, `memory.db`/`-wal` at the top means SQLite and maintenance, source paths mean digests;
 (3) `dotnet-stack report -p <pid>`. `UNVERIFIED` on the host.
 
-**F9 — the incident shape has a shipped precedent.**
+**F9, the incident shape has a shipped precedent.**
 `docs/plans/2026-08-07-watch-scan-runaway-fix.md` records a runaway catch-up scan (wrong project id, watch
 removed mid-scan, ~7 files/s, 100–150 % CPU, 5,600 duplicate entries) and its five work packages. Every WP
 landed; the "one process per tree" and unbounded-scan causes were fixed there. This task does not reopen it.
@@ -101,9 +101,9 @@ landed; the "one process per tree" and unbounded-scan causes were fixed there. T
 
 - The VACUUM/checkpoint cadence and its exclusive lock (`MaintenanceJobs.cs:19-26`, `BankMaintenanceHostedService.cs:229`). A root cause of the *window*, not of the drop; it needs its own decision.
 - Moving the log tables to their own file. ADR-level, not this task.
-- The owner's Windows measurement (F8) — recorded, not run.
+- The owner's Windows measurement (F8), recorded, not run.
 
-## Plan revision 4 — the architect review's 12 findings, folded
+## Plan revision 4, the architect review's 12 findings, folded
 
 The review returned **REJECT** with six MUST and six SHOULD/QUESTION findings. All twelve are folded; the changed
 design is what ADR-0168 now says. The plan graph is frozen at revision 3 (a step had already completed when the
@@ -113,7 +113,7 @@ review landed), so this section is the amendment of record.
 |---|---|---|
 | F1 | The pre-read claim blocks the replace it protects: `TryClaimWatchDigest` is one row per (project_id, path), so a claim held through `ReplaceIfFileChangedAsync` makes `ReplaceCoreAsync`'s own `TryClaimChunkerAsync` fail and the replace silently ingests nothing | The digest **releases** the claim as soon as the content is hashed, before it calls the replace. The replace's in-transaction claim stays authoritative. A happy-path "a changed file still ingests" AC is added to prove it |
 | F2 | `mtime < updated_at` hides real changes: a file restored by git or a backup has an *older* mtime than the digest's stamp and would be skipped while its content changed | Skip only when the file's mtime **equals** the mtime recorded with the fingerprint. Requires `watch_files.mtime`, added the way `size` was (`EnsureWatchFilesSizeColumnAsync` pattern, no numbered migration) |
-| F3 | The "no read" ACs cannot go red — the executor calls `File.ReadAllTextAsync` directly, so nothing can observe the absence of a read | The read goes through a new `IFileContentReader` port; the test counts calls on it |
+| F3 | The "no read" ACs cannot go red, the executor calls `File.ReadAllTextAsync` directly, so nothing can observe the absence of a read | The read goes through a new `IFileContentReader` port; the test counts calls on it |
 | F4 | The log-sink integration test cannot raise BUSY cleanly (the connection waits 5 s) | The retry is extracted as `BusyRetry` and unit-tested with `FakeTimeProvider` and a throwing delegate; one `[Slow]` integration test holds the lock past the timeout to prove the wiring |
 | F5 | The stated budget was wrong: each attempt already waits the 5 s busy timeout | Restated in ADR-0168: the pass deadline is the bound, the log sink gets one retry (attempts = 2), a digest gets three attempts and about 10.5 s worst case in a four-slot pool |
 | F6 | Two release ACs could not fail (`cat VERSION`, `grep ... \|\| true`) | `test "$(cat VERSION)" = "6.0.4"`, and the EventId count asserted equal to 0 |
@@ -129,7 +129,7 @@ Attacks that did not land, recorded so they are not re-litigated: the log chunk 
 and chunks commit together, so a second attempt re-reads and hash-skips); the pre-read claim holds no lock across the
 read, so it introduces no lock-order deadlock.
 
-## Code review, second round — 1 BLOCKER, 4 MAJOR, 7 MINOR, all folded
+## Code review, second round, 1 BLOCKER, 4 MAJOR, 7 MINOR, all folded
 
 The `code-reviewer` pass returned **REJECT** on the first implementation. The findings and what changed:
 
@@ -140,9 +140,9 @@ The `code-reviewer` pass returned **REJECT** on the first implementation. The fi
 | F2 MAJOR | The "claim precedes the read" test could not fail if the claim moved after the read | `CountingFileContentReader.ClaimProbe` records the claim count at the first read; the test asserts it is 1 |
 | F4 MAJOR | Four plan ACs were false or vacuous (changelog filename, `grep -c … \|\| true`, "reports a skip", "mtime equals updated_at", one-chunk "no duplicate" test) | Each corrected in this record; a two-chunk busy test now proves the retried unit is the chunk |
 | F5 MAJOR | The new `LogFlusher` test passes on `origin/main` and proves nothing about the retry | Its summary now states the truth: it guards the accounting seam; the retry is proven by `BusyRetryTests` and `SqliteLogStoreBusyRetryTests` |
-| F6 MINOR | No migration test for the column and no real-SQL mapping test — a silently-null mapping would leave every unit test green and the skip never taken | `MemorySchemaWatchFilesMtimeTests`: nullable column, an older bank gains it and keeps its rows, and the fingerprint round-trips size + write time through `MemorySql` |
+| F6 MINOR | No migration test for the column and no real-SQL mapping test, a silently-null mapping would leave every unit test green and the skip never taken | `MemorySchemaWatchFilesMtimeTests`: nullable column, an older bank gains it and keeps its rows, and the fingerprint round-trips size + write time through `MemorySql` |
 | F7 MINOR | The claim release in `finally` could throw and mask the digest's own exception, leaking the claim for the stale window | `ReleaseDigestClaimAsync` is best effort and logs EventId 898 |
-| F8 MINOR | A lost claim returned "no skip", which the pipeline settled as a **success** — resetting the file's failure streak and clearing a real skip reason | `WatchDigestOutcome.ClaimLost`; the pipeline returns without `RecordSuccess`/`Settle` |
+| F8 MINOR | A lost claim returned "no skip", which the pipeline settled as a **success**, resetting the file's failure streak and clearing a real skip reason | `WatchDigestOutcome.ClaimLost`; the pipeline returns without `RecordSuccess`/`Settle` |
 | F9 MINOR | ADR-0168's Consequences restated the rejected inequality rule and claimed a cost the code does not pay | Rewritten: equality, the coarse-stamp rule, and the real cost |
 | F10 MINOR | Three XML doc blocks were orphaned by inserting members above them | Each moved back to the method it describes; the doubled `WriteFile` summary merged |
 | F11 MINOR | Ticks only separate two rewrites on a filesystem with sub-second stamps; a rename preserves length and write time | `ProvenByAStamp`: a write time on a whole-second boundary is read, never trusted. Test added |
@@ -159,9 +159,9 @@ registers it off the store singleton.
 
 This is the second time this task's own tests could not see a gate: the ratchet is a *fast* unit test, but it reads the
 reflected member count of the shipped interface, so only a build of the real type sees it. It ran under the touched
-filters — but the filters were chosen before the interface had the members.
+filters, but the filters were chosen before the interface had the members.
 
-## Third review: CodeRabbit on PR #1032 — 3 MAJOR, 1 BLOCKER-adjacent, the rest minor
+## Third review: CodeRabbit on PR #1032, 3 MAJOR, 1 BLOCKER-adjacent, the rest minor
 
 CI's `build-fast` caught the interface ratchet first (above). The bot review then found four defects that no local
 gate could see, because each needs two processes or a row the local fakes did not model.
@@ -184,3 +184,28 @@ would move the same window, not close it.
 
 Three mutations were run to prove the new tests fail without their fix: the exact-path clause, the skip-marked
 exclusion, and the requeue. All three went red, then green again.
+
+## Fourth pass: what the re-review's remaining findings changed, and what was declined
+
+Applied: the unchanged path now touches **conditionally** (`MemorySql.TouchWatchFileStamp`, the update applies only
+while hash, size and write time still match, and it never writes a hash), and a failed claim release returns
+`ClaimLost` before the replace instead of letting the replace lose to that same claim and report success. Both are
+proven by a real-SQL test (`WatchStoreStampInvalidationTests`) plus a unit test each, and both were mutation-checked.
+
+Declined, each with its reason:
+
+- **A claim token, so an expired holder cannot delete its replacement's claim.** Worst case is a second read of one
+  file: the writer path is still serialised by the replace's own in-transaction claim, so no data is lost. A token
+  column is a schema change this decision does not need.
+- **Re-read the fingerprint after taking the claim** (offered twice). The pre-claim read only decides whether to skip,
+  and the conditional touch above now refuses to settle a row that moved, which is the hazard the re-read was aimed
+  at. A second read would move the window, not close it.
+- **Bound each log-store attempt by the remaining pass deadline.** A synchronous `busy_timeout` wait cannot be
+  interrupted by a cancellation token, and shortening it per attempt would mean a busy handler of our own. What is
+  true, and now says so, is that the attempt count is the ceiling and the pass token ends the retry loop between
+  attempts.
+- **A synchronized test where specifically chunk two loses the lock.** Reaching that state needs a seam into the
+  store's per-chunk transaction; the two-chunk test already proves the property that matters (the retried unit is the
+  chunk, and the committed prefix is not written again).
+- **Keep a completed skip across a busy retry.** The skip-marked exclusion makes the retry re-read the file and
+  re-derive the same skip, so `Settle` no longer clears it. The executor test pins the mechanism.

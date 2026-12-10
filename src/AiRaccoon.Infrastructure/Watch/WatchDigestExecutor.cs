@@ -183,7 +183,17 @@ public sealed class WatchDigestExecutor(
             // ADR-0168 decision 3: the fingerprint recorded this exact write time and size, so the file
             // is unchanged and is never opened. Equality only — a restored file's older write time must
             // fall through to the read, or a real change would be hidden by a clock that moved back.
-            await TouchAsync(projectId, normalizedWatch, normalized, unchanged.Hash, cancellationToken);
+            // Conditional on purpose: if another process stored a new hash or a new stamp while this
+            // digest was reading metadata, the path is not settled — the copy this digest judged is not
+            // the copy the bank holds. Recording the timestamp anyway would also let this digest write a
+            // hash it never read, so the touch leaves the hash alone.
+            if (!await watchStore.TouchFileStampAsync(projectId, normalized, unchanged.Hash, size, mtime, Now(),
+                    cancellationToken))
+            {
+                return new WatchDigestOutcome(null, ClaimLost: true);
+            }
+
+            await watchStore.UpdateLastChangeAsync(projectId, normalizedWatch, Now(), cancellationToken);
             return default;
         }
 
@@ -199,6 +209,8 @@ public sealed class WatchDigestExecutor(
         }
 
         var hash = string.Empty;
+        WatchDigestOutcome? settled = null;
+        var released = true;
         try
         {
             var content = await contentReader.ReadAsync(normalized, cancellationToken);
@@ -208,24 +220,36 @@ public sealed class WatchDigestExecutor(
                 // Hash-skip: metadata-only touch — refresh timestamps, never touch memory or hooks.
                 await TouchAsync(projectId, normalizedWatch, normalized, hash, cancellationToken);
                 await watchStore.SetFileStampAsync(projectId, normalized, size, mtime, cancellationToken);
-                return default;
+                settled = default(WatchDigestOutcome);
             }
-
-            if (isIgnoreFile)
+            else if (isIgnoreFile)
             {
                 // ADR-0154: a control file, not content — it keeps its real hash and never reaches the
                 // replace, so only a changed file queues the rescan.
                 await TouchAsync(projectId, normalizedWatch, normalized, hash, cancellationToken);
                 await watchStore.SetFileStampAsync(projectId, normalized, size, mtime, cancellationToken);
                 scanInitiator.Value.EnqueueInitialScan(projectId, normalizedWatch);
-                return default;
+                settled = default(WatchDigestOutcome);
             }
         }
         finally
         {
             // Never with the digest's own token: a cancelled release would park the claim for a full
             // stale window and leave the path unscannable in the meantime.
-            await digestClaims.ReleaseDigestClaimAsync(projectId, normalized, CancellationToken.None);
+            released = await digestClaims.ReleaseDigestClaimAsync(projectId, normalized, CancellationToken.None);
+        }
+
+        if (settled is { } done)
+        {
+            return done;
+        }
+
+        if (!released)
+        {
+            // The claim outlived its holder, so the replace below would lose to this same claim, decline,
+            // and leave the digest reporting an ordinary success with nothing ingested. Leave the path
+            // scheduled instead, and let the stale window hand it to the next digest.
+            return new WatchDigestOutcome(null, ClaimLost: true);
         }
 
         // Delete + re-ingest + fingerprint are one transaction in the store: the pre-checks above are

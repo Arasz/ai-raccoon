@@ -13,6 +13,9 @@ public interface IDigestClaimStore
     /// </summary>
     Task<bool> TryClaimDigestAsync(string projectId, string path, CancellationToken cancellationToken = default);
 
-    /// <summary>Gives the claim back; safe on a path this caller no longer owns.</summary>
-    Task ReleaseDigestClaimAsync(string projectId, string path, CancellationToken cancellationToken = default);
+    /// <summary>
+    ///     Gives the claim back; safe on a path this caller no longer owns. False means the release
+    ///     itself failed, so the caller must not go on as if it were free.
+    /// </summary>
+    Task<bool> ReleaseDigestClaimAsync(string projectId, string path, CancellationToken cancellationToken = default);
 }

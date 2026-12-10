@@ -81,7 +81,7 @@ public sealed partial class SqliteMemoryStore
     ///     not replace the exception the digest is already unwinding. A failed release leaves the row
     ///     to go stale after <see cref="ClaimStaleAfter" />, which the next digest takes over.
     /// </summary>
-    public async Task ReleaseDigestClaimAsync(string projectId, string path,
+    public async Task<bool> ReleaseDigestClaimAsync(string projectId, string path,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
@@ -92,10 +92,12 @@ public sealed partial class SqliteMemoryStore
             await using var connection = await factory.OpenBankAsync(cancellationToken);
             await connection.ExecuteAsync(
                 Def(MemorySql.ReleaseWatchDigestClaim, new { projectId, path }, cancellationToken));
+            return true;
         }
         catch (Exception releaseEx)
         {
             Log.ClaimReleaseFailed(logger, path, releaseEx);
+            return false;
         }
     }
 

@@ -852,6 +852,54 @@ public sealed class WatchDigestExecutorTests
         reader.ReadCount.ShouldBe(1, "a set-aside row is a retry, not proof that the file is unchanged");
     }
 
+    /// <summary>
+    ///     The unchanged path must not settle a file whose stored state moved while the digest was reading
+    ///     metadata: the copy it judged is not the copy the bank holds, so the path stays due.
+    /// </summary>
+    [Fact]
+    public async Task Digest_UnchangedFileWhoseStampMovedMidCheck_IsNotSettled()
+    {
+        using var dir = TempDir.New("digest-touch-lost");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        StampSubSecond(file);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+        stack.Store.TouchSucceeds = false;
+
+        var outcome = await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        outcome.ClaimLost.ShouldBeTrue("the digest did not get to decide this path");
+        outcome.Skipped.ShouldBeNull();
+        reader.ReadCount.ShouldBe(1, "and it still read nothing, because the metadata matched when it looked");
+        stack.Memory.ReplaceCalls.ShouldBe(1);
+    }
+
+    /// <summary>
+    ///     A claim that cannot be handed back would make the replace below lose to this very claim, so the
+    ///     digest must not report an ordinary success with nothing ingested.
+    /// </summary>
+    [Fact]
+    public async Task Digest_WhoseClaimReleaseFails_DoesNotProceedToTheReplace()
+    {
+        using var dir = TempDir.New("digest-release-failed");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var stack = new WatchTestStack();
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        stack.Memory.DigestClaimReleaseFails = true;
+
+        var outcome = await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+
+        outcome.ClaimLost.ShouldBeTrue("the path is unresolved, not settled");
+        stack.Memory.ReplaceCalls.ShouldBe(0, "the replace would have lost to the claim this digest could not release");
+        stack.Memory.Ingested.ShouldBeEmpty();
+    }
+
     /// <summary>The claim is taken before the read and given back before the replace takes its own.</summary>
     [Fact]
     public async Task Digest_ChangedFile_TakesTheClaimBeforeReadingAndGivesItBackBeforeTheReplace()

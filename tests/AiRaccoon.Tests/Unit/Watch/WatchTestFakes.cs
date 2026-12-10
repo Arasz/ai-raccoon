@@ -335,6 +335,19 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
         key.StartsWith(prefix, StringComparison.Ordinal) &&
         IngestPath.IsWithinScope(key[prefix.Length..], watchPath);
 
+    /// <summary>Number of conditional touches the unchanged path made, for the ADR-0168 decision 3 tests.</summary>
+    public int TouchCalls { get; private set; }
+
+    /// <summary>False makes the next conditional touch find the row moved, as a concurrent writer would.</summary>
+    public bool TouchSucceeds { get; set; } = true;
+
+    public Task<bool> TouchFileStampAsync(string projectId, string path, string fileHash, long size, long mtime,
+        long updatedAt, CancellationToken cancellationToken = default)
+    {
+        TouchCalls++;
+        return Task.FromResult(TouchSucceeds);
+    }
+
     /// <summary>Records the mtime a previous digest stored, for the metadata pre-check's tests.</summary>
     public void RecordMtime(string projectId, string path, long mtime) => FileMtimes[Key(projectId, path)] = mtime;
 
@@ -528,12 +541,16 @@ internal sealed class FakeWatchMemoryStore : FakeMemoryStore
         return Task.FromResult(DigestClaimGranted);
     }
 
-    public override Task ReleaseDigestClaimAsync(string projectId, string path,
+    /// <summary>False makes the release fail, as a bank that stays busy through the digest's own write would.</summary>
+    public bool DigestClaimReleaseFails { get; set; }
+
+    public override Task<bool> ReleaseDigestClaimAsync(string projectId, string path,
         CancellationToken cancellationToken = default)
     {
         ReleaseCalls++;
-        return Task.CompletedTask;
+        return Task.FromResult(!DigestClaimReleaseFails);
     }
+
 
     /// <summary>Runs while an ingest is about to fail with <see cref="IngestError" />.</summary>
     public Action<string>? OnFailingIngest { get; set; }

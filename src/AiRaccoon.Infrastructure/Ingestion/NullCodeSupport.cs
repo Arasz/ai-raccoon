@@ -72,6 +72,9 @@ public sealed class NullWatchStore : IWatchStore
         CancellationToken cancellationToken = default) =>
         Task.CompletedTask;
 
+    public Task<bool> TouchFileStampAsync(string projectId, string path, string fileHash, long size, long mtime,
+        long updatedAt, CancellationToken cancellationToken = default) => Task.FromResult(true);
+
     public Task InvalidateFileStampsAsync(string projectId, string watchPath,
         CancellationToken cancellationToken = default) =>
         Task.CompletedTask;

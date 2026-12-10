@@ -212,6 +212,18 @@ internal static class MemorySql
 
     public const string DeleteWatchFile = "DELETE FROM watch_files WHERE project_id = @projectId AND path = @path";
 
+    /// <summary>
+    ///     Refreshes one unchanged file's timestamp only if the row still records the state the digest
+    ///     checked. Zero rows means the state moved while the digest was reading metadata, so the caller
+    ///     must not treat the file as settled. The hash is never written here: only a process that read
+    ///     the content may store a hash.
+    /// </summary>
+    public const string TouchWatchFileStamp = """
+                                            UPDATE watch_files SET updated_at = @updatedAt
+                                            WHERE project_id = @projectId AND path = @path
+                                              AND file_hash = @fileHash AND size = @size AND mtime = @mtime
+                                            """;
+
     public const string UpsertWatchFile = """
                                           INSERT INTO watch_files (project_id, path, file_hash, updated_at)
                                           VALUES (@projectId, @path, @fileHash, @updatedAt)

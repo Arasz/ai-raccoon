@@ -128,9 +128,9 @@ public class FakeMemoryStore : IMemoryStore, ISettingsStore, IDigestClaimStore
         CancellationToken cancellationToken = default) =>
         Task.FromResult(true);
 
-    public virtual Task ReleaseDigestClaimAsync(string projectId, string path,
+    public virtual Task<bool> ReleaseDigestClaimAsync(string projectId, string path,
         CancellationToken cancellationToken = default) =>
-        Task.CompletedTask;
+        Task.FromResult(true);
 
     public virtual Task ReplaceAsync(string projectId, string path, string fileHash,
         CancellationToken cancellationToken = default) =>

@@ -44,6 +44,14 @@ public interface IWatchStore
     Task UpsertFileHashAsync(string projectId, string path, string fileHash, long updatedAt,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    ///     Refreshes the timestamp of a fingerprint the caller has just proved unchanged, but only while
+    ///     the row still holds that same hash, size and write time. False means another process stored a
+    ///     new state, so the caller must not settle the file.
+    /// </summary>
+    Task<bool> TouchFileStampAsync(string projectId, string path, string fileHash, long size, long mtime,
+        long updatedAt, CancellationToken cancellationToken = default);
+
     /// <summary>Lists every fingerprinted file path for the project (catch-up reconciliation).</summary>
     Task<IReadOnlyList<string>> ListFilesAsync(string projectId, CancellationToken cancellationToken = default);
 
@@ -209,6 +217,15 @@ public sealed class WatchStore(ISqliteConnectionFactory factory, ISharedProjectS
             new CommandDefinition(MemorySql.SelectWatchFileAtOrUnder,
                 new { projectId, path, subtreeLow = PathSubtree.Low(path), subtreeHigh = PathSubtree.High(path) },
                 cancellationToken: cancellationToken));
+    }
+
+    public async Task<bool> TouchFileStampAsync(string projectId, string path, string fileHash, long size,
+        long mtime, long updatedAt, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await factory.OpenBankAsync(cancellationToken);
+        var touched = await connection.ExecuteAsync(new CommandDefinition(MemorySql.TouchWatchFileStamp,
+            new { projectId, path, fileHash, size, mtime, updatedAt }, cancellationToken: cancellationToken));
+        return touched > 0;
     }
 
     public async Task UpsertFileHashAsync(string projectId, string path, string fileHash, long updatedAt,
