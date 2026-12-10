@@ -160,3 +160,27 @@ registers it off the store singleton.
 This is the second time this task's own tests could not see a gate: the ratchet is a *fast* unit test, but it reads the
 reflected member count of the shipped interface, so only a build of the real type sees it. It ran under the touched
 filters — but the filters were chosen before the interface had the members.
+
+## Third review: CodeRabbit on PR #1032 — 3 MAJOR, 1 BLOCKER-adjacent, the rest minor
+
+CI's `build-fast` caught the interface ratchet first (above). The bot review then found four defects that no local
+gate could see, because each needs two processes or a row the local fakes did not model.
+
+| # | Finding | What changed |
+|---|---|---|
+| MAJOR | `ClearWatchFileStamps` cleared `path >= watchPath + "/"`, so a **single-file watch's own row survived** the full re-scan that exists to repair a wrong fingerprint | the statement matches the exact path as well as its descendants; `WatchStoreStampInvalidationTests` covers a file watch, a directory watch and a name-prefix sibling |
+| MAJOR | A set-aside file keeps a `skip:` fingerprint **with a size and a write time**, so the metadata shortcut silenced the restart catch-up's deliberate retry | the shortcut now refuses a skip-marked hash; `Digest_WhenTheStoredFingerprintIsASetAsideSkip_StillReads` |
+| MAJOR | A lost claim returned without re-queuing, and dispatch had already dropped the pending entry: a newer same-size edit could stay out of the mirror until the file changed again (the bot backed this with a TLA model) | `WatchPipeline.Requeue` puts the event back; the test ticks **without** a new event, so only a requeued path can run |
+| MINOR | EventId 985's new text blamed an exhausted busy retry, but the same event fires for a non-busy failure and a pass cancellation | the text names the row count and carries the exception; the docs row says why the cause is not in the message |
+| MINOR | The ADR said 10 s worst case (three attempts × 5 s is 15 s) and claimed the unchanged path never takes the write lock (`TouchAsync` writes) | both corrected |
+| MINOR | The ADR index row still said 6.0.3 after the renumber, and the changelog did not name PR #1032 | corrected |
+| MINOR | Two fakes were more forgiving than production: a null stamp kept the old value, and invalidation cleared the whole project instead of the watch | both now mirror the real statement |
+| MINOR | Two no-read tests relied on the filesystem's own write time, which a whole-second boundary would break | `StampSubSecond` sets one and asserts the filesystem kept it |
+
+Rejected, with the reason recorded: the bot asked for a fingerprint re-read **after** the claim, calling the pre-claim
+read stale. The pre-claim read decides only whether to *skip*; the replace's own in-transaction guard compares the hash
+it is given against the stored one, so a racing writer cannot make it write a wrong hash. Re-reading after the claim
+would move the same window, not close it.
+
+Three mutations were run to prove the new tests fail without their fix: the exact-path clause, the skip-marked
+exclusion, and the requeue. All three went red, then green again.

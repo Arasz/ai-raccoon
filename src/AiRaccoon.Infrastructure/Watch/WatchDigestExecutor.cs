@@ -166,7 +166,7 @@ public sealed class WatchDigestExecutor(
         if (!isIgnoreFile && !IsRouted(normalized))
         {
             return new WatchDigestOutcome(
-            await SkipUnroutedAsync(projectId, normalizedWatch, normalized, cancellationToken));
+                await SkipUnroutedAsync(projectId, normalizedWatch, normalized, cancellationToken));
         }
 
         // Read before the content: a write racing the digest then leaves a size that no longer matches.
@@ -174,8 +174,12 @@ public sealed class WatchDigestExecutor(
         var mtime = MtimeOf(normalized);
 
         var stamp = await watchStore.GetFileFingerprintAsync(projectId, normalized, cancellationToken);
-        if (stamp is { } unchanged && unchanged.Size == size && unchanged.Mtime == mtime && ProvenByAStamp(mtime))
+        if (stamp is { } unchanged && unchanged.Size == size && unchanged.Mtime == mtime && ProvenByAStamp(mtime)
+            && !unchanged.Hash.StartsWith(MemorySql.SkippedFileHashPrefix, StringComparison.Ordinal))
         {
+            // A skip-marked row carries the same stamp shape, but it means "this file was set aside",
+            // not "this file is unchanged": the restart catch-up deliberately retries those, so they
+            // must never take the shortcut.
             // ADR-0168 decision 3: the fingerprint recorded this exact write time and size, so the file
             // is unchanged and is never opened. Equality only — a restored file's older write time must
             // fall through to the read, or a real change would be hidden by a clock that moved back.

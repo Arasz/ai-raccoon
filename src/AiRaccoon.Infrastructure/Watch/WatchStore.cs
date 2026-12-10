@@ -256,6 +256,7 @@ public sealed class WatchStore(ISqliteConnectionFactory factory, ISharedProjectS
         await connection.ExecuteAsync(new CommandDefinition(MemorySql.ClearWatchFileStamps, new
         {
             projectId,
+            watchPath,
             subtreeLow = PathSubtree.Low(watchPath),
             subtreeHigh = PathSubtree.High(watchPath)
         }, cancellationToken: cancellationToken));

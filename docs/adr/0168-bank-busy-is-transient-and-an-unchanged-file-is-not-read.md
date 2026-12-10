@@ -46,7 +46,7 @@ decision it implements.
    `TrySetAsideAsync` nor `RecordFailure`. The watch's state and the five-failure stop are untouched by a lock; every
    other database error and every timeout still reach them, as ADR-0161 §2 says. The file keeps its old fingerprint,
    so the next changed-files scan finds it still due. The cost is stated: an exhausted digest occupies its scheduler
-   slot for about 10 s, which the per-project pool of four absorbs.
+   slot for about 15 s (three attempts, each its own 5 s busy timeout), which the per-project pool of four absorbs.
 3. **The digest skips the content read only when the stamp proves the file unchanged**: the file's own write time and
    size are exactly the ones recorded with the fingerprint. That needs the file's write time stored beside the
    fingerprint (`watch_files.mtime`, added the same way the `size` column was), because `updated_at` is when the digest
@@ -68,17 +68,22 @@ decision it implements.
 ## Consequences
 
 - A transient lock costs a short delay instead of a lost log row, a lost edit, or a stopped watch.
-- An unchanged file costs one fingerprint query, one touch of its timestamp and **no file open** — and it never takes
-  the write lock, because the claim comes after the unchanged check. A changed file takes two claims — one before the
-  read, one inside the transaction — and the outer one is released first, so the inner claim is never blocked by the
-  caller that just read the file.
+- An unchanged file costs one fingerprint query, one touch of its timestamp and **no file open**. The touch is still a
+  write into `watch_files`, so it can wait on another writer; what it skips is the read, the hashing and the digest
+  claim. A changed file takes two claims — one before the read, one inside the transaction — and the outer one is
+  released first, so the inner claim is never blocked by the caller that just read the file.
 - A file whose write time differs from the recorded one in either direction is read, because the rule is equality: a
   restored or checked-out file cannot prove itself unchanged. A write time that lands on a whole second proves nothing
   either — a coarse filesystem cannot separate two rewrites — so it is read as well.
 - A replace that declines (another process won the in-transaction claim) writes no fingerprint, and the digest records
   no file state beside it: the old hash stays authoritative until a replace actually lands.
+- A lost claim leaves the path scheduled: the dispatch loop has already dropped its pending entry, so the pipeline puts
+  the event back and the next tick offers it again. Without that, the holder's completion second can move `updated_at`
+  past the edit's write time and leave the newer content out of the mirror until the file changed once more.
+- A file set aside by an earlier failure keeps a `skip:` fingerprint with a size and a write time of its own. Those
+  rows are read, never skipped: the restart catch-up retries them on purpose.
 - The retry budgets are bounded by the deadline they sit inside, not by their delay count: one extra attempt for a log
-  chunk (the pass token cuts a second full busy wait), three attempts for a digest (about 10 s worst case in a
+  chunk (the pass token cuts a second full busy wait), three attempts for a digest (about 15 s worst case in a
   four-slot pool).
 - A digest retry does not move the injected clock, so a pipeline tick never depends on another actor advancing time;
   the wait it would have added is already inside the failed attempt.

@@ -269,14 +269,24 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
             return Task.CompletedTask;
         }
 
+        // The real statement assigns both columns, so null clears them rather than keeping the last
+        // value: a fake that kept it would let a test see a skip production would not take.
         if (size is { } length)
         {
             FileSizes[Key(projectId, path)] = length;
+        }
+        else
+        {
+            FileSizes.Remove(Key(projectId, path));
         }
 
         if (mtime is { } stamp)
         {
             FileMtimes[Key(projectId, path)] = stamp;
+        }
+        else
+        {
+            FileMtimes.Remove(Key(projectId, path));
         }
 
         return Task.CompletedTask;
@@ -304,18 +314,26 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
         CancellationToken cancellationToken = default)
     {
         var prefix = $"{projectId}\0";
-        foreach (var key in FileSizes.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+        foreach (var key in FileSizes.Keys.Where(k => UnderWatch(k, prefix, watchPath)).ToList())
         {
             FileSizes.Remove(key);
         }
 
-        foreach (var key in FileMtimes.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+        foreach (var key in FileMtimes.Keys.Where(k => UnderWatch(k, prefix, watchPath)).ToList())
         {
             FileMtimes.Remove(key);
         }
 
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    ///     One watch, not the whole project: production clears the watch's own row and its descendants,
+    ///     so invalidating one watch leaves a sibling watch's stamps alone.
+    /// </summary>
+    private static bool UnderWatch(string key, string prefix, string watchPath) =>
+        key.StartsWith(prefix, StringComparison.Ordinal) &&
+        IngestPath.IsWithinScope(key[prefix.Length..], watchPath);
 
     /// <summary>Records the mtime a previous digest stored, for the metadata pre-check's tests.</summary>
     public void RecordMtime(string projectId, string path, long mtime) => FileMtimes[Key(projectId, path)] = mtime;

@@ -243,8 +243,16 @@ internal static class MemorySql
     ///     ADR-0168 decision 3: a forced full re-scan distrusts the stored file state, so every
     ///     fingerprint under the watch loses its size and mtime and the digest reads the file again.
     /// </summary>
+    /// <summary>
+    ///     A watch may be one file, not a directory: the row for <paramref name="watchPath" /> itself is
+    ///     part of the subtree, so both the exact path and its descendants are cleared.
+    /// </summary>
     public const string ClearWatchFileStamps =
-        "UPDATE watch_files SET size = NULL, mtime = NULL WHERE project_id = @projectId AND path >= @subtreeLow AND path < @subtreeHigh";
+        """
+        UPDATE watch_files SET size = NULL, mtime = NULL
+        WHERE project_id = @projectId
+          AND (path = @watchPath OR (path >= @subtreeLow AND path < @subtreeHigh))
+        """;
 
     /// <summary>One path's fingerprint, hash included: the digest's metadata pre-check needs all four fields from one read.</summary>
     public const string SelectWatchFileFingerprint = """

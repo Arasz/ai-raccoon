@@ -2,6 +2,7 @@ using AiRaccoon.Core.Ingestion;
 using AiRaccoon.Core.Projects;
 using AiRaccoon.Infrastructure.Embedding;
 using AiRaccoon.Infrastructure.Ingestion;
+using AiRaccoon.Infrastructure.Sqlite;
 using AiRaccoon.Infrastructure.Watch;
 using Shouldly;
 using AiRaccoon.Tests.Unit.Projects;
@@ -746,6 +747,7 @@ public sealed class WatchDigestExecutorTests
         using var dir = TempDir.New("digest-mtime-skip");
         var file = dir.File("a.md");
         await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        StampSubSecond(file);
         var reader = new CountingFileContentReader();
         var stack = new WatchTestStack(contentReader: reader);
         var ct = TestContext.Current.CancellationToken;
@@ -825,6 +827,29 @@ public sealed class WatchDigestExecutorTests
         reader.ReadCount.ShouldBe(0, "the loser must not pay for the read");
         stack.Memory.Ingested.ShouldBeEmpty();
         stack.Memory.ReleaseCalls.ShouldBe(0, "a claim that was never taken is never released");
+    }
+
+    /// <summary>
+    ///     A set-aside file keeps a <c>skip:</c> fingerprint with a size and a write time of its own, and
+    ///     the restart catch-up deliberately retries those. Matching metadata must not silence that retry.
+    /// </summary>
+    [Fact]
+    public async Task Digest_WhenTheStoredFingerprintIsASetAsideSkip_StillReads()
+    {
+        using var dir = TempDir.New("digest-skip-marked");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        stack.Store.SetFingerprint(Project, file, MemorySql.SkippedFileHashPrefix + "failed", 100);
+        stack.Store.RecordSize(Project, file, new FileInfo(file).Length);
+        stack.Store.RecordMtime(Project, file, File.GetLastWriteTimeUtc(file).Ticks);
+
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        reader.ReadCount.ShouldBe(1, "a set-aside row is a retry, not proof that the file is unchanged");
     }
 
     /// <summary>The claim is taken before the read and given back before the replace takes its own.</summary>
@@ -913,6 +938,7 @@ public sealed class WatchDigestExecutorTests
         using var dir = TempDir.New("digest-blind-spot");
         var file = dir.File("a.md");
         await File.WriteAllTextAsync(file, "aaaaaaaa", TestContext.Current.CancellationToken);
+        StampSubSecond(file);
         var reader = new CountingFileContentReader();
         var stack = new WatchTestStack(contentReader: reader);
         var ct = TestContext.Current.CancellationToken;
@@ -926,6 +952,18 @@ public sealed class WatchDigestExecutorTests
 
         reader.ReadCount.ShouldBe(1, "equal length and equal write time is the documented blind spot");
         stack.Memory.ReplaceCalls.ShouldBe(1);
+    }
+
+    /// <summary>
+    ///     Stamps a file with a sub-second write time. The fast path refuses a whole-second stamp by
+    ///     design, so a test that relies on the filesystem's own timestamp would fail on the day it
+    ///     landed on a boundary.
+    /// </summary>
+    private static void StampSubSecond(string file)
+    {
+        var at = new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Utc).AddTicks(1_234_567);
+        File.SetLastWriteTimeUtc(file, at);
+        File.GetLastWriteTimeUtc(file).Ticks.ShouldBe(at.Ticks, "the filesystem must keep a sub-second write time");
     }
 
     private static string Nested(TempDir dir, string relative, string content)

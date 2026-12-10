@@ -66,6 +66,31 @@ public sealed class WatchPipelineBusyRetryTests : IDisposable
             "each exhausted digest still reports the existing digest failure");
     }
 
+    /// <summary>
+    ///     A lost claim leaves the path scheduled. Dispatch removes the pending entry before it runs the
+    ///     job, so a bare return would drop this edit: the mirror would keep the older version until the
+    ///     file changed again.
+    /// </summary>
+    [Fact]
+    public async Task Digest_ThatLosesTheClaim_ComesBackOnTheNextTickAndThenSettles()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var file = await WriteAsync("claimed.md");
+        var recorder = new RecordingWatchRetryPolicy(_stack.RetryPolicy);
+        var executor = new LosingClaimExecutor(_stack.Executor, losingCalls: 1);
+        var pipeline = Pipeline(executor, recorder);
+
+        await TickAsync(pipeline, file, ct);
+        _stack.Memory.Ingested.ShouldBeEmpty("the loser reads nothing, so nothing is ingested yet");
+
+        // No new event: only a requeued path can be dispatched on the next tick.
+        await TickOnlyAsync(pipeline, ct);
+
+        executor.DigestCalls.ShouldBe(2, "the path was offered again on the next tick");
+        _stack.Memory.Ingested.ShouldNotBeEmpty("and the second attempt ingested it");
+        recorder.Failures.ShouldBe(0, "contention is not a fault");
+    }
+
     private WatchPipeline Pipeline(IWatchDigestExecutor executor, IWatchRetryPolicy retryPolicy)
     {
         var pipeline = new WatchPipeline(new WatchScheduler(), executor, retryPolicy, _stack.ScanGuard,
@@ -78,6 +103,13 @@ public sealed class WatchPipelineBusyRetryTests : IDisposable
     private async Task TickAsync(WatchPipeline pipeline, string file, CancellationToken ct)
     {
         pipeline.Enqueue(new WatchEvent(Project, file, WatchEventKind.Changed));
+        _stack.Time.Advance(TimeSpan.FromMinutes(1));
+        await pipeline.TickOnceAsync(ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
+    }
+
+    /// <summary>Runs a tick with no new event, so only a path the pipeline still holds can be dispatched.</summary>
+    private async Task TickOnlyAsync(WatchPipeline pipeline, CancellationToken ct)
+    {
         _stack.Time.Advance(TimeSpan.FromMinutes(1));
         await pipeline.TickOnceAsync(ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
     }
@@ -124,6 +156,28 @@ public sealed class WatchPipelineBusyRetryTests : IDisposable
             SetAsideCalls++;
             return inner.SetAsideAsync(projectId, filePath, attempt, cancellationToken);
         }
+    }
+
+    /// <summary>Loses the claim for the first <c>losingCalls</c> digests, as a second process would.</summary>
+    private sealed class LosingClaimExecutor(IWatchDigestExecutor inner, int losingCalls) : IWatchDigestExecutor
+    {
+        private int _digestCalls;
+
+        public int DigestCalls => Volatile.Read(ref _digestCalls);
+
+        public Task<WatchDigestOutcome> DigestAsync(string projectId, string watchPath, string filePath,
+            WatchEventKind kind, string? oldPath, CancellationToken cancellationToken = default) =>
+            Interlocked.Increment(ref _digestCalls) <= losingCalls
+                ? Task.FromResult(new WatchDigestOutcome(null, ClaimLost: true))
+                : inner.DigestAsync(projectId, watchPath, filePath, kind, oldPath, cancellationToken);
+
+        public Task<bool> WasSetAsideAsync(string projectId, string filePath,
+            CancellationToken cancellationToken = default) =>
+            inner.WasSetAsideAsync(projectId, filePath, cancellationToken);
+
+        public Task<bool> SetAsideAsync(string projectId, string filePath, DigestAttempt attempt,
+            CancellationToken cancellationToken = default) =>
+            inner.SetAsideAsync(projectId, filePath, attempt, cancellationToken);
     }
 
     /// <summary>Counts the failure path so a transient lock shows up as an untouched watch.</summary>
