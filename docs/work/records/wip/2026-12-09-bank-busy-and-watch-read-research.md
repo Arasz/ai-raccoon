@@ -128,3 +128,22 @@ Attacks that did not land, recorded so they are not re-litigated: the log chunk 
 (one transaction per chunk, the offset advances only on success); the digest retry cannot double-ingest (fingerprint
 and chunks commit together, so a second attempt re-reads and hash-skips); the pre-read claim holds no lock across the
 read, so it introduces no lock-order deadlock.
+
+## Code review, second round — 1 BLOCKER, 4 MAJOR, 7 MINOR, all folded
+
+The `code-reviewer` pass returned **REJECT** on the first implementation. The findings and what changed:
+
+| # | Finding | What changed |
+|---|---|---|
+| F1 BLOCKER | A replace that **declined** (another process won the in-transaction claim) still wrote the new size and write time beside the old hash, so every later digest took the unchanged path and the stale chunks stayed for good | `SetFileStampAsync` now runs only when `replaceResult.Replaced`. New test: a declining replace leaves the path stale, and the next digest reads it again |
+| F3 MAJOR | The claim was taken before the unchanged check, so the cheap path needed the **write lock** and the ADR's "one query, no file open" was false | The stamp check comes first; the claim is taken only when a read is needed. An unchanged file now touches no write lock |
+| F2 MAJOR | The "claim precedes the read" test could not fail if the claim moved after the read | `CountingFileContentReader.ClaimProbe` records the claim count at the first read; the test asserts it is 1 |
+| F4 MAJOR | Four plan ACs were false or vacuous (changelog filename, `grep -c … \|\| true`, "reports a skip", "mtime equals updated_at", one-chunk "no duplicate" test) | Each corrected in this record; a two-chunk busy test now proves the retried unit is the chunk |
+| F5 MAJOR | The new `LogFlusher` test passes on `origin/main` and proves nothing about the retry | Its summary now states the truth: it guards the accounting seam; the retry is proven by `BusyRetryTests` and `SqliteLogStoreBusyRetryTests` |
+| F6 MINOR | No migration test for the column and no real-SQL mapping test — a silently-null mapping would leave every unit test green and the skip never taken | `MemorySchemaWatchFilesMtimeTests`: nullable column, an older bank gains it and keeps its rows, and the fingerprint round-trips size + write time through `MemorySql` |
+| F7 MINOR | The claim release in `finally` could throw and mask the digest's own exception, leaking the claim for the stale window | `ReleaseDigestClaimAsync` is best effort and logs EventId 898 |
+| F8 MINOR | A lost claim returned "no skip", which the pipeline settled as a **success** — resetting the file's failure streak and clearing a real skip reason | `WatchDigestOutcome.ClaimLost`; the pipeline returns without `RecordSuccess`/`Settle` |
+| F9 MINOR | ADR-0168's Consequences restated the rejected inequality rule and claimed a cost the code does not pay | Rewritten: equality, the coarse-stamp rule, and the real cost |
+| F10 MINOR | Three XML doc blocks were orphaned by inserting members above them | Each moved back to the method it describes; the doubled `WriteFile` summary merged |
+| F11 MINOR | Ticks only separate two rewrites on a filesystem with sub-second stamps; a rename preserves length and write time | `ProvenByAStamp`: a write time on a whole-second boundary is read, never trusted. Test added |
+| F12 MINOR | The BDD tick change removed the harness's only route to the rule's real hazard | A unit test pins the accepted blind spot: equal length, equal write time, different content → no read, no replace |

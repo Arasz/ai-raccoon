@@ -316,6 +316,13 @@ public sealed partial class WatchPipeline(
                 return;
             }
 
+            if (outcome.ClaimLost)
+            {
+                // Another holder has the path: no read happened, so there is nothing to settle — a
+                // success here would reset the file's failure streak and clear a real skip reason.
+                return;
+            }
+
             var skip = outcome.Skipped;
             _fileFailures.RecordSuccess(new WatchKey(evt.ProjectId, job.WatchPath), new WatchKey(evt.ProjectId, evt.Path));
             if (evt.OldPath is not null)

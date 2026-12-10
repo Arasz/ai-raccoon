@@ -436,10 +436,20 @@ internal sealed class CountingFileContentReader : IFileContentReader
 
     public List<string> Reads { get; } = [];
 
+    /// <summary>Read just before the file is opened: records how many claims existed at that moment.</summary>
+    public Func<int>? ClaimProbe { get; set; }
+
+    public int ClaimCallsAtFirstRead { get; private set; } = -1;
+
     public Task<string> ReadAsync(string path, CancellationToken cancellationToken = default)
     {
         lock (_sync)
         {
+            if (Reads.Count == 0 && ClaimProbe is not null)
+            {
+                ClaimCallsAtFirstRead = ClaimProbe();
+            }
+
             Reads.Add(path);
         }
 
@@ -482,6 +492,9 @@ internal sealed class FakeWatchMemoryStore : FakeMemoryStore
 
     /// <summary>False makes the next pre-read claim lose, as a second process would see it (ADR-0168 decision 4).</summary>
     public bool DigestClaimGranted { get; set; } = true;
+
+    /// <summary>True makes the replace decline without writing, as a lost in-transaction claim does.</summary>
+    public bool DeclineReplace { get; set; }
 
     public int ClaimCalls { get; private set; }
 
@@ -563,7 +576,8 @@ internal sealed class FakeWatchMemoryStore : FakeMemoryStore
     {
         Interlocked.Increment(ref _replaceCalls);
         ReleaseCallsAtReplace = ReleaseCalls;
-        if (string.Equals(ReadFingerprint?.Invoke(projectId, path), fileHash, StringComparison.Ordinal))
+        if (DeclineReplace ||
+            string.Equals(ReadFingerprint?.Invoke(projectId, path), fileHash, StringComparison.Ordinal))
         {
             return new ReplaceResult(false, CorpusKind.Neither);
         }

@@ -56,6 +56,50 @@ public sealed partial class SqliteMemoryStore
         ReplaceIfChangedCoreAsync(projectId, path, fileHash, null, context, cancellationToken);
 
     /// <summary>
+    ///     ADR-0168 decision 4: taken before the digest opens the file, released before the replace takes
+    ///     its own claim. False means another holder owns the path.
+    /// </summary>
+    public async Task<bool> TryClaimDigestAsync(string projectId, string path,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        await using var connection = await factory.OpenBankAsync(cancellationToken);
+        var claimed = await connection.ExecuteAsync(Def(MemorySql.TryClaimWatchDigest, new
+        {
+            projectId,
+            path,
+            claimedAt = timeProvider.GetUtcNow().ToUnixTimeSeconds(),
+            staleAfterSeconds = (long)ClaimStaleAfter.TotalSeconds
+        }, cancellationToken));
+        return claimed > 0;
+    }
+
+    /// <summary>
+    ///     Best effort by contract: it runs from the digest's <c>finally</c>, so a busy bank here must
+    ///     not replace the exception the digest is already unwinding. A failed release leaves the row
+    ///     to go stale after <see cref="ClaimStaleAfter" />, which the next digest takes over.
+    /// </summary>
+    public async Task ReleaseDigestClaimAsync(string projectId, string path,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        try
+        {
+            await using var connection = await factory.OpenBankAsync(cancellationToken);
+            await connection.ExecuteAsync(
+                Def(MemorySql.ReleaseWatchDigestClaim, new { projectId, path }, cancellationToken));
+        }
+        catch (Exception releaseEx)
+        {
+            Log.ClaimReleaseFailed(logger, path, releaseEx);
+        }
+    }
+
+    /// <summary>
     ///     Direct-tool ingest that replaces the path's chunk set (Defect B). Ingest runs first and
     ///     reports the chunks it wrote or rediscovered unchanged; anything else still stored for the
     ///     path is a leftover of a previous chunking and is pruned.
@@ -76,36 +120,6 @@ public sealed partial class SqliteMemoryStore
     ///     No watch fingerprint is written: a direct ingest of a file nobody watches must not claim
     ///     one.
     /// </summary>
-    /// <summary>ADR-0168 decision 4: taken before the digest opens the file, released before the replace.</summary>
-    public async Task<bool> TryClaimDigestAsync(string projectId, string path,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-
-        await using var connection = await factory.OpenBankAsync(cancellationToken);
-        var claimed = await connection.ExecuteAsync(Def(MemorySql.TryClaimWatchDigest, new
-        {
-            projectId,
-            path,
-            claimedAt = timeProvider.GetUtcNow().ToUnixTimeSeconds(),
-            staleAfterSeconds = (long)ClaimStaleAfter.TotalSeconds
-        }, cancellationToken));
-        return claimed > 0;
-    }
-
-    /// <inheritdoc />
-    public async Task ReleaseDigestClaimAsync(string projectId, string path,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-
-        await using var connection = await factory.OpenBankAsync(cancellationToken);
-        await connection.ExecuteAsync(
-            Def(MemorySql.ReleaseWatchDigestClaim, new { projectId, path }, cancellationToken));
-    }
-
     internal async Task<int> ReplaceForDirectIngestAsync(string projectId, string path, string? context, CancellationToken cancellationToken)
     {
         await using var connection = await factory.OpenBankAsync(cancellationToken);

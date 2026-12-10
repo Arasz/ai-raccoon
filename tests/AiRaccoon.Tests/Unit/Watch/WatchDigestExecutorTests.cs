@@ -838,14 +838,94 @@ public sealed class WatchDigestExecutorTests
         var stack = new WatchTestStack(contentReader: reader);
         var ct = TestContext.Current.CancellationToken;
         await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        reader.ClaimProbe = () => stack.Memory.ClaimCalls;
 
         await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
 
         stack.Memory.ClaimCalls.ShouldBe(1);
+        reader.ClaimCallsAtFirstRead.ShouldBe(1, "the claim exists by the time the file is opened");
         stack.Memory.ReleaseCalls.ShouldBe(1);
         stack.Memory.ReleaseCallsAtReplace.ShouldBe(1,
             "holding the claim through the replace would make the store's own claim fail");
         stack.Memory.Ingested.ShouldHaveSingleItem();
+    }
+
+    /// <summary>
+    ///     A replace that declined (another process won the in-transaction claim) wrote no fingerprint,
+    ///     so the digest must not record the new file state beside the old hash — that would make every
+    ///     later digest skip a real change for good.
+    /// </summary>
+    [Fact]
+    public async Task Digest_ReplaceThatDeclines_DoesNotStampTheNewFileState()
+    {
+        using var dir = TempDir.New("digest-declined-replace");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "v1", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+
+        await File.WriteAllTextAsync(file, "v2 is longer", ct);
+        stack.Memory.DeclineReplace = true;
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+        stack.Memory.DeclineReplace = false;
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        reader.ReadCount.ShouldBe(3, "a declined replace leaves the path still stale, so it is read again");
+        stack.Memory.Ingested.Count.ShouldBe(2);
+        stack.Memory.Ingested[^1].Content.ShouldBe("v2 is longer");
+    }
+
+    /// <summary>
+    ///     A coarse filesystem stamps whole seconds (FAT, some SMB/NFS mounts) and a rename preserves
+    ///     both length and write time, so a stamp that lands on a second boundary proves nothing.
+    /// </summary>
+    [Fact]
+    public async Task Digest_WhenTheRecordedWriteTimeIsCoarse_IsReadAnyway()
+    {
+        using var dir = TempDir.New("digest-coarse-stamp");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+        var wholeSecond = new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(file, wholeSecond);
+        stack.Store.RecordMtime(Project, file, wholeSecond.Ticks);
+
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        reader.ReadCount.ShouldBe(2, "a whole-second write time cannot separate two rewrites");
+    }
+
+    /// <summary>
+    ///     The accepted hazard, pinned: when a writer changes the content but restores the length and
+    ///     the write time to the recorded values, no metadata rule can tell, and the digest does not
+    ///     read. This is the price of the skip; a future rule that widens it must fail here.
+    /// </summary>
+    [Fact]
+    public async Task Digest_WhenTheRecordedStateMatchesExactly_AContentChangeIsNotSeen()
+    {
+        using var dir = TempDir.New("digest-blind-spot");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "aaaaaaaa", TestContext.Current.CancellationToken);
+        var reader = new CountingFileContentReader();
+        var stack = new WatchTestStack(contentReader: reader);
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+        var recordedTicks = stack.Store.FileMtimes.Single().Value;
+
+        await File.WriteAllTextAsync(file, "bbbbbbbb", ct);
+        File.SetLastWriteTimeUtc(file, new DateTime(recordedTicks, DateTimeKind.Utc));
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        reader.ReadCount.ShouldBe(1, "equal length and equal write time is the documented blind spot");
+        stack.Memory.ReplaceCalls.ShouldBe(1);
     }
 
     private static string Nested(TempDir dir, string relative, string content)

@@ -82,7 +82,9 @@ public sealed class MemorySchemaDdlStatementCountTests
         // +7 the ADR-0156 log sink: log_entries, log_aggregates and log_settings_snapshots,
         // plus idx_log_entries_recorded_at, idx_log_entries_trace_id,
         // idx_log_entries_level_time and idx_log_aggregates_bucket.
-        CountDdl(statements).ShouldBe(115, Report(statements));
+        // +2 the ADR-0168 watch_files.mtime ensure, the same shape as ADR-0121's size add: one
+        // pragma_table_info probe traced twice, and no ALTER on a bank the block just created.
+        CountDdl(statements).ShouldBe(117, Report(statements));
     }
 
     private static async Task<List<string>> TraceAsync(SqliteConnection connection)

@@ -35,6 +35,45 @@ public sealed class SqliteLogStoreBusyRetryTests : IDisposable
 
     public void Dispose() => TestData.DeleteTempRoot(_dataRoot);
 
+    /// <summary>
+    ///     Two chunks, and the lock crosses the boundary between them: the retried unit must be the
+    ///     chunk that lost, never the batch, so no committed row is written twice.
+    /// </summary>
+    [RetryFact]
+    public async Task SaveBatchAsync_TwoChunks_RetryingDoesNotWriteACommittedChunkAgain()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const int twoChunks = SqliteLogStore.RowsPerChunk + 100;
+
+        var store = new SqliteLogStore(_factory, new AssemblyBuildStamp(typeof(SqliteLogStore).Assembly),
+            new SecretValuesReader(), new LogRetentionService(TimeProvider.System), TimeProvider.System);
+        var snapshotId = await store.GetOrCreateSnapshotAsync(ct);
+        var entries = Enumerable.Range(0, twoChunks)
+            .Select(i => new LogEntry(DateTimeOffset.UnixEpoch, "Error", 901, "Test.Category", $"row {i}",
+                SnapshotId: snapshotId))
+            .ToList();
+
+        // Hold the lock long enough to swallow chunk one's first attempt only.
+        await using var holder = await _factory.OpenBankAsync(ct);
+        await holder.ExecuteAsync(new CommandDefinition("BEGIN IMMEDIATE", cancellationToken: ct));
+        var release = Task.Run(async () =>
+        {
+            await Task.Delay(LockHeld, ct);
+            await holder.ExecuteAsync(new CommandDefinition("ROLLBACK", cancellationToken: ct));
+        }, ct);
+        var save = Task.Run(() => store.SaveBatchAsync(entries, ct), ct);
+
+        await release;
+        var result = await save.WaitAsync(TimeSpan.FromSeconds(60), ct);
+
+        result.Failure.ShouldBeNull();
+        result.Committed.ShouldBe(twoChunks);
+        await using var verify = await _factory.OpenBankAsync(ct);
+        var stored = await verify.ExecuteScalarAsync<long>(
+            new CommandDefinition("SELECT COUNT(*) FROM log_entries", cancellationToken: ct));
+        stored.ShouldBe(twoChunks, "a retried chunk must not duplicate an already committed one");
+    }
+
     [RetryFact]
     public async Task SaveBatchAsync_AWriterHoldsTheLockPastTheBusyTimeout_RetriesAndCommitsTheWholeBatch()
     {

@@ -190,8 +190,11 @@ public sealed class LogFlusherTests
     }
 
     /// <summary>
-    ///     ADR-0168 decision 1: the retry lives inside the pass, so the loss is the unwritten remainder
-    ///     of a 500-row batch — not the batch the pass drained.
+    ///     The accounting seam ADR-0168 decision 1 depends on: a store that reports a failure after its
+    ///     own retries makes the flusher drop exactly the unwritten remainder, never the drained batch.
+    ///     The retry itself lives in <c>SqliteLogStore</c>, so it is proven by <c>BusyRetryTests</c> and
+    ///     <c>SqliteLogStoreBusyRetryTests</c>; this test guards the count, which no change here may
+    ///     widen.
     /// </summary>
     [RetryFact]
     public async Task StoreFailureOnTheOnlyChunkOfAFullBatch_CountsOnlyTheRowsTheRetryCouldNotWrite()

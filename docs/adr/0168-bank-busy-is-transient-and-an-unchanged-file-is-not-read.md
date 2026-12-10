@@ -68,15 +68,15 @@ decision it implements.
 ## Consequences
 
 - A transient lock costs a short delay instead of a lost log row, a lost edit, or a stopped watch.
-- In a healthy steady state, an unchanged file costs one stamp lookup and no file open, so the read volume of a full
-  scan is bounded by the files that actually changed. Several processes on one tree no longer each pay for the same
-  read.
-- A file whose mtime moved backwards (restored from a backup, checked out by git) is read normally, because the guard
-  requires a *newer-looking* stamp than the file's mtime; the skip never trusts a clock that went backwards to prove
-  a change did not happen.
-- An unchanged file now costs one fingerprint query and no file open. A changed file still takes two claims — one
-  before the read, one inside the transaction — and the outer one is released first, so the inner claim is never
-  blocked by the caller that just read the file.
+- An unchanged file costs one fingerprint query, one touch of its timestamp and **no file open** — and it never takes
+  the write lock, because the claim comes after the unchanged check. A changed file takes two claims — one before the
+  read, one inside the transaction — and the outer one is released first, so the inner claim is never blocked by the
+  caller that just read the file.
+- A file whose write time differs from the recorded one in either direction is read, because the rule is equality: a
+  restored or checked-out file cannot prove itself unchanged. A write time that lands on a whole second proves nothing
+  either — a coarse filesystem cannot separate two rewrites — so it is read as well.
+- A replace that declines (another process won the in-transaction claim) writes no fingerprint, and the digest records
+  no file state beside it: the old hash stays authoritative until a replace actually lands.
 - The retry budgets are bounded by the deadline they sit inside, not by their delay count: one extra attempt for a log
   chunk (the pass token cuts a second full busy wait), three attempts for a digest (about 10 s worst case in a
   four-slot pool).

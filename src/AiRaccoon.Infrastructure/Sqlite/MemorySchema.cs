@@ -2125,11 +2125,6 @@ internal static class MemorySchema
         }
     }
 
-    /// <summary>
-    ///     ADR-0121: adds the nullable watch_files.size if it is missing, on a digest mismatch only.
-    ///     Existing fingerprints keep NULL until their next digest; "duplicate column" means another
-    ///     connection won the race.
-    /// </summary>
     /// <summary>ADR-0168: the file's own write time at the last digest, so "unchanged" is provable without a read.</summary>
     private static async Task EnsureWatchFilesMtimeColumnAsync(SqliteConnection connection,
         CancellationToken cancellationToken)
@@ -2152,6 +2147,11 @@ internal static class MemorySchema
         }
     }
 
+    /// <summary>
+    ///     ADR-0121: adds the nullable watch_files.size if it is missing, on a digest mismatch only.
+    ///     Existing fingerprints keep NULL until their next digest; "duplicate column" means another
+    ///     connection won the race.
+    /// </summary>
     private static async Task EnsureWatchFilesSizeColumnAsync(SqliteConnection connection,
         CancellationToken cancellationToken)
     {
