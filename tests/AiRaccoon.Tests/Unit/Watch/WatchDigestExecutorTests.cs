@@ -853,6 +853,60 @@ public sealed class WatchDigestExecutorTests
     }
 
     /// <summary>
+    ///     A settled outcome is still a success, so it may only be reported once the claim is actually back.
+    ///     A claim left behind stops every other digest of this path until its stale window ends.
+    /// </summary>
+    [Fact]
+    public async Task Digest_PostReadSkipWhoseClaimReleaseFails_IsNotReportedAsSettled()
+    {
+        using var dir = TempDir.New("digest-settled-release-failed");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        StampSubSecond(file);
+        var stack = new WatchTestStack();
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+        await stack.Store.SetFileStampAsync(Project, file, null, null, ct);
+        stack.Memory.DigestClaimReleaseFails = true;
+
+        var outcome = await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        outcome.ClaimLost.ShouldBeTrue("the path is not settled while its claim is still held");
+        outcome.Skipped.ShouldBeNull();
+    }
+
+    /// <summary>
+    ///     The same rule on the post-read skip: the content matched, but the row must still record that hash
+    ///     before this digest may settle the file. Otherwise the bank keeps a hash for content it no longer
+    ///     holds, beside the write time of the copy this digest read.
+    /// </summary>
+    [Fact]
+    public async Task Digest_PostReadSkipWhoseRowWasReplacedMeanwhile_IsNotSettled()
+    {
+        using var dir = TempDir.New("digest-stamp-if-hash-lost");
+        var file = dir.File("a.md");
+        await File.WriteAllTextAsync(file, "hello", TestContext.Current.CancellationToken);
+        StampSubSecond(file);
+        var stack = new WatchTestStack();
+        var ct = TestContext.Current.CancellationToken;
+        await stack.Store.AddWatchAsync(Project, dir.Path, 0, 0, ct);
+        await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Created, null, ct);
+
+        // An older bank, or a row whose write time was cleared: the hash is known but the stamp is not,
+        // so the digest has to read the content and lands on the post-read skip.
+        await stack.Store.SetFileStampAsync(Project, file, null, null, ct);
+        stack.Store.StampSucceeds = false;
+
+        var outcome = await Executor(stack).DigestAsync(Project, dir.Path, file, WatchEventKind.Changed, null, ct);
+
+        outcome.ClaimLost.ShouldBeTrue("another process holds newer content, so this copy decides nothing");
+        outcome.Skipped.ShouldBeNull();
+        stack.Store.StampCalls.ShouldBe(1, "the skip was attempted once, against the hash it compared");
+        stack.Memory.ReplaceCalls.ShouldBe(1, "and the replace never ran a second time");
+    }
+
+    /// <summary>
     ///     The unchanged path must not settle a file whose stored state moved while the digest was reading
     ///     metadata: the copy it judged is not the copy the bank holds, so the path stays due.
     /// </summary>

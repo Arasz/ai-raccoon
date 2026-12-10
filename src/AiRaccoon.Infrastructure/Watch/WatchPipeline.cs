@@ -329,9 +329,21 @@ public sealed partial class WatchPipeline(
             {
                 // Another holder has the path: no read happened, so there is nothing to settle, and a
                 // success here would reset the file's failure streak and clear a real skip reason. The
-                // path must stay scheduled, though — dispatch already removed its pending entry, and the
-                // holder's completion second can move `updated_at` past this edit's write time, which
-                // would leave newer content out of the mirror until the file changed again.
+                // path must stay scheduled, though, because dispatch already removed its pending entry
+                // and the holder's completion second can move `updated_at` past this edit's write time,
+                // which would leave newer content out of the mirror until the file changed again.
+                if (evt.OldPath is not null)
+                {
+                    // A rename's source side ran before the digest could lose its claim, and deleting a
+                    // path is not idempotent once the user recreates that file: replaying the rename
+                    // would drop the rows of a file that exists on disk again. Retry only the
+                    // destination, and settle the source's status here rather than on a success that may
+                    // never arrive.
+                    _fileFailures.Forget(new WatchKey(evt.ProjectId, evt.OldPath));
+                    Requeue(new WatchEvent(evt.ProjectId, evt.Path, evt.Kind));
+                    return;
+                }
+
                 Requeue(evt);
                 return;
             }

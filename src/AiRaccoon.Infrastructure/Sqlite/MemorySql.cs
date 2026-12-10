@@ -224,6 +224,16 @@ internal static class MemorySql
                                               AND file_hash = @fileHash AND size = @size AND mtime = @mtime
                                             """;
 
+    /// <summary>
+    ///     Records one file's size and write time, but only while the row still holds the hash the caller
+    ///     compared its content against. Zero rows means another process replaced the file meanwhile, so
+    ///     the content just read is not the content the bank now holds.
+    /// </summary>
+    public const string StampWatchFileIfHash = """
+                                              UPDATE watch_files SET size = @size, mtime = @mtime, updated_at = @updatedAt
+                                              WHERE project_id = @projectId AND path = @path AND file_hash = @fileHash
+                                              """;
+
     public const string UpsertWatchFile = """
                                           INSERT INTO watch_files (project_id, path, file_hash, updated_at)
                                           VALUES (@projectId, @path, @fileHash, @updatedAt)

@@ -187,25 +187,33 @@ exclusion, and the requeue. All three went red, then green again.
 
 ## Fourth pass: what the re-review's remaining findings changed, and what was declined
 
-Applied: the unchanged path now touches **conditionally** (`MemorySql.TouchWatchFileStamp`, the update applies only
-while hash, size and write time still match, and it never writes a hash), and a failed claim release returns
-`ClaimLost` before the replace instead of letting the replace lose to that same claim and report success. Both are
-proven by a real-SQL test (`WatchStoreStampInvalidationTests`) plus a unit test each, and both were mutation-checked.
+Applied: the unchanged path touches **conditionally** (`MemorySql.TouchWatchFileStamp`, the update applies only while
+hash, size and write time still match, and it never writes a hash); the post-read skip stamps only the state of the
+hash it compared (`MemorySql.StampWatchFileIfHash`); a failed claim release returns `ClaimLost` before *any* settled
+outcome is reported; and a rename that loses its claim retries the destination alone, because deleting a source path
+stops being idempotent the moment the user recreates that file. Proven by two real-SQL tests, three executor tests
+and one pipeline test, each mutation-checked.
 
 Declined, each with its reason:
 
-- **A claim token, so an expired holder cannot delete its replacement's claim.** Worst case is a second read of one
-  file: the writer path is still serialised by the replace's own in-transaction claim, so no data is lost. A token
-  column is a schema change this decision does not need.
-- **Re-read the fingerprint after taking the claim** (offered twice). The pre-claim read only decides whether to skip,
-  and the conditional touch above now refuses to settle a row that moved, which is the hazard the re-read was aimed
-  at. A second read would move the window, not close it.
+- **A claim token, so an expired holder cannot delete its replacement's claim.** What a token buys is narrower than it
+  looks. The pre-read claim only decides who may read; it no longer settles anything, because both settle paths are
+  now guarded by the row itself (the touch and the stamp match on the hash and stamp the digest checked). Chunk
+  pruning is not this claim's business either: a replace prunes inside its own transaction, under its own chunker
+  claim, so one digest cannot delete another's chunks by releasing a digest claim. What is left is one duplicate read
+  of one file, and a stamp that finds the row moved and gives the path back. A token column is a schema change this
+  decision does not need for that.
+- **Re-read the fingerprint after taking the claim** (offered three times, most recently for the post-read skip). The
+  pre-claim read only decides whether to skip, and both settle paths now refuse to settle a row that moved: the
+  unchanged path by matching hash, size and write time, the post-read skip by matching the hash it compared. A second
+  read would move the window, not close it.
 - **Bound each log-store attempt by the remaining pass deadline.** A synchronous `busy_timeout` wait cannot be
   interrupted by a cancellation token, and shortening it per attempt would mean a busy handler of our own. What is
   true, and now says so, is that the attempt count is the ceiling and the pass token ends the retry loop between
   attempts.
 - **A synchronized test where specifically chunk two loses the lock.** Reaching that state needs a seam into the
-  store's per-chunk transaction; the two-chunk test already proves the property that matters (the retried unit is the
-  chunk, and the committed prefix is not written again).
+  store's per-chunk transaction. The two-chunk test releases the lock while the batch is in flight, so it does not
+  force the lock across the boundary; it asserts only that every row lands once, which holds however the retry lands.
+  The changelog says exactly that now.
 - **Keep a completed skip across a busy retry.** The skip-marked exclusion makes the retry re-read the file and
   re-derive the same skip, so `Settle` no longer clears it. The executor test pins the mechanism.

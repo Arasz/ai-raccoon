@@ -85,9 +85,14 @@ decision it implements.
 - The unchanged path refreshes the timestamp **conditionally**: the update applies only while the row still holds the
   hash, size and write time the digest checked, and it never writes a hash. If the row moved, the path stays due — a
   digest that only read metadata must not settle a copy it never saw.
-- A claim that cannot be handed back ends the digest before the replace. Taking the replace anyway would lose to that
-  same claim and report an ordinary success with nothing ingested; the stale window hands the path to the next digest
-  instead.
+- A digest that read the content and found it unchanged stamps only the state of the hash it compared, so a row
+  another process replaced meanwhile is left alone instead of being given one copy's hash beside another's write time.
+- A claim that cannot be handed back ends the digest before it reports anything as settled, including a skip. Taking
+  the replace anyway would lose to that same claim and report an ordinary success with nothing ingested; the stale
+  window hands the path to the next digest instead.
+- A rename that loses its claim retries the destination alone. Its source cleanup already ran, and deleting a path
+  stops being idempotent the moment the user recreates that file: replaying the rename would drop the rows of a file
+  that is back on disk.
 - The retry budgets are bounded by the deadline they sit inside, not by their delay count: one extra attempt for a log
   chunk (the pass token cuts a second full busy wait), three attempts for a digest (about 15 s worst case in a
   four-slot pool).

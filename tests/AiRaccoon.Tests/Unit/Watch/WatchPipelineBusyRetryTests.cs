@@ -91,6 +91,37 @@ public sealed class WatchPipelineBusyRetryTests : IDisposable
         recorder.Failures.ShouldBe(0, "contention is not a fault");
     }
 
+    /// <summary>
+    ///     A rename deletes its source before it can lose the claim, and that delete is not idempotent
+    ///     once the user recreates the file: replaying the rename would drop the rows of a file that is
+    ///     back on disk. Repeated claim loss must retry the destination alone.
+    /// </summary>
+    [Fact]
+    public async Task Rename_ThatLosesTheClaimRepeatedly_DeletesItsSourceOnlyOnce()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var from = await WriteAsync("renamed-from.md");
+        var to = await WriteAsync("renamed-to.md");
+        var recorder = new RecordingWatchRetryPolicy(_stack.RetryPolicy);
+        var executor = new RenameLosingClaimExecutor(_stack.Executor, _stack.Memory, losingCalls: 2);
+        var pipeline = Pipeline(executor, recorder);
+
+        pipeline.Enqueue(new WatchEvent(Project, to, WatchEventKind.Renamed, from));
+        _stack.Time.Advance(TimeSpan.FromMinutes(1));
+        await pipeline.TickOnceAsync(ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        // The source is back on disk by now, as a branch switch or a recreate would leave it.
+        await File.WriteAllTextAsync(from, "recreated", ct);
+        await TickOnlyAsync(pipeline, ct);
+        await TickOnlyAsync(pipeline, ct);
+
+        executor.SourcesSeen.ShouldBe([from], "the retry carries no source path, so the rename cannot be replayed");
+        _stack.Memory.DeletedPaths.Count(d => d.Path == from).ShouldBe(1,
+            "the source cleanup ran once; a replay would have deleted the recreated file's rows");
+        _stack.Memory.Ingested.ShouldContain(i => i.Path == to, "and the destination finally landed");
+        recorder.Failures.ShouldBe(0, "contention is still not a fault");
+    }
+
     private WatchPipeline Pipeline(IWatchDigestExecutor executor, IWatchRetryPolicy retryPolicy)
     {
         var pipeline = new WatchPipeline(new WatchScheduler(), executor, retryPolicy, _stack.ScanGuard,
@@ -170,6 +201,48 @@ public sealed class WatchPipelineBusyRetryTests : IDisposable
             Interlocked.Increment(ref _digestCalls) <= losingCalls
                 ? Task.FromResult(new WatchDigestOutcome(null, ClaimLost: true))
                 : inner.DigestAsync(projectId, watchPath, filePath, kind, oldPath, cancellationToken);
+
+        public Task<bool> WasSetAsideAsync(string projectId, string filePath,
+            CancellationToken cancellationToken = default) =>
+            inner.WasSetAsideAsync(projectId, filePath, cancellationToken);
+
+        public Task<bool> SetAsideAsync(string projectId, string filePath, DigestAttempt attempt,
+            CancellationToken cancellationToken = default) =>
+            inner.SetAsideAsync(projectId, filePath, attempt, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Loses the claim for the first <c>losingCalls</c> digests, after doing the source cleanup a rename
+    ///     does before it can lose one; the caller asserts the cleanup is never repeated.
+    /// </summary>
+    private sealed class RenameLosingClaimExecutor(
+        IWatchDigestExecutor inner, FakeWatchMemoryStore memory, int losingCalls) : IWatchDigestExecutor
+    {
+        private int _digestCalls;
+
+        public List<string> SourcesSeen { get; } = [];
+
+        public async Task<WatchDigestOutcome> DigestAsync(string projectId, string watchPath, string filePath,
+            WatchEventKind kind, string? oldPath, CancellationToken cancellationToken = default)
+        {
+            if (oldPath is not null)
+            {
+                SourcesSeen.Add(oldPath);
+            }
+
+            if (Volatile.Read(ref _digestCalls) is var seen && seen < losingCalls)
+            {
+                Interlocked.Increment(ref _digestCalls);
+                if (oldPath is not null)
+                {
+                    await memory.DeleteSourcePathAsync(projectId, oldPath, cancellationToken);
+                }
+
+                return new WatchDigestOutcome(null, ClaimLost: true);
+            }
+
+            return await inner.DigestAsync(projectId, watchPath, filePath, kind, oldPath, cancellationToken);
+        }
 
         public Task<bool> WasSetAsideAsync(string projectId, string filePath,
             CancellationToken cancellationToken = default) =>

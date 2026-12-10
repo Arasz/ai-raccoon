@@ -217,9 +217,17 @@ public sealed class WatchDigestExecutor(
             hash = ComputeHash(normalized, content);
             if (stamp is { } same && string.Equals(same.Hash, hash, StringComparison.Ordinal))
             {
-                // Hash-skip: metadata-only touch — refresh timestamps, never touch memory or hooks.
-                await TouchAsync(projectId, normalizedWatch, normalized, hash, cancellationToken);
-                await watchStore.SetFileStampAsync(projectId, normalized, size, mtime, cancellationToken);
+                // Hash-skip: the content matched, so only the file state is refreshed, never memory or
+                // hooks. Conditional on the row still holding that same hash: a process that replaced
+                // the file while this one was reading has a copy that is newer, and stamping over it
+                // would leave the bank's hash and this file's state describing different content.
+                if (!await watchStore.StampFileIfHashAsync(projectId, normalized, same.Hash, size, mtime, Now(),
+                        cancellationToken))
+                {
+                    return new WatchDigestOutcome(null, ClaimLost: true);
+                }
+
+                await watchStore.UpdateLastChangeAsync(projectId, normalizedWatch, Now(), cancellationToken);
                 settled = default(WatchDigestOutcome);
             }
             else if (isIgnoreFile)
@@ -239,17 +247,17 @@ public sealed class WatchDigestExecutor(
             released = await digestClaims.ReleaseDigestClaimAsync(projectId, normalized, CancellationToken.None);
         }
 
+        if (!released)
+        {
+            // A claim that outlived its holder is never a success, settled or not: the replace below would
+            // lose to this same claim and decline, and holding it stops every other digest of this path
+            // until the stale window ends. Leave the path due, so the next digest retries the release.
+            return new WatchDigestOutcome(null, ClaimLost: true);
+        }
+
         if (settled is { } done)
         {
             return done;
-        }
-
-        if (!released)
-        {
-            // The claim outlived its holder, so the replace below would lose to this same claim, decline,
-            // and leave the digest reporting an ordinary success with nothing ingested. Leave the path
-            // scheduled instead, and let the stale window hand it to the next digest.
-            return new WatchDigestOutcome(null, ClaimLost: true);
         }
 
         // Delete + re-ingest + fingerprint are one transaction in the store: the pre-checks above are

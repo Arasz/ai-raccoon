@@ -348,6 +348,29 @@ internal sealed class FakeWatchStore : IWatchStore, IWatchRegisteredStore
         return Task.FromResult(TouchSucceeds);
     }
 
+    /// <summary>Number of hash-guarded stamps the post-read skip made.</summary>
+    public int StampCalls { get; private set; }
+
+    /// <summary>False makes the next hash-guarded stamp find the row replaced, as a concurrent writer would.</summary>
+    public bool StampSucceeds { get; set; } = true;
+
+    public Task<bool> StampFileIfHashAsync(string projectId, string path, string fileHash, long size, long mtime,
+        long updatedAt, CancellationToken cancellationToken = default)
+    {
+        StampCalls++;
+        var key = Key(projectId, path);
+        if (!StampSucceeds || !FileHashes.TryGetValue(key, out var file) ||
+            !string.Equals(file.Hash, fileHash, StringComparison.Ordinal))
+        {
+            // The real statement matches on the hash, so a row that moved writes nothing at all.
+            return Task.FromResult(false);
+        }
+
+        FileSizes[key] = size;
+        FileMtimes[key] = mtime;
+        return Task.FromResult(true);
+    }
+
     /// <summary>Records the mtime a previous digest stored, for the metadata pre-check's tests.</summary>
     public void RecordMtime(string projectId, string path, long mtime) => FileMtimes[Key(projectId, path)] = mtime;
 

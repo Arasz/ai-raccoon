@@ -94,6 +94,33 @@ public sealed class WatchStoreStampInvalidationTests
             "nothing was written, so the row still records when it was last claimed as unchanged");
     }
 
+    /// <summary>
+    ///     The post-read skip stamps only the file state of the hash it compared. A row another process
+    ///     replaced with different content is left alone, so the bank never records one copy's hash beside
+    ///     another copy's write time.
+    /// </summary>
+    [RetryFact]
+    public async Task StampFileIfHashAsync_WritesTheStateOfTheComparedHashOnly()
+    {
+        using var stack = new Stack();
+        var ct = TestContext.Current.CancellationToken;
+        await stack.InsertAsync("/data/report.md", ct);
+
+        (await stack.Store.StampFileIfHashAsync(Project, "/data/report.md", "h", 9, 4321, 200, ct)).ShouldBeTrue();
+        var stamped = await stack.Store.GetFileFingerprintAsync(Project, "/data/report.md", ct);
+        stamped!.Size.ShouldBe(9);
+        stamped.Mtime.ShouldBe(4321);
+        stamped.UpdatedAt.ShouldBe(200);
+        stamped.Hash.ShouldBe("h");
+
+        (await stack.Store.StampFileIfHashAsync(Project, "/data/report.md", "someone-elses", 11, 9999, 300, ct))
+            .ShouldBeFalse("the row no longer holds the hash this read compared");
+        var untouched = await stack.Store.GetFileFingerprintAsync(Project, "/data/report.md", ct);
+        untouched!.Size.ShouldBe(9, "nothing was written");
+        untouched.Mtime.ShouldBe(4321);
+        untouched.UpdatedAt.ShouldBe(200);
+    }
+
     private sealed class Stack : IDisposable
     {
         private readonly string _dataRoot;
